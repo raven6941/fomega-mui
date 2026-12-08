@@ -19,7 +19,7 @@ implemented calculus.
 | Representation | `fomega/lib/Repr.fw` defines `PExpF`, `PExp`, and `Exp`; constructors carry type equality and quantified-type witnesses | A type-indexed `Exp A` port covers variables, term/type abstraction, and term/type application. It includes all seven constructors and the `IsAll`, `StripAll`, `UnderAll`, and `Inst` witness types with checked witnesses. |
 | Structural predicate | `fomega/lib/IsAbs.fw` defines a fold whose abstraction cases return true | An object-language `isAbs` returns true for term/type abstractions and false for variable, term-application, type-application, fold, and unfold cases; `metaprogram.ml` remains a host AST baseline. |
 | Library-defined binding | `fomega/lib/Match.fw` and the evaluator libraries use object-language eliminators and derived bindings | A Church-encoded `LetSyntax A B` and its Fωμi expander lower an `Exp A` rhs and typed continuation to typed abstraction/application. CI exercises returning the binding, applying it to a closed argument, using it under a lambda, and shadowing the let name; the host still recognizes the source forms, quotes terms, creates continuations, and invokes the expander. |
-| Self-evaluation | Object-language libraries include weak-head and normalization-by-evaluation implementations | Recursive object-language weak-head subset handles application heads; CI runs identity application through it. Type-application and fold/unfold cases are not implemented. |
+| Self-evaluation | Object-language libraries include weak-head and normalization-by-evaluation implementations | Recursive object-language weak-head subset handles term and type application heads; CI checks identity reduction for both. Fold/unfold cases are not implemented. |
 | Program organization | Artifact library uses declarations and `load` statements, with dedicated Fωμi file tests | One core term per file; no declarations, imports, or library loader |
 | Regressions | Separate typecheck, equivalence, and normalization test suites | CI exercises core examples, nameless host quotation round trips, checked source-to-`Exp A` quotation, and the object-language representation through fold/unfold |
 
@@ -74,8 +74,10 @@ for lambda application, and `decl rec` relies on the artifact's declaration
 environment and recursive-definition support. The bootstrap core has no
 declaration loader. Its test builder now includes `matchExp` and the
 `matchAbs` specialization and the equality helpers `eqApp`, `eqSym`,
-`eqTrans`, `arrL`, `arrR`, and `eqUnfold`; the other specialized matchers and
-recursive evaluator remain unported.
+`eqTrans`, `arrL`, `arrR`, and `eqUnfold`. `matchTAbs` now selects type
+abstractions, and the weak-head evaluator instantiates their bodies on type
+application. `matchFold`/`matchUnfold` and corresponding evaluator cases remain
+unported.
 
 The paper defines `Unfold` by Typecase: it maps `μ F A` to `F (μ F) A`, and
 `eqUnfold` follows by applying `eqApp` to that type function. The bootstrap
@@ -117,12 +119,13 @@ These examples compare nameless quotations with expected results.
 The builder also defines `weakHeadV` with derived `fix` and a closed `weakHead`
 wrapper over `Exp A`. Its application case recursively evaluates the function
 head and uses `matchAbs` plus equality transport to reduce an abstraction; its
-fallback preserves a non-abstraction application. Other constructors are
-returned unchanged. CI runs it on a represented identity application under the
-new host `Calculus.eval_weak_head` strategy and checks the result type plus
-`isAbs` on the input and output. The old host `Calculus.eval` normalizes under
+fallback preserves a non-abstraction application. Variables, abstractions,
+folds, and unfolds are returned unchanged. CI runs it on represented identity
+term and type applications under the new host
+`Calculus.eval_weak_head` strategy and checks result types plus `isAbs` on the
+input and output. The old host `Calculus.eval` normalizes under
 lambdas and does not terminate on the recursive evaluator before its argument
 arrives; the weak-head driver avoids forcing that body. This is a tested
-recursive subset, not the full artifact evaluator: type-application and
-fold/unfold reductions remain open. `WeakHeadNormalForm.fw` remains the target
+recursive subset, not the full artifact evaluator: fold/unfold reductions
+remain open. `WeakHeadNormalForm.fw` remains the target
 for extending and comparing behavior.

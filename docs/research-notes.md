@@ -79,8 +79,9 @@ language evaluator built with derived `fix`. Its application case recursively
 evaluates the function head, uses `matchAbs` and equality transport for
 abstractions, and preserves a non-abstraction application. CI executes it on a
 represented identity application and checks the input/result constructors with
-`isAbs`. Other constructors are currently returned unchanged; type-application
-and fold/unfold reduction cases are not ported.
+`isAbs`. It also evaluates head type applications using the quantified-type
+witnesses and `matchTAbs`. Variables, abstractions, folds, and unfolds are
+returned unchanged; fold/unfold reduction cases remain unported.
 
 The host `Calculus.eval_weak_head` strategy is needed to run this recursive
 program. The existing `Calculus.eval` descends beneath lambda abstractions,
@@ -123,6 +124,6 @@ checks both binding environments, with regressions for that case and for
 nested shadowing. These cases pass in `make test`.
 
 Object-language quotation from source derivations remains unimplemented. The
-current weak-head evaluator covers only application heads; add type-application
-and fold/unfold cases and more representative quantified-type instantiation
-examples as the metaprogram APIs are generalized.
+current weak-head evaluator covers term-application and type-application
+heads; add fold/unfold cases and more representative quantified-type
+instantiation examples as the metaprogram APIs are generalized.

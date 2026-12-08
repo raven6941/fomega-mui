@@ -507,6 +507,60 @@ let match_abs =
               apps cases [var_case; Var "whenAbs"; app_case; tabs_case;
                 tapp_case; fold_case; unfold_case]))))))
 
+let match_t_abs =
+  TyLam ("V", kstarfun,
+    TyLam ("A", Star,
+      TyLam ("R", Star,
+        Lam ("expression", pexp_ty (TVar "V") (TVar "A"),
+          Lam ("default", TVar "R",
+            Lam ("whenTabs",
+              arrow (is_all_ty (TVar "A"))
+                (arrow (strip_all_ty (TVar "A"))
+                  (arrow (under_all_ty (TVar "A"))
+                    (arrow (all_ty id_op (pexp_family (TVar "V")) (TVar "A"))
+                      (TVar "R")))),
+              let v = TVar "V" and a = TVar "A" and r = TVar "R" in
+              let var_case = Lam ("tabs-var", TApp (v, a), Var "default") in
+              let abs_case = TyLam ("TabsA1", Star,
+                TyLam ("TabsA2", Star,
+                  Lam ("tabs-abs-eq",
+                    eq_ty (arrow (TVar "TabsA1") (TVar "TabsA2")) a,
+                    Lam ("tabs-abs-body", arrow
+                      (pexp_ty v (TVar "TabsA1"))
+                      (pexp_ty v (TVar "TabsA2")), Var "default"))))
+              in
+              let app_case = TyLam ("TabsArg", Star,
+                Lam ("tabs-app-fn", pexp_ty v (arrow (TVar "TabsArg") a),
+                  Lam ("tabs-app-arg", pexp_ty v (TVar "TabsArg"),
+                    Var "default")))
+              in
+              let tapp_case = TyLam ("TabsTApp", Star,
+                Lam ("tabs-tapp-isAll", is_all_ty (TVar "TabsTApp"),
+                  Lam ("tabs-tapp-inst", inst_ty (TVar "TabsTApp") a,
+                    Lam ("tabs-tapp-body", pexp_ty v (TVar "TabsTApp"),
+                      Var "default"))))
+              in
+              let fold_case = TyLam ("TabsFoldF", kmuop,
+                TyLam ("TabsFoldA", Star,
+                  Lam ("tabs-fold-eq",
+                    eq_ty (TMu (TVar "TabsFoldF", TVar "TabsFoldA")) a,
+                    Lam ("tabs-fold-body", pexp_ty v
+                      (mu_unfolded (TVar "TabsFoldF") (TVar "TabsFoldA")),
+                      Var "default"))))
+              in
+              let unfold_case = TyLam ("TabsUnfoldF", kmuop,
+                TyLam ("TabsUnfoldA", Star,
+                  Lam ("tabs-unfold-eq",
+                    eq_ty (mu_unfolded (TVar "TabsUnfoldF") (TVar "TabsUnfoldA")) a,
+                    Lam ("tabs-unfold-body", pexp_ty v
+                      (TMu (TVar "TabsUnfoldF", TVar "TabsUnfoldA")),
+                      Var "default"))))
+              in
+              let application = App (TyApp (TyApp (match_exp, v), a), Var "expression") in
+              let cases = TyApp (application, r) in
+              apps cases [var_case; abs_case; app_case; Var "whenTabs";
+                tapp_case; fold_case; unfold_case]))))))
+
 (* Equality symmetry is definable by applying equality at the predicate
    [X -> Eq X A] to reflexivity. *)
 let eq_sym =
@@ -647,7 +701,23 @@ let weak_head_v v =
             Lam ("weak-tapp-isAll", is_all_ty (TVar "WeakTAppIndex"),
               Lam ("weak-inst", inst_ty (TVar "WeakTAppIndex") a,
                 Lam ("weak-tapp-body", pexp_ty v (TVar "WeakTAppIndex"),
-                  unchanged))))
+                  let b = TVar "WeakTAppIndex" in
+                  let evaluated = recursive_call b (Var "weak-tapp-body") in
+                  let default = make_tapp v b a (Var "weak-tapp-isAll")
+                      (Var "weak-inst") evaluated in
+                  let when_tabs =
+                    Lam ("weak-isAll", is_all_ty b,
+                      Lam ("weak-strip", strip_all_ty b,
+                        Lam ("weak-under", under_all_ty b,
+                          Lam ("weak-tabs-body", all_ty id_op (pexp_family v) b,
+                            let instantiated =
+                              App (TyApp (Var "weak-inst", pexp_family v),
+                                Var "weak-tabs-body")
+                            in
+                            recursive_call a instantiated))))
+                  in
+                  apps (tyapps match_t_abs [v; b; pexp_ty v a])
+                    [evaluated; default; when_tabs]))))
           in
           let fold_handler = TyLam ("WeakFoldF", kmuop,
             TyLam ("WeakFoldA", Star,
@@ -789,6 +859,7 @@ let () =
   in
   let base = bool_ty in
   let fn_type = arrow base base in
+  ignore (check "object-language matchTAbs" match_t_abs);
   ignore (check "object-language recursive weak-head evaluator" weak_head);
   ignore (check "object-language eqApp" eq_app);
   ignore (check "object-language eqSym" eq_sym);
@@ -950,11 +1021,64 @@ let () =
       (exp_ty base)) then
     failwith "weak-head evaluation changed the application result index";
   let weak_identity_result = Calculus.eval_weak_head weak_identity_application in
-  let classify_exp represented = apps (TyApp (is_abs, base)) [represented] in
-  if Calculus.eval_weak_head (classify_exp weak_identity_result) <> bool_term true then
+  let classify_exp a represented = apps (TyApp (is_abs, a)) [represented] in
+  if Calculus.eval_weak_head (classify_exp base weak_identity_result) <> bool_term true then
     failwith "weak-head evaluator did not expose the returned type abstraction";
-  if Calculus.eval_weak_head (classify_exp represented_identity_application) <> bool_term false then
+  if Calculus.eval_weak_head (classify_exp base represented_identity_application) <> bool_term false then
     failwith "weak-head evaluator input was not an application representation";
+  let represented_type_abstraction =
+    TyLam ("V", kstarfun,
+      make_tabs (TVar "V") poly_type (is_all_term poly_type)
+        (strip_all_term poly_type) (under_all_term poly_type)
+        (TyLam ("PolyX", Star, identity_repr (TVar "V") base)))
+  in
+  let tabs_handler = Lam ("tabs-isAll", is_all_ty poly_type,
+    Lam ("tabs-strip", strip_all_ty poly_type,
+      Lam ("tabs-under", under_all_ty poly_type,
+        Lam ("tabs-body", all_ty id_op (pexp_family v_bool) poly_type,
+          bool_term true))))
+  in
+  let match_tabs = apps
+      (tyapps match_t_abs [v_bool; poly_type; bool_ty])
+      [TyApp (represented_type_abstraction, v_bool); bool_term false; tabs_handler]
+  in
+  if Calculus.eval_weak_head match_tabs <> bool_term true then
+    failwith "matchTAbs did not select a represented type abstraction";
+  let source_polymorphic_identity =
+    TyLam ("WeakPolyX", Star, source_identity)
+  in
+  let source_type_application = TyApp (source_polymorphic_identity, base) in
+  let represented_type_application = quote_exp source_type_application in
+  let weak_type_application_raw =
+    apps (TyApp (weak_head_v v_bool, fn_type))
+      [TyApp (represented_type_application, v_bool)]
+  in
+  let match_abs_true = TyLam ("AbsTestA1", Star,
+    TyLam ("AbsTestA2", Star,
+      Lam ("abs-test-eq",
+        eq_ty (arrow (TVar "AbsTestA1") (TVar "AbsTestA2")) fn_type,
+        Lam ("abs-test-body",
+          arrow (pexp_ty v_bool (TVar "AbsTestA1"))
+            (pexp_ty v_bool (TVar "AbsTestA2")), bool_term true))))
+  in
+  let weak_type_application_raw_result = Calculus.eval_weak_head weak_type_application_raw in
+  let classify_abs_raw = apps
+      (tyapps match_abs [v_bool; fn_type; bool_ty])
+      [weak_type_application_raw_result; bool_term false; match_abs_true]
+  in
+  if Calculus.eval_weak_head classify_abs_raw <> bool_term true then
+    failwith "weakHeadV did not reduce a represented type application to a term abstraction";
+  let weak_type_application =
+    App (TyApp (weak_head, fn_type), represented_type_application)
+  in
+  if not (Calculus.type_equal (check "weak-head type-application result"
+      weak_type_application) (exp_ty fn_type)) then
+    failwith "weak-head type application changed its result index";
+  let weak_type_result = Calculus.eval_weak_head weak_type_application in
+  if Calculus.eval_weak_head (classify_exp fn_type weak_type_result) <> bool_term true then
+    failwith "weak-head evaluator did not instantiate a represented type abstraction";
+  if Calculus.eval_weak_head (classify_exp fn_type represented_type_application) <> bool_term false then
+    failwith "type-application input was not represented as an application";
   let beta_identity =
     apps (tyapps beta_step [v_bool; base; base])
       [TyApp (quoted_identity, v_bool); TyApp (quoted_true, v_bool)]
