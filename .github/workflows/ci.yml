@@ -12,4 +12,4 @@ jobs:
       - uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: 5.4.1
-      - run: make test
+      - run: opam exec -- make test
