@@ -257,14 +257,13 @@ artifact validation.
   `matchAbs` selects abstraction/default handlers when called at the
   represented expression's actual result-type index. Object-language `eqApp`,
   `eqSym`, `eqTrans`, `eqUnfold`, arrow equality projections (`arrL`/`arrR`),
-  `betaStep`, and a recursive `weakHeadV` subset now typecheck. CI executes
-  represented identity and constant-function applications, checks substitution
-  beneath an abstraction and the non-abstraction fallback, then runs
-  `weakHeadV` on a represented identity application. It checks the result
-  index and uses object-language `isAbs` to distinguish the application input
-  from its type-abstraction result. This is only the application-head portion
-  of weak-head evaluation: it returns variables, abstractions, type
-  applications, folds, and unfolds unchanged. The object evaluator itself runs
+  `betaStep`, and recursive `weakHeadV` now typecheck. CI executes represented
+  identity and constant-function applications, checks substitution beneath an
+  abstraction and the non-abstraction fallback, and exercises application,
+  type-application, and unfold-of-fold weak-head redexes. It checks result
+  indices and uses object-language matchers to classify results. Variables,
+  abstractions, and folds are retained as non-redex weak-head forms. The object
+  evaluator itself runs
   under the new host weak-head strategy; the older host `eval` descends under
   lambdas and does not terminate on the recursive evaluator before application.
   The object language preserves unreduced
