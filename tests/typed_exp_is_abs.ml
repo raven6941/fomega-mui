@@ -494,35 +494,57 @@ let () =
     close_in channel;
     contents
   in
-  let let_syntax = Parser.parse (read_file "examples/let-identity.fw") in
-  let let_source = Parser.term let_syntax in
-  let _binder, annotation, rhs_syntax =
-    match let_syntax with
-    | EList [EAtom "let"; EList [EAtom binder; annotation; rhs]; EAtom body]
-      when binder = body -> binder, annotation, rhs
-    | _ -> failwith "let demo is outside the restricted let-in-variable syntax"
+  let run_surface_let path =
+    let syntax = Parser.parse (read_file path) in
+    let host_expansion = Parser.term syntax in
+    let binder, annotation, rhs_syntax, body_syntax =
+      match syntax with
+      | EList [EAtom "let"; EList [EAtom binder; annotation; rhs]; body] ->
+          binder, annotation, rhs, body
+      | _ -> failwith (path ^ ": expected a let binding")
+    in
+    let a = Parser.ty annotation in
+    let rhs = Parser.term rhs_syntax in
+    let rhs_ty = Calculus.type_of [] [] rhs in
+    if not (Calculus.type_equal a rhs_ty) then
+      failwith (path ^ ": annotation disagrees with rhs type");
+    let b, continuation = match body_syntax with
+      | EAtom name when name = binder ->
+          a, TyLam ("V", kstarfun,
+            Lam ("let-bound", pexp_ty (TVar "V") a, Var "let-bound"))
+      | EList [EAtom "app"; EAtom fn; arg_syntax] when fn = binder ->
+          (match Calculus.normalize rhs_ty with
+           | Arrow (arg_ty, result_ty) ->
+               let arg = Parser.term arg_syntax in
+               let arg_actual = Calculus.type_of [] [] arg in
+               if not (Calculus.type_equal arg_ty arg_actual) then
+                 failwith (path ^ ": let body argument has the wrong type");
+               let arg_repr = quote_exp arg in
+               result_ty,
+               TyLam ("V", kstarfun,
+                 Lam ("let-function", pexp_ty (TVar "V") a,
+                   make_app (TVar "V") arg_ty result_ty (Var "let-function")
+                     (TyApp (arg_repr, TVar "V"))))
+           | _ -> failwith (path ^ ": application body requires a function rhs"))
+      | _ -> failwith (path ^ ": unsupported let body in this bootstrap bridge")
+    in
+    let rhs_repr = quote_exp rhs in
+    let object_syntax =
+      apps (TyApp (TyApp (make_let_syntax, a), b)) [rhs_repr; continuation]
+    in
+    let object_expansion =
+      App (TyApp (TyApp (expand_let_syntax, a), b), object_syntax)
+    in
+    if not (Calculus.type_equal (check (path ^ " object-language expansion")
+        object_expansion) (exp_ty b)) then
+      failwith (path ^ ": object-language macro changed the result type");
+    let expected_repr = quote_exp host_expansion in
+    if Quotation.quote (Calculus.eval object_expansion) <>
+       Quotation.quote (Calculus.eval expected_repr) then
+      failwith (path ^ ": object-language expansion disagrees with host desugaring")
   in
-  let let_index = Parser.ty annotation in
-  let let_rhs = Parser.term rhs_syntax in
-  let let_rhs_repr = quote_exp let_rhs in
-  let let_continuation =
-    TyLam ("V", kstarfun,
-      Lam ("let-bound", pexp_ty (TVar "V") let_index, Var "let-bound"))
-  in
-  let object_syntax =
-    apps (TyApp (TyApp (make_let_syntax, let_index), let_index))
-      [let_rhs_repr; let_continuation]
-  in
-  let object_expansion =
-    App (TyApp (TyApp (expand_let_syntax, let_index), let_index), object_syntax)
-  in
-  if not (Calculus.type_equal (check "object-language let expansion" object_expansion)
-      (exp_ty let_index)) then
-    failwith "object-language let macro changed the parsed result type";
-  let host_expansion_repr = quote_exp let_source in
-  if Quotation.quote (Calculus.eval object_expansion) <>
-     Quotation.quote (Calculus.eval host_expansion_repr) then
-    failwith "object-language let expansion disagrees with surface desugaring";
+  run_surface_let "examples/let-identity.fw";
+  run_surface_let "examples/let-apply.fw";
   let v_bool = TLam ("X", Star, bool_ty) in
   let poly_type = Forall ("PolyX", Star, fn_type) in
   if Calculus.type_equal

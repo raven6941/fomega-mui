@@ -32,6 +32,9 @@ grep -Fq '=> (lambda (id : (forall B:*. (B -> B))) id)' "$tmp/fold-unfold.out"
 grep -Fq ': (forall B:*. (B -> B))' "$tmp/let-identity.out"
 grep -Fq '=> (Λ(B : *). (lambda (x : B) x))' "$tmp/let-identity.out"
 
+"$root/bootstrap" "$root/examples/let-apply.fw" >"$tmp/let-apply.out"
+grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/let-apply.out"
+
 test "$("$root/bootstrap" --is-abstraction "$root/examples/abstraction.fw")" = true
 test "$("$root/bootstrap" --is-abstraction "$root/examples/application.fw")" = false
 "$root/bootstrap" --quote-roundtrip "$root/examples/roundtrip-binders.fw" >"$tmp/roundtrip.out"

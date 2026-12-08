@@ -59,5 +59,6 @@ bridge that emits `Exp A` for closed core terms. It also checks a
 Church-encoded `LetSyntax A B` constructor and an Fωμi expander that lowers its
 typed rhs and continuation to application of an abstraction. The test invokes
 it through a restricted parsed `(let (x A rhs) x)` bridge. The host still
-recognizes this syntax shape and creates the typed continuation; raw surface
-syntax is not yet an object-language datatype.
+recognizes two forms (`let x = rhs in x` and `let f = rhs in f arg` for a
+closed `arg`) and creates the typed continuation; raw surface syntax is not yet
+an object-language datatype.
