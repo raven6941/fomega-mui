@@ -56,7 +56,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | Extensibility parity | Not demonstrated | The OCaml adapter recognizes the restricted surface shape and supplies the typed continuation; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and a Church-encoded `LetSyntax` constructor/expander run as Fωμi terms; OCaml still parses, recognizes the `let` form, quotes its rhs, creates the continuation, and invokes the expander. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
-| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. The object-language `betaStep` reduces an application of a represented identity abstraction and preserves its result index. Object-language quotation and a complete self-evaluator remain outstanding. |
+| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. The object-language `betaStep` reduces identity and constant-function applications, including substitution beneath an abstraction, while preserving result indices. Object-language quotation and a complete self-evaluator remain outstanding. |
 
 ## Design principles
 
@@ -252,9 +252,10 @@ carried over.
   `matchAbs` selects abstraction/default handlers when called at the
   represented expression's actual result-type index. Object-language `eqApp`,
   `eqSym`, arrow equality projections (`arrL`/`arrR`), and `betaStep` now
-  typecheck. CI executes one represented identity application and checks its
-  result type and nameless quotation against the argument. This is a single
-  term-beta case over an already represented application, not a recursive
+  typecheck. CI executes represented identity and constant-function
+  applications, including substitution beneath an abstraction, and checks
+  result types and nameless quotations. This is a single term-beta case over
+  an already represented application, not a recursive
   evaluator: it does not descend into subterms or handle type application,
   fold/unfold, or evaluation order. The evaluator preserves unreduced
   type-level expressions inside term syntax, so evidence checks compare

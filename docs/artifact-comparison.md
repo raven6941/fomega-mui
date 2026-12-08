@@ -97,8 +97,9 @@ represented function and argument at `PExp V (A -> B)` and `PExp V A`, matches
 the function, transports the argument and body across the arrow component
 equalities, and applies the represented abstraction body. For a non-abstraction
 it returns the application representation unchanged. CI checks the result
-index and executes an identity-application example, comparing nameless
-quotation with the original argument. This validates one represented beta
-case, not recursive evaluation: there are no descent, type-application,
+index and executes identity and constant-function applications, including
+substitution beneath an abstraction, comparing nameless quotations with their
+expected results. This validates one represented beta case, not recursive
+evaluation: there are no descent, type-application,
 fold/unfold, or evaluation-strategy tests yet. The artifact's
 `WeakHeadNormalForm.fw` remains the comparison target for those next steps.

@@ -793,6 +793,24 @@ let () =
   if Quotation.quote (Calculus.eval beta_identity) <>
      Quotation.quote (Calculus.eval (TyApp (quoted_true, v_bool))) then
     failwith "object-language beta step did not reduce identity application";
+  let source_constant =
+    Lam ("ConstantX", base,
+      Lam ("ConstantY", base, Var "ConstantX"))
+  in
+  let quoted_constant = quote_exp source_constant in
+  let constant_beta =
+    apps (tyapps beta_step [v_bool; base; fn_type])
+      [TyApp (quoted_constant, v_bool); TyApp (quoted_true, v_bool)]
+  in
+  let expected_constant_result =
+    quote_exp (Lam ("ExpectedY", base, source_true))
+  in
+  if not (Calculus.type_equal (check "represented constant beta result" constant_beta)
+      (pexp_ty v_bool fn_type)) then
+    failwith "represented constant beta reduction changed its result type";
+  if Quotation.quote (Calculus.eval constant_beta) <>
+     Quotation.quote (Calculus.eval (TyApp (expected_constant_result, v_bool))) then
+    failwith "object-language beta step failed to substitute beneath an abstraction";
   let let_body =
     TyLam ("V", kstarfun,
       Lam ("bound", pexp_ty (TVar "V") source_identity_ty, Var "bound"))
