@@ -249,10 +249,14 @@ carried over.
 - Implement the paper's quotation/self-representation and evaluator operations
   incrementally rather than starting with a general macro API.
 - `matchExp` is a checked object-language eliminator used by `isAbs`, and
-  `matchAbs` now selects abstraction/default handlers when called at the
-  represented expression's actual result-type index. Next add arrow equality
-  projections (`arrL`/`arrR`) and use them for one-step term-beta reduction
-  over represented programs. The inspected artifact's
+  `matchAbs` selects abstraction/default handlers when called at the
+  represented expression's actual result-type index. Object-language `eqApp`
+  and arrow equality projections (`arrL`/`arrR`) now typecheck; CI checks their
+  projected types and the result indices of reflexive equality evidence. The
+  evaluator preserves unreduced type-level expressions inside term syntax, so
+  these checks establish typing/index projection, not normalized evidence
+  syntax. Next use the projections for one-step term-beta reduction over
+  represented programs. The inspected artifact's
   `WeakHeadNormalForm.fw` depends on `matchExp`, equality transport, `let`, and
   recursive declarations; adapt the library terms to the current builder and
   derived `fix` instead of implementing the artifact's loader first. See
@@ -533,13 +537,18 @@ chain is reproducible from a documented seed.
 
 ## Near-term next actions
 
-1. Port object-language quotation or weak-head self-evaluation over the
-   completed `Exp A`; compare terms and behavior with the published artifact.
-2. Prototype the smallest expansion invocation for a library-defined `let`,
+1. Port the artifact's `sym`, `trans`, `eqUnfold`, and specialized abstraction
+   matchers, then implement and test one-step beta reduction over `Exp A`.
+   Compare terms and behavior with `WeakHeadNormalForm.fw`.
+2. Extend that slice to object-language quotation or weak-head self-evaluation
+   over `Exp A`; state precisely which strategy and cases are supported.
+3. Generalize the existing narrow typed `let` invocation into a minimal
+   expansion protocol whose extension body is an ordinary Fωμi program.
+4. Prototype library-defined binding and data forms through that protocol,
    with an explicit list of host-owned steps.
-3. Implement one ordinary algebraic data form and a GADT-like typed expression
+5. Implement one ordinary algebraic data form and a GADT-like typed expression
    form through that extension path.
-4. Generalize to modules and public extension APIs only after the experiments
+6. Generalize to modules and public extension APIs only after the experiments
    expose concrete needs.
-5. Revisit the top-level question after an independently authored DSL composes
+7. Revisit the top-level question after an independently authored DSL composes
    with those libraries and the trusted feature boundary is measurable.

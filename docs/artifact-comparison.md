@@ -83,9 +83,14 @@ The same test builder now ports `matchAbs` by supplying constant default
 handlers for the other six constructors. It checks the call at the represented
 term's actual type index and runs both the abstraction and default branches.
 An earlier test used the identity representation at the wrong index; correcting
-that test setup resolved the apparent reduction failure. The next evaluator
-step is to port `arrL`/`arrR` and related equality transport, which are needed to
-use an abstraction body's type-indexed function on an application argument.
+that test setup resolved the apparent reduction failure. The current builder
+also contains `eqApp`, `arrL`, and `arrR`, each typechecked as an object-language
+term. Tests check that the type operators select arrow domain/codomain and that
+the projected equality evidence has the corresponding type index. Direct AST
+comparison with `refl` is not a valid reduction check here: the evaluator
+substitutes term-level beta redexes but does not normalize type-level
+applications embedded in term annotations/evidence. This boundary is recorded
+rather than treating syntactic equality as proof of reduction.
 
 The next slice is one-step term-beta reduction over `Exp A`, using `matchExp`
 and equality transport to expose and apply a represented abstraction body. A

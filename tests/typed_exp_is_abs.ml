@@ -14,6 +14,58 @@ let eq_ty left right =
   Forall ("F", kstarfun,
     arrow (TApp (TVar "F", left)) (TApp (TVar "F", right)))
 
+let typecase_arr_left t =
+  Typecase
+    (TLam ("ArrProjL", Star, TLam ("ArrProjR", Star, TVar "ArrProjL")),
+     TLam ("ArrProjOut", Star, bottom_ty),
+     TLam ("ArrProjIn", Star, bottom_ty),
+     TLam ("ArrProjF", kmuop, TLam ("ArrProjB", Star, bottom_ty)), t)
+
+let typecase_arr_right t =
+  Typecase
+    (TLam ("ArrProjL", Star, TLam ("ArrProjR", Star, TVar "ArrProjR")),
+     TLam ("ArrProjOut", Star, bottom_ty),
+     TLam ("ArrProjIn", Star, bottom_ty),
+     TLam ("ArrProjF", kmuop, TLam ("ArrProjB", Star, bottom_ty)), t)
+
+let arr_left_operator =
+  TLam ("ArrProjInput", Star, typecase_arr_left (TVar "ArrProjInput"))
+
+let arr_right_operator =
+  TLam ("ArrProjInput", Star, typecase_arr_right (TVar "ArrProjInput"))
+
+let eq_app =
+  TyLam ("EqAppA", Star,
+    TyLam ("EqAppB", Star,
+      TyLam ("EqAppF", kstarfun,
+        Lam ("equality", eq_ty (TVar "EqAppA") (TVar "EqAppB"),
+          TyLam ("EqAppG", kstarfun,
+            Lam ("value",
+              TApp (TVar "EqAppG", TApp (TVar "EqAppF", TVar "EqAppA")),
+              let composed_family =
+                TLam ("EqAppX", Star,
+                  TApp (TVar "EqAppG", TApp (TVar "EqAppF", TVar "EqAppX")))
+              in
+              App (TyApp (Var "equality", composed_family), Var "value")))))))
+
+let arrow_eq_projection family =
+  TyLam ("ArrEqA1", Star,
+    TyLam ("ArrEqA2", Star,
+      TyLam ("ArrEqB1", Star,
+        TyLam ("ArrEqB2", Star,
+          Lam ("equality",
+            eq_ty (arrow (TVar "ArrEqA1") (TVar "ArrEqA2"))
+              (arrow (TVar "ArrEqB1") (TVar "ArrEqB2")),
+            let projected =
+              apps (tyapps eq_app
+                [arrow (TVar "ArrEqA1") (TVar "ArrEqA2");
+                 arrow (TVar "ArrEqB1") (TVar "ArrEqB2"); family])
+                [Var "equality"]
+            in projected)))))
+
+let arr_left = arrow_eq_projection arr_left_operator
+let arr_right = arrow_eq_projection arr_right_operator
+
 let all_ty out inside a =
   Typecase
     (TLam ("ArrL", Star, TLam ("ArrR", Star, bottom_ty)), out, inside,
@@ -531,6 +583,27 @@ let () =
   in
   let base = bool_ty in
   let fn_type = arrow base base in
+  ignore (check "object-language eqApp" eq_app);
+  ignore (check "object-language arrL" arr_left);
+  ignore (check "object-language arrR" arr_right);
+  if not (Calculus.type_equal
+      (Calculus.normalize (TApp (arr_left_operator, arrow base fn_type))) base) then
+    failwith "arrL type operator did not select an arrow domain";
+  if not (Calculus.type_equal
+      (Calculus.normalize (TApp (arr_right_operator, arrow base fn_type))) fn_type) then
+    failwith "arrR type operator did not select an arrow codomain";
+  let arr_l_refl = apps (tyapps arr_left [base; fn_type; base; fn_type])
+      [refl (arrow base fn_type)] in
+  let arr_r_refl = apps (tyapps arr_right [base; fn_type; base; fn_type])
+      [refl (arrow base fn_type)] in
+  if not (Calculus.type_equal
+      (Calculus.type_of [] [] arr_l_refl)
+      (Calculus.type_of [] [] (refl base))) then
+    failwith "arrL did not produce evidence at the projected domain equality";
+  if not (Calculus.type_equal
+      (Calculus.type_of [] [] arr_r_refl)
+      (Calculus.type_of [] [] (refl fn_type))) then
+    failwith "arrR did not produce evidence at the projected codomain equality";
   ignore (check "object-language matchExp" match_exp);
   ignore (check "object-language matchAbs" match_abs);
   ignore (check "object-language typed let" let_exp);
