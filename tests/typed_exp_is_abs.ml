@@ -577,6 +577,116 @@ let beta_step =
             in
             matched)))))
 
+(* A first recursive weak-head evaluator over PExp V. It evaluates the
+   function side of applications and reduces abstraction heads recursively;
+   variables, abstractions, type applications, folds, and unfolds are retained
+   as-is. The omitted cases are intentional and documented in the plan. *)
+let weak_head_v v =
+  let eval_ty =
+    Forall ("WeakA", Star,
+      arrow (pexp_ty v (TVar "WeakA")) (pexp_ty v (TVar "WeakA")))
+  in
+  let self = Var "weak-self" in
+  let recursive_call a term = App (TyApp (self, a), term) in
+  let function_application_handler a =
+    TyLam ("WeakArg", Star,
+      Lam ("weak-fn", pexp_ty v (arrow (TVar "WeakArg") a),
+        Lam ("weak-arg", pexp_ty v (TVar "WeakArg"),
+          let arg_ty = TVar "WeakArg" in
+          let evaluated_fn = recursive_call (arrow arg_ty a) (Var "weak-fn") in
+          let default = make_app v arg_ty a evaluated_fn (Var "weak-arg") in
+          let when_abs =
+            TyLam ("WeakA1", Star,
+              TyLam ("WeakA2", Star,
+                Lam ("weak-equality", eq_ty
+                  (arrow (TVar "WeakA1") (TVar "WeakA2"))
+                  (arrow arg_ty a),
+                  Lam ("weak-body", arrow
+                    (pexp_ty v (TVar "WeakA1"))
+                    (pexp_ty v (TVar "WeakA2")),
+                    let a1 = TVar "WeakA1" and a2 = TVar "WeakA2" in
+                    let equality = Var "weak-equality" in
+                    let input_eq =
+                      apps (tyapps arr_left [a1; a2; arg_ty; a]) [equality]
+                    in
+                    let input_eq = apps (tyapps eq_sym [a1; arg_ty]) [input_eq] in
+                    let output_eq =
+                      apps (tyapps arr_right [a1; a2; arg_ty; a]) [equality]
+                    in
+                    let argument = transport_pexp v arg_ty a1 input_eq
+                        (Var "weak-arg") in
+                    let body_result = App (Var "weak-body", argument) in
+                    let body_result = transport_pexp v a2 a output_eq body_result in
+                    recursive_call a body_result))))
+          in
+          apps (tyapps match_abs [v; arrow arg_ty a; pexp_ty v a])
+            [evaluated_fn; default; when_abs])))
+  in
+  let f =
+    Lam ("weak-self", eval_ty,
+      TyLam ("WeakA", Star,
+        Lam ("weak-expression", pexp_ty v (TVar "WeakA"),
+          let a = TVar "WeakA" in
+          let unchanged = Var "weak-expression" in
+          let unchanged_handler = Lam ("weak-node", TApp (v, a), unchanged) in
+          let abs_handler = TyLam ("WeakAbsA1", Star,
+            TyLam ("WeakAbsA2", Star,
+              Lam ("weak-abs-equality",
+                eq_ty (arrow (TVar "WeakAbsA1") (TVar "WeakAbsA2")) a,
+                Lam ("weak-abs-body",
+                  arrow (pexp_ty v (TVar "WeakAbsA1"))
+                    (pexp_ty v (TVar "WeakAbsA2")), unchanged))))
+          in
+          let tabs_handler = Lam ("weak-isAll", is_all_ty a,
+            Lam ("weak-strip", strip_all_ty a,
+              Lam ("weak-under", under_all_ty a,
+                Lam ("weak-tabs-body", all_ty id_op (pexp_family v) a,
+                  unchanged))))
+          in
+          let tapp_handler = TyLam ("WeakTAppIndex", Star,
+            Lam ("weak-tapp-isAll", is_all_ty (TVar "WeakTAppIndex"),
+              Lam ("weak-inst", inst_ty (TVar "WeakTAppIndex") a,
+                Lam ("weak-tapp-body", pexp_ty v (TVar "WeakTAppIndex"),
+                  unchanged))))
+          in
+          let fold_handler = TyLam ("WeakFoldF", kmuop,
+            TyLam ("WeakFoldA", Star,
+              Lam ("weak-fold-equality",
+                eq_ty (TMu (TVar "WeakFoldF", TVar "WeakFoldA")) a,
+                Lam ("weak-fold-body", pexp_ty v
+                  (mu_unfolded (TVar "WeakFoldF") (TVar "WeakFoldA")),
+                  unchanged))))
+          in
+          let unfold_handler = TyLam ("WeakUnfoldF", kmuop,
+            TyLam ("WeakUnfoldA", Star,
+              Lam ("weak-unfold-equality",
+                eq_ty (mu_unfolded (TVar "WeakUnfoldF") (TVar "WeakUnfoldA")) a,
+                Lam ("weak-unfold-body", pexp_ty v
+                  (TMu (TVar "WeakUnfoldF", TVar "WeakUnfoldA")),
+                  unchanged))))
+          in
+          let handlers =
+            [unchanged_handler; abs_handler; function_application_handler a;
+             tabs_handler; tapp_handler; fold_handler; unfold_handler]
+          in
+          let matcher = App (TyApp (TyApp (match_exp, v), a), unchanged) in
+          apps (TyApp (matcher, pexp_ty v a)) handlers)))
+  in
+  Parser.fix_term eval_ty f
+
+let weak_head_program =
+  TyLam ("WeakProgramV", kstarfun,
+    weak_head_v (TVar "WeakProgramV"))
+
+let weak_head =
+  TyLam ("WeakProgramA", Star,
+    Lam ("weak-program-input", exp_ty (TVar "WeakProgramA"),
+      TyLam ("WeakProgramV", kstarfun,
+        let v = TVar "WeakProgramV" and a = TVar "WeakProgramA" in
+        let input = TyApp (Var "weak-program-input", v) in
+        let evaluator = TyApp (weak_head_program, v) in
+        App (TyApp (evaluator, a), input))))
+
 (* A typed, object-language let builder. It lowers a represented rhs and a
    represented continuation to application of a represented abstraction. *)
 let let_exp =
@@ -679,6 +789,7 @@ let () =
   in
   let base = bool_ty in
   let fn_type = arrow base base in
+  ignore (check "object-language recursive weak-head evaluator" weak_head);
   ignore (check "object-language eqApp" eq_app);
   ignore (check "object-language eqSym" eq_sym);
   ignore (check "object-language eqTrans" eq_trans);
@@ -829,6 +940,21 @@ let () =
     failwith "quoted term abstraction was not recognized by isAbs";
   let source_true = bool_term true in
   let quoted_true = quote_exp source_true in
+  let represented_identity_application =
+    quote_exp (App (source_identity, source_true))
+  in
+  let weak_identity_application =
+    App (TyApp (weak_head, base), represented_identity_application)
+  in
+  if not (Calculus.type_equal (check "weak-head identity result" weak_identity_application)
+      (exp_ty base)) then
+    failwith "weak-head evaluation changed the application result index";
+  let weak_identity_result = Calculus.eval_weak_head weak_identity_application in
+  let classify_exp represented = apps (TyApp (is_abs, base)) [represented] in
+  if Calculus.eval_weak_head (classify_exp weak_identity_result) <> bool_term true then
+    failwith "weak-head evaluator did not expose the returned type abstraction";
+  if Calculus.eval_weak_head (classify_exp represented_identity_application) <> bool_term false then
+    failwith "weak-head evaluator input was not an application representation";
   let beta_identity =
     apps (tyapps beta_step [v_bool; base; base])
       [TyApp (quoted_identity, v_bool); TyApp (quoted_true, v_bool)]

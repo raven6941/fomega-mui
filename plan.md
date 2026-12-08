@@ -56,7 +56,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | Extensibility parity | Not demonstrated | The OCaml adapter recognizes the restricted surface shape and supplies the typed continuation; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and a Church-encoded `LetSyntax` constructor/expander run as Fωμi terms; OCaml still parses, recognizes the `let` form, quotes its rhs, creates the continuation, and invokes the expander. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
-| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. The object-language `betaStep` reduces identity and constant-function applications, including substitution beneath an abstraction, preserves the non-abstraction fallback, and checks result indices. Object-language quotation and a complete self-evaluator remain outstanding. |
+| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. Object-language `betaStep` and a recursive weak-head subset reduce application heads; CI checks type indices and classifies an application input as an application and its reduced boolean result as a type abstraction. Type-application and fold/unfold evaluation cases, object-language quotation, and a complete self-evaluator remain outstanding. |
 
 ## Design principles
 
@@ -252,13 +252,17 @@ carried over.
   `matchAbs` selects abstraction/default handlers when called at the
   represented expression's actual result-type index. Object-language `eqApp`,
   `eqSym`, `eqTrans`, `eqUnfold`, arrow equality projections (`arrL`/`arrR`),
-  and `betaStep` now typecheck. CI executes represented identity and constant-function
-  applications, including substitution beneath an abstraction, and checks
-  that a non-abstraction function remains represented as an application. It
-  checks result types and nameless quotations. This is a single term-beta case
-  over an already represented application, not a recursive
-  evaluator: it does not descend into subterms or handle type application,
-  fold/unfold, or evaluation order. The evaluator preserves unreduced
+  `betaStep`, and a recursive `weakHeadV` subset now typecheck. CI executes
+  represented identity and constant-function applications, checks substitution
+  beneath an abstraction and the non-abstraction fallback, then runs
+  `weakHeadV` on a represented identity application. It checks the result
+  index and uses object-language `isAbs` to distinguish the application input
+  from its type-abstraction result. This is only the application-head portion
+  of weak-head evaluation: it returns variables, abstractions, type
+  applications, folds, and unfolds unchanged. The object evaluator itself runs
+  under the new host weak-head strategy; the older host `eval` descends under
+  lambdas and does not terminate on the recursive evaluator before application.
+  The object language preserves unreduced
   type-level expressions inside term syntax, so evidence checks compare
   normalized types and nameless quotations rather than raw term ASTs. The
   inspected artifact's
@@ -542,11 +546,11 @@ chain is reproducible from a documented seed.
 
 ## Near-term next actions
 
-1. Port the remaining specialized matchers from the artifact, then build
-   recursive weak-head evaluation over `Exp A`. Compare the strategy and
-   reductions with `WeakHeadNormalForm.fw`.
-2. Extend that slice to object-language quotation or weak-head self-evaluation
-   over `Exp A`; state precisely which strategy and cases are supported.
+1. Port `matchTAbs` and the type-application and fold/unfold evaluator cases.
+   Compare the supported reductions with `WeakHeadNormalForm.fw` and test
+   them under the documented weak-head host strategy.
+2. Port object-language quotation over `Exp A`, then extend the evaluator only
+   where the representation operations make the next cases executable.
 3. Generalize the existing narrow typed `let` invocation into a minimal
    expansion protocol whose extension body is an ordinary Fωμi program.
 4. Prototype library-defined binding and data forms through that protocol,

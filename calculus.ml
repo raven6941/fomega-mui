@@ -249,3 +249,25 @@ let rec eval = function
   | Lam (x,t,e) -> Lam (x,t,eval e)
   | TyLam (x,k,e) -> TyLam (x,k,eval e)
   | Var _ as v -> v
+
+(* Weak-head reduction leaves lambda bodies and arguments untouched until
+   they are demanded. This is necessary for executing recursive object-
+   language programs built with the derived fixpoint operator. *)
+let rec eval_weak_head = function
+  | App (f,a) ->
+      (match eval_weak_head f with
+       | Lam (x,_,body) -> eval_weak_head (subst_term x a body)
+       | f' -> App (f',a))
+  | TyApp (f,a) ->
+      (match eval_weak_head f with
+       | TyLam (x,_,body) -> eval_weak_head (subst_term_ty x a body)
+       | f' -> TyApp (f',a))
+  | Unfold (f,a,e) ->
+      (match eval_weak_head e with
+       | Fold (f',a',payload) when type_equal f f' && type_equal a a' ->
+           eval_weak_head payload
+       | e' -> Unfold (f,a,e'))
+  | Fold (f,a,e) -> Fold (f,a,e)
+  | Lam (x,t,e) -> Lam (x,t,e)
+  | TyLam (x,k,e) -> TyLam (x,k,e)
+  | Var _ as v -> v

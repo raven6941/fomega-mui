@@ -19,7 +19,7 @@ implemented calculus.
 | Representation | `fomega/lib/Repr.fw` defines `PExpF`, `PExp`, and `Exp`; constructors carry type equality and quantified-type witnesses | A type-indexed `Exp A` port covers variables, term/type abstraction, and term/type application. It includes all seven constructors and the `IsAll`, `StripAll`, `UnderAll`, and `Inst` witness types with checked witnesses. |
 | Structural predicate | `fomega/lib/IsAbs.fw` defines a fold whose abstraction cases return true | An object-language `isAbs` returns true for term/type abstractions and false for variable, term-application, type-application, fold, and unfold cases; `metaprogram.ml` remains a host AST baseline. |
 | Library-defined binding | `fomega/lib/Match.fw` and the evaluator libraries use object-language eliminators and derived bindings | A Church-encoded `LetSyntax A B` and its Fωμi expander lower an `Exp A` rhs and typed continuation to typed abstraction/application. CI exercises returning the binding, applying it to a closed argument, using it under a lambda, and shadowing the let name; the host still recognizes the source forms, quotes terms, creates continuations, and invokes the expander. |
-| Self-evaluation | Object-language libraries include weak-head and normalization-by-evaluation implementations | No object-language evaluator over represented terms |
+| Self-evaluation | Object-language libraries include weak-head and normalization-by-evaluation implementations | Recursive object-language weak-head subset handles application heads; CI runs identity application through it. Type-application and fold/unfold cases are not implemented. |
 | Program organization | Artifact library uses declarations and `load` statements, with dedicated Fωμi file tests | One core term per file; no declarations, imports, or library loader |
 | Regressions | Separate typecheck, equivalence, and normalization test suites | CI exercises core examples, nameless host quotation round trips, checked source-to-`Exp A` quotation, and the object-language representation through fold/unfold |
 
@@ -36,9 +36,13 @@ builds `isAbs` as an Fωμi term. A checked host traversal now converts closed
 core terms through all seven constructors into `Exp A`; the bootstrap
 typechecks each result and evaluates `isAbs` on it. The OCaml test is an AST
 builder and quotation bridge; the represented values and `isAbs` run in the
-object calculus. A typed object-language `let` builder also lowers a quoted rhs
-and continuation to `app (abs body) rhs`, and its output is typechecked at the
-expected `Exp B` index. The CI demos parse `let x = rhs in x`, `let f = rhs in
+object calculus. The object-language operations now include structural
+elimination (`matchExp`), classification (`isAbs`), one represented beta step,
+and a recursive weak-head subset. Object-language quotation and complete
+evaluation over all seven representation cases remain future work. A typed
+object-language `let` builder also lowers a quoted rhs and continuation to
+`app (abs body) rhs`, and its output is typechecked at the expected `Exp B`
+index. The CI demos parse `let x = rhs in x`, `let f = rhs in
 f arg`, `let f = rhs in λy. f y`, and `let f = rhs in λf. f`. They construct a
 Church-encoded `LetSyntax A B` object-language value from quoted terms and
 typed continuations, then invoke the Fωμi expander. Each result is compared
@@ -108,7 +112,17 @@ it returns the application representation unchanged. CI checks the result
 index and executes identity and constant-function applications, including
 substitution beneath an abstraction. It also checks that a function whose
 represented root is an application takes the unchanged-application fallback.
-These examples compare nameless quotations with expected results. They
-validate one represented beta case, not recursive evaluation: there are no
-descent, type-application, fold/unfold, or evaluation-strategy tests yet. The artifact's
-`WeakHeadNormalForm.fw` remains the comparison target for those next steps.
+These examples compare nameless quotations with expected results.
+
+The builder also defines `weakHeadV` with derived `fix` and a closed `weakHead`
+wrapper over `Exp A`. Its application case recursively evaluates the function
+head and uses `matchAbs` plus equality transport to reduce an abstraction; its
+fallback preserves a non-abstraction application. Other constructors are
+returned unchanged. CI runs it on a represented identity application under the
+new host `Calculus.eval_weak_head` strategy and checks the result type plus
+`isAbs` on the input and output. The old host `Calculus.eval` normalizes under
+lambdas and does not terminate on the recursive evaluator before its argument
+arrives; the weak-head driver avoids forcing that body. This is a tested
+recursive subset, not the full artifact evaluator: type-application and
+fold/unfold reductions remain open. `WeakHeadNormalForm.fw` remains the target
+for extending and comparing behavior.

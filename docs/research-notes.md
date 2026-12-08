@@ -72,12 +72,24 @@ explicit kind and term contexts before quotation and after unquotation.
 Negative checks reject an out-of-scope de Bruijn index and a free variable
 missing from the supplied context.
 
-## Next research step
+## Weak-head evaluator slice
 
-Port a weak-head self-evaluator over the completed representation and compare
-its behavior with the published artifact. Add a declaration loader only after
-these programs demonstrate which syntax and library-loading features are
-necessary.
+`tests/typed_exp_is_abs.ml` now contains `weakHeadV`, a recursive object-
+language evaluator built with derived `fix`. Its application case recursively
+evaluates the function head, uses `matchAbs` and equality transport for
+abstractions, and preserves a non-abstraction application. CI executes it on a
+represented identity application and checks the input/result constructors with
+`isAbs`. Other constructors are currently returned unchanged; type-application
+and fold/unfold reduction cases are not ported.
+
+The host `Calculus.eval_weak_head` strategy is needed to run this recursive
+program. The existing `Calculus.eval` descends beneath lambda abstractions,
+which forces the evaluator's recursive definition before its input is applied.
+This is a strategy distinction in the bootstrap, not a result about the
+object-language evaluator's termination. Next add the artifact's specialized
+matchers and remaining weak-head cases, then compare against
+`WeakHeadNormalForm.fw`. Add a declaration loader only after those programs
+show which syntax and library-loading features are needed.
 
 ## Checked source-to-`Exp` quotation bridge
 
@@ -110,8 +122,7 @@ a bound variable with the same spelling on the other side. `alpha_equal` now
 checks both binding environments, with regressions for that case and for
 nested shadowing. These cases pass in `make test`.
 
-The next experiment ports quotation from source derivations or a weak-head
-self-evaluator over the full representation. The current CI demonstrations
-cover quantified type abstraction/application for a polymorphic type whose
-body is constant; add more representative instantiation examples as the
-metaprogram APIs are generalized.
+Object-language quotation from source derivations remains unimplemented. The
+current weak-head evaluator covers only application heads; add type-application
+and fold/unfold cases and more representative quantified-type instantiation
+examples as the metaprogram APIs are generalized.
