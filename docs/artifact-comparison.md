@@ -69,8 +69,16 @@ reconcile the indices exposed by matching. Its `let` forms are syntactic sugar
 for lambda application, and `decl rec` relies on the artifact's declaration
 environment and recursive-definition support. The bootstrap core has no
 declaration loader. Its test builder now includes `matchExp` and the
-`matchAbs` specialization, but not the artifact's other specialized matchers,
-the equality transport library, or the recursive evaluator.
+`matchAbs` specialization and the equality helpers `eqApp`, `eqSym`,
+`eqTrans`, `arrL`, `arrR`, and `eqUnfold`; the other specialized matchers and
+recursive evaluator remain unported.
+
+The paper defines `Unfold` by Typecase: it maps `μ F A` to `F (μ F) A`, and
+`eqUnfold` follows by applying `eqApp` to that type function. The bootstrap
+now implements this definition as `unfold_type_operator` and `eq_unfold` in
+`tests/typed_exp_is_abs.ml`. CI checks the unfolding equation and that
+reflexive equality at a recursive type transports to reflexive equality at
+its unfolding.
 
 The first slice, **object-language `matchExp`**, is now implemented in
 `tests/typed_exp_is_abs.ml` as a reusable Fωμi term. `isAbs` calls this
@@ -101,6 +109,6 @@ index and executes identity and constant-function applications, including
 substitution beneath an abstraction. It also checks that a function whose
 represented root is an application takes the unchanged-application fallback.
 These examples compare nameless quotations with expected results. They
-validate one represented beta case, not recursive evaluation: there are no descent, type-application,
-fold/unfold, or evaluation-strategy tests yet. The artifact's
+validate one represented beta case, not recursive evaluation: there are no
+descent, type-application, fold/unfold, or evaluation-strategy tests yet. The artifact's
 `WeakHeadNormalForm.fw` remains the comparison target for those next steps.

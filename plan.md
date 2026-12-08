@@ -251,8 +251,8 @@ carried over.
 - `matchExp` is a checked object-language eliminator used by `isAbs`, and
   `matchAbs` selects abstraction/default handlers when called at the
   represented expression's actual result-type index. Object-language `eqApp`,
-  `eqSym`, `eqTrans`, arrow equality projections (`arrL`/`arrR`), and `betaStep` now
-  typecheck. CI executes represented identity and constant-function
+  `eqSym`, `eqTrans`, `eqUnfold`, arrow equality projections (`arrL`/`arrR`),
+  and `betaStep` now typecheck. CI executes represented identity and constant-function
   applications, including substitution beneath an abstraction, and checks
   that a non-abstraction function remains represented as an application. It
   checks result types and nameless quotations. This is a single term-beta case
@@ -542,9 +542,9 @@ chain is reproducible from a documented seed.
 
 ## Near-term next actions
 
-1. Port `eqUnfold` and the remaining specialized matchers from the
-   artifact, then build recursive weak-head evaluation over `Exp A`. Compare
-   the strategy and reductions with `WeakHeadNormalForm.fw`.
+1. Port the remaining specialized matchers from the artifact, then build
+   recursive weak-head evaluation over `Exp A`. Compare the strategy and
+   reductions with `WeakHeadNormalForm.fw`.
 2. Extend that slice to object-language quotation or weak-head self-evaluation
    over `Exp A`; state precisely which strategy and cases are supported.
 3. Generalize the existing narrow typed `let` invocation into a minimal

@@ -66,6 +66,32 @@ let arrow_eq_projection family =
 let arr_left = arrow_eq_projection arr_left_operator
 let arr_right = arrow_eq_projection arr_right_operator
 
+(* Typecase can expose the body of an iso-recursive type as a type-level
+   function; this is the artifact's intensional Unfold operator. *)
+let unfold_type_operator =
+  TLam ("UnfoldInput", Star,
+    Typecase
+      (TLam ("UnfoldArrL", Star,
+        TLam ("UnfoldArrR", Star, bottom_ty)),
+       constant_op bottom_ty,
+       constant_op bottom_ty,
+       TLam ("UnfoldF", kmuop,
+         TLam ("UnfoldA", Star,
+           TApp (TApp (TVar "UnfoldF", TApp (TMuOp, TVar "UnfoldF")),
+             TVar "UnfoldA"))),
+       TVar "UnfoldInput"))
+
+let eq_unfold =
+  TyLam ("EqUnfoldF1", kmuop,
+    TyLam ("EqUnfoldA1", Star,
+      TyLam ("EqUnfoldF2", kmuop,
+        TyLam ("EqUnfoldA2", Star,
+          let left = TMu (TVar "EqUnfoldF1", TVar "EqUnfoldA1") in
+          let right = TMu (TVar "EqUnfoldF2", TVar "EqUnfoldA2") in
+          Lam ("equality", eq_ty left right,
+            apps (tyapps eq_app [left; right; unfold_type_operator])
+              [Var "equality"])))))
+
 let all_ty out inside a =
   Typecase
     (TLam ("ArrL", Star, TLam ("ArrR", Star, bottom_ty)), out, inside,
@@ -658,6 +684,7 @@ let () =
   ignore (check "object-language eqTrans" eq_trans);
   ignore (check "object-language arrL" arr_left);
   ignore (check "object-language arrR" arr_right);
+  ignore (check "object-language eqUnfold" eq_unfold);
   ignore (check "object-language represented beta step" beta_step);
   if not (Calculus.type_equal
       (Calculus.normalize (TApp (arr_left_operator, arrow base fn_type))) base) then
@@ -973,6 +1000,18 @@ let () =
     TLam ("FoldArg", kstarfun, TLam ("FoldIndex", Star, fn_type))
   in
   let recursive_type = TMu (recursive_family, base) in
+  let expected_unfolded_type = mu_unfolded recursive_family base in
+  if not (Calculus.type_equal (TApp (unfold_type_operator, recursive_type))
+      expected_unfolded_type) then
+    failwith "Unfold type operator did not expose the recursive body";
+  let recursive_equality =
+    apps (tyapps eq_unfold
+      [recursive_family; base; recursive_family; base])
+      [refl recursive_type]
+  in
+  if not (Calculus.type_equal (Calculus.type_of [] [] recursive_equality)
+      (Calculus.type_of [] [] (refl expected_unfolded_type))) then
+    failwith "eqUnfold did not transport recursive type equality to its unfolding";
   let source_fold = Fold (recursive_family, base, source_identity) in
   let quoted_fold = quote_exp source_fold in
   if not (Calculus.type_equal (exp_ty recursive_type)
