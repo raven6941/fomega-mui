@@ -45,3 +45,25 @@ equality helpers, quantified-type witnesses, and object-language fold/unfold
 constructors, while this bootstrap accepts one S-expression term. The next
 work is to port object-language quotation or evaluation over the completed
 representation.
+
+## Evaluator port: first executable slice
+
+The artifact's `WeakHeadNormalForm.fw` was inspected as the next candidate.
+Its recursive `evalV` is built from `matchExp`, `matchAbs`, and `matchTAbs`,
+then uses equality transport (`arrL`, `arrR`, `sym`, `trans`, `eqUnfold`) to
+reconcile the indices exposed by matching. Its `let` forms are syntactic sugar
+for lambda application, and `decl rec` relies on the artifact's declaration
+environment and recursive-definition support. The bootstrap core has no
+declaration loader, and its one-term test builder currently constructs only the
+fold needed for `isAbs` rather than the artifact's full matcher library.
+
+The next implementation slice is therefore **object-language `matchExp` plus
+one-step beta reduction over `Exp A`**, with `evalV` added only after that
+slice typechecks and runs. This keeps the first step focused on what makes the
+paper's self-evaluator possible: structural elimination of the typed
+representation and equality-directed access to abstraction bodies. The tests
+will build and check the eliminator as an Fωμi term, apply it to quoted identity
+and application representations, and assert the beta-reduced representation
+has the original type and expected structure. A full evaluator still needs
+type-application and fold/unfold cases, recursion, and a stated evaluation
+strategy; no claim of reproducing it should be made until those paths run.

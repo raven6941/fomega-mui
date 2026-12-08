@@ -248,6 +248,13 @@ carried over.
   object-language structure explicitly.
 - Implement the paper's quotation/self-representation and evaluator operations
   incrementally rather than starting with a general macro API.
+- Next port `matchExp` as an object-language eliminator, then add one-step
+  term-beta reduction over represented programs. The inspected artifact's
+  `WeakHeadNormalForm.fw` depends on `matchExp`, equality transport, `let`, and
+  recursive declarations; adapt the library terms to the current builder and
+  derived `fix` instead of implementing the artifact's loader first. See
+  [`docs/artifact-comparison.md`](docs/artifact-comparison.md) for the exact
+  first slice and dependencies.
 - State whether the operation is a self-recognizer, an unquoter, or a
   self-evaluator. Define the representation function and correctness property
   before using the word “interpreter.”
