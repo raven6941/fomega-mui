@@ -26,7 +26,37 @@ The target is one language with several representations and phases:
 The intended Racket-like property is that users can add convenient constructs
 as libraries, while the core stays small. The design question is whether typed
 representations and a trusted elaboration boundary can provide this property
-without requiring users to write a second, untyped macro language.
+without requiring users to write a second, untyped macro language. In
+particular, minimizing the kernel is not enough if a large compiler-owned
+elaborator still grants privileged access to standard-library forms.
+
+## Success criteria
+
+The project should measure these separately. They are hypotheses to test, not
+properties already achieved by the bootstrap.
+
+| Criterion | Evidence required |
+| --- | --- |
+| Kernel minimality | The trusted checker/evaluator stays close to the published Fωμi calculus; every added primitive has a stated reason. |
+| Language minimality | Common constructs such as binding forms, data declarations, and pattern matching are supplied by libraries where possible. |
+| Extensibility parity | A standard library author and an ordinary user have the same extension mechanisms and no hidden compiler hooks. |
+| Metaprogramming uniformity | Expansion and typed transformations are ordinary programs in the object language, with explicit resource limits. |
+| Compositionality | Independently written extensions compose without depending on expansion order accidents or private compiler APIs. |
+| Typed metaprogramming | A library can inspect or transform a typed representation while preserving the guarantees its interface claims. |
+
+An implementation may achieve kernel minimality while failing language
+minimality or extensibility parity. Report those outcomes separately.
+
+### Current status
+
+| Criterion | Status | Current evidence |
+| --- | --- | --- |
+| Kernel minimality | Partial | OCaml Fωμi seed and CI exist; correspondence and completeness against the artifact still need review. |
+| Language minimality | Not demonstrated | The reader handles one term; there are no library-defined binding/data/matching forms yet. |
+| Extensibility parity | Not demonstrated | No user extension API exists; no standard-library/user parity test exists. |
+| Metaprogramming uniformity | Early experiment | A type-indexed `Exp A` fragment and `isAbs` run as Fωμi terms; their test builder is OCaml. |
+| Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
+| Typed metaprogramming | Partial fragment | Variables/abstraction/application are indexed by object type and abstraction carries equality evidence; the full `Exp A` is outstanding. |
 
 ## Design principles
 
@@ -66,7 +96,10 @@ This is only the bootstrap seed. The main research contribution has not yet
 been reproduced: a typed self-representation, operations on that
 representation, and a self-evaluator. The reader also has no module or
 declaration system, user-defined macro API, source locations, or self-hosted
-elaborator.
+elaborator. The published artifact has already been located and inspected;
+before adding infrastructure, compare its Fωμi libraries and tests with this
+bootstrap and execute a small adapted representation operation in the object
+language.
 
 ## Architecture to investigate
 
@@ -128,6 +161,28 @@ Each milestone should end with a runnable demo and automated regression checks.
 Only move on when its exit criteria are met; revise the design when the
 representation blocks a realistic use case.
 
+### Execution order
+
+The order is deliberately different from a conventional compiler build-out:
+
+1. Verify the seed against the artifact and run a small object-language
+   representation operation. Do not spend another milestone growing the
+   OCaml-only inspection path.
+2. Expose the smallest mechanism for an Fωμi program to participate in an
+   expansion or elaboration step. Implement one library-defined form before
+   designing a general macro API.
+3. Use that mechanism for binding, algebraic data, and pattern matching; then
+   test a GADT-like form and typed transformation. Record which features still
+   require compiler privileges.
+4. Generalize only the demonstrated needs into a surface/module system,
+   diagnostics, and public extension API.
+5. Self-host supported expansion/elaboration components after their contracts
+   have been exercised by ordinary object-language libraries.
+
+The milestone sections below contain experiment details and exit criteria;
+this execution order takes precedence where the section numbering suggests a
+different sequence.
+
 ### 0. Stabilize the OCaml seed
 
 **Work**
@@ -176,16 +231,23 @@ diagnostics. The implementation's guarantees and limits are documented.
 chapter have been inspected and summarized in
 [`docs/research-notes.md`](docs/research-notes.md). The host-side `isAbs`
 probe and closed-term nameless quotation round trip are executable and run in
-CI. They are preparatory experiments only: this milestone remains open until
-the paper's type-indexed representation, quotation correctness, and at least
-one operation are reproduced in the object language (or the design is
-revised with evidence).
+CI. Open-term quotation under a host-checked context is covered. A
+type-indexed `Exp A` fragment for variables, abstraction, and application,
+including equality evidence and object-language `isAbs`, now typechecks and
+executes (`tests/typed_exp_is_abs.ml` builds the terms). The milestone remains
+open until the remaining constructors, quotation, and an evaluator are
+reproduced or a documented experiment shows which parts cannot be carried over
+and why.
 
 **Work**
 
 - Read the dissertation's representation and self-evaluation chapters alongside
   the accompanying artifact; record any differences between artifact and
   prose.
+- Compare the artifact's parser, declaration/loading model, representation
+  libraries, and test programs with the current bootstrap before building
+  overlapping infrastructure. Prefer running a small adapted library directly
+  in Fωμi over adding a second sophisticated OCaml representation.
 - Reproduce the paper's encodings of simple data, type equality, and typed
   expressions. Keep host OCaml ADTs ordinary and tagged; encode or derive the
   object-language structure explicitly.
@@ -221,6 +283,11 @@ precise representation and correctness condition. Differences from the paper
 are recorded instead of hidden behind a matching demo output.
 
 ### 2. Choose the metaprogramming representation
+
+This investigation should not delay object-language execution of the
+published representation. Use the artifact's `Exp A` as the baseline; compare
+alternative host representations only when a concrete obstacle appears in the
+object-language experiment.
 
 **Work**
 
@@ -301,6 +368,11 @@ types and binding.
   derived fixpoint combinator.
 - Algebraic data declarations such as `Maybe A` and `List A`, with constructors
   and eliminators compiled to the available recursive/type-operator core.
+- A GADT-like expression declaration and its typed eliminator. For example,
+  an `Expr A` may have integer and boolean literals at distinct indices and an
+  addition constructor restricted to integer expressions. Measure whether
+  constructors, equality evidence, and pattern matching can all be supplied by
+  an ordinary library without a privileged compiler path.
 - Pattern matching lowered to eliminators; include exhaustiveness and
   unreachable-clause diagnostics if the surface library can support them.
 - A user-defined domain-specific language (for example, a small query or
@@ -322,6 +394,8 @@ types and binding.
 
 Several features that are usually treated as language primitives are supplied
 by libraries, and a new DSL can be added without changing the compiler core.
+For every demo, record whether it uses a host-only hook; those hooks count
+against extensibility parity even when the emitted core is well typed.
 
 ### 5. Extend elaboration without trusting arbitrary claims
 
@@ -427,13 +501,13 @@ chain is reproducible from a documented seed.
 
 ## Near-term next actions
 
-1. Expand the current examples into explicit positive/negative checker and
-   evaluator regressions.
-2. Locate and inspect the dissertation's accompanying Fωμi artifact; record
-   exactly which representation and self-evaluator features it implements.
-3. Reproduce one small typed-representation operation before designing a macro
-   API. Start with a quotation round trip plus a structural predicate.
-4. Add module/declaration support only after that representation experiment
-   clarifies what must be inspected and transformed.
-5. Revisit the top-level question after a library-defined binder, a typed data
-   declaration, and one nontrivial DSL work end to end.
+1. Record an artifact-to-bootstrap comparison, including what the original
+   artifact already provides and what its library syntax needs from a reader.
+2. Extend the object-language `Exp A` subset with type abstraction/application
+   and quantified-type witnesses, then run a paper-aligned `isAbs` example.
+3. Prototype the smallest object-language macro/expansion invocation and write
+   one library-defined binding form; defer general module machinery.
+4. Implement a GADT-like data declaration and typed pattern-matching demo, and
+   count the remaining privileged compiler features.
+5. Revisit the top-level question after an independently authored DSL composes
+   with those libraries and the trusted feature boundary is measurable.

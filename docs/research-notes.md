@@ -24,10 +24,25 @@ without kind polymorphism.
 The artifact's `isAbs` is a useful first operation to reproduce: it folds over
 `Exp A`, returns true for term and type abstractions, and false for the other
 constructors. The dissertation's representation is stronger than our present
-implementation: our OCaml AST is an ordinary unindexed tagged tree, and the
-trusted checker validates it before the experiment in `metaprogram.ml` inspects
-it. This is a host-side AST operation, not yet a reproduction of typed
-self-representation or a library-defined operation in Fωμi.
+host AST baseline: `Syntax.term` is an ordinary unindexed tagged tree, and the
+trusted checker validates it before `metaprogram.ml` inspects it. That
+host-side predicate is not typed self-representation or a library-defined
+operation in Fωμi.
+
+`tests/typed_exp_is_abs.ml` is a closer port of the artifact's representation
+for variables, abstractions, and applications. It builds `PExpF V P A`,
+recursive `PExp V A`, and closed `Exp A = ∀V. PExp V A`; term variables use a
+parametric variable family. Its
+abstraction case carries an explicit Church-encoded type equality witness.
+The checker validates the constructors and `isAbs`, then the evaluator runs
+`isAbs` on representations at several object-language types. This is the
+first object-language typed representation result in the repository.
+
+It remains a subset of `Repr.fw`: type abstraction/application and fold/unfold
+cases, quantified-type witnesses, quotation from source derivations, and the
+paper's self-evaluator are not yet implemented. The test harness constructs
+object-language terms with OCaml AST helpers; `isAbs` itself is checked and
+executed by the object calculus.
 
 ## Executable bootstrap experiment
 
@@ -58,9 +73,10 @@ missing from the supplied context.
 
 ## Next research step
 
-Replace this checker-then-inspect host operation with a representation whose
-validity is enforced by its interface. The current nameless round-trip gives
-us a baseline for binder handling. Next compare an OCaml typed-context/PHOAS
-encoding against an ordinary tagged AST plus explicit type indices and
-equality evidence. Preserve `isAbs` as a benchmark operation for both
-encodings.
+Extend the object-language representation with the artifact's type
+abstraction/application constructors and their `IsAll`, `StripAll`,
+`UnderAll`, and `Inst` witnesses. Then add quotation or a small `isAbs`
+program source written in normal Fωμi syntax, compare it with the published
+artifact examples, and port a weak-head self-evaluator. Add a declaration
+loader only after these programs demonstrate which syntax and library-loading
+features are necessary.

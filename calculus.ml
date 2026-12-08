@@ -137,7 +137,9 @@ let rec type_of kctx ctx = function
   | App (f,a) -> (match normalize (type_of kctx ctx f) with
       | Arrow (domain,codomain) ->
           let actual = type_of kctx ctx a in
-          if type_equal domain actual then codomain else error "function argument type mismatch"
+          if type_equal domain actual then codomain
+          else error ("function argument type mismatch: got " ^ string_of_ty (normalize actual)
+            ^ ", expected " ^ string_of_ty (normalize domain))
       | _ -> error "application expects a function")
   | TyLam (x,k,body) ->
       let body_type = type_of ((x,k)::kctx) ctx body in
@@ -154,7 +156,9 @@ let rec type_of kctx ctx = function
       let recursive = TMu (f,a) in
       let unfolded = unfold_mu_operator f a in
       let actual = type_of kctx ctx e in
-      if type_equal actual unfolded then recursive else error "fold payload type mismatch"
+      if type_equal actual unfolded then recursive
+      else error ("fold payload type mismatch: got " ^ string_of_ty (normalize actual)
+        ^ ", expected " ^ string_of_ty (normalize unfolded))
   | Unfold (f,a,e) ->
       if kind_of kctx f <> mu_operator_kind || kind_of kctx a <> Star then error "unfold expects a recursive type and a proper index";
       let actual = type_of kctx ctx e in

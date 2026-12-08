@@ -51,3 +51,5 @@ See [docs/research-notes.md](docs/research-notes.md) for the first artifact
 inspection and runnable representation-operation experiments. Try
 `./bootstrap --quote-roundtrip examples/roundtrip-binders.fw` to see the
 nameless binder round trip.
+`make test` also runs an object-language recursive representation and `isAbs`
+probe assembled in [tests/typed_exp_is_abs.ml](tests/typed_exp_is_abs.ml).
