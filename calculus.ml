@@ -1,0 +1,241 @@
+open Syntax
+
+exception Error of string
+let error s = raise (Error s)
+type kctx = (string * kind) list
+type tctx = (string * ty) list
+
+let star_to_star = KArrow (Star, Star)
+let mu_operator_kind = KArrow (star_to_star, KArrow (Star, Star))
+let recursive_case_kind = KArrow (mu_operator_kind, star_to_star)
+let typecase_kind =
+  KArrow (KArrow (Star, KArrow (Star, Star)),
+  KArrow (star_to_star,
+  KArrow (star_to_star,
+  KArrow (recursive_case_kind, KArrow (Star, Star)))))
+
+let rec kind_of ctx = function
+  | TVar x -> (try List.assoc x ctx with Not_found -> error ("unbound type variable " ^ x))
+  | TMuOp -> mu_operator_kind
+  | TTypecase -> typecase_kind
+  | Arrow (a,b) ->
+      if kind_of ctx a = Star && kind_of ctx b = Star then Star else error "arrow expects proper types"
+  | Forall (x,k,t) -> if kind_of ((x,k)::ctx) t = Star then Star else error "forall body is not a proper type"
+  | TLam (x,k,t) -> KArrow (k, kind_of ((x,k)::ctx) t)
+  | TMu (f,a) ->
+      if kind_of ctx f = mu_operator_kind && kind_of ctx a = Star then Star
+      else error "mu expects a recursive type operator and a proper type"
+  | Typecase (arr,out,inside,rec_case,t) ->
+      let expected = [KArrow (Star,KArrow (Star,Star)); star_to_star; star_to_star; recursive_case_kind] in
+      List.iter2 (fun arg k -> let actual = kind_of ctx arg in if actual <> k then
+        error ("Typecase handler has kind " ^ string_of_kind actual ^ ", expected " ^ string_of_kind k))
+        [arr;out;inside;rec_case] expected;
+      if kind_of ctx t <> Star then error "Typecase expects a proper type";
+      Star
+  | TApp (f,a) -> (match kind_of ctx f with
+      | KArrow (ka,kb) when kind_of ctx a = ka -> kb
+      | KArrow _ -> error "type-level argument has the wrong kind"
+      | _ -> error "type-level application expects a type operator")
+
+let rec free_ty_vars = function
+  | TVar x -> [x]
+  | Arrow (a,b) | TApp (a,b) | TMu (a,b) -> List.sort_uniq String.compare (free_ty_vars a @ free_ty_vars b)
+  | Forall (x,_,t) | TLam (x,_,t) -> List.filter ((<>) x) (free_ty_vars t)
+  | Typecase (a,b,c,d,t) -> List.sort_uniq String.compare
+      (List.concat_map free_ty_vars [a;b;c;d;t])
+  | TMuOp | TTypecase -> []
+
+let fresh_like x used =
+  let rec seek n = let candidate = x ^ "_" ^ string_of_int n in
+    if List.mem candidate used then seek (n + 1) else candidate
+  in seek 0
+
+let rec rename_ty_var old_name new_name = function
+  | TVar x when x = old_name -> TVar new_name
+  | TVar _ as t -> t
+  | Arrow (a,b) -> Arrow (rename_ty_var old_name new_name a, rename_ty_var old_name new_name b)
+  | Forall (x,k,t) when x <> old_name -> Forall (x,k,rename_ty_var old_name new_name t)
+  | Forall _ as t -> t
+  | TLam (x,k,t) when x <> old_name -> TLam (x,k,rename_ty_var old_name new_name t)
+  | TLam _ as t -> t
+  | TApp (f,a) -> TApp (rename_ty_var old_name new_name f,rename_ty_var old_name new_name a)
+  | TMu (f,a) -> TMu (rename_ty_var old_name new_name f,rename_ty_var old_name new_name a)
+  | Typecase (a,b,c,d,t) -> Typecase (rename_ty_var old_name new_name a, rename_ty_var old_name new_name b,
+      rename_ty_var old_name new_name c, rename_ty_var old_name new_name d, rename_ty_var old_name new_name t)
+  | TMuOp | TTypecase as t -> t
+
+let rec subst_ty x replacement = function
+  | TVar y when x = y -> replacement
+  | TVar _ as t -> t
+  | Arrow (a,b) -> Arrow (subst_ty x replacement a, subst_ty x replacement b)
+  | Forall (y,k,t) when x <> y && List.mem y (free_ty_vars replacement) ->
+      let y' = fresh_like y (free_ty_vars t @ free_ty_vars replacement @ [x]) in
+      Forall (y',k,subst_ty x replacement (rename_ty_var y y' t))
+  | Forall (y,k,t) when x <> y -> Forall (y,k,subst_ty x replacement t)
+  | Forall _ as t -> t
+  | TLam (y,k,t) when x <> y && List.mem y (free_ty_vars replacement) ->
+      let y' = fresh_like y (free_ty_vars t @ free_ty_vars replacement @ [x]) in
+      TLam (y',k,subst_ty x replacement (rename_ty_var y y' t))
+  | TLam (y,k,t) when x <> y -> TLam (y,k,subst_ty x replacement t)
+  | TLam _ as t -> t
+  | TApp (f,a) -> TApp (subst_ty x replacement f, subst_ty x replacement a)
+  | TMu (f,a) -> TMu (subst_ty x replacement f, subst_ty x replacement a)
+  | Typecase (a,b,c,d,t) -> Typecase (subst_ty x replacement a, subst_ty x replacement b,
+      subst_ty x replacement c, subst_ty x replacement d, subst_ty x replacement t)
+  | TMuOp | TTypecase as t -> t
+
+let rec normalize = function
+  | TVar _ as t -> t
+  | Arrow (a,b) -> Arrow (normalize a, normalize b)
+  | Forall (x,k,t) -> Forall (x,k,normalize t)
+  | TLam (x,k,t) -> TLam (x,k,normalize t)
+  | TApp (f,a) ->
+      let f' = normalize f and a' = normalize a in
+      (match f' with
+       | TLam (x,_,body) -> normalize (subst_ty x a' body)
+       | TMuOp -> TApp (TMuOp,a')
+       | TApp (TMuOp,f') -> normalize (TMu (f',a'))
+       | TApp (TApp (TApp (TApp (TTypecase,arr),out),inside),rec_case) ->
+           normalize (Typecase (arr,out,inside,rec_case,a'))
+       | _ -> TApp (f',a'))
+  | TMu (f,a) -> TMu (normalize f, normalize a)
+  | Typecase (arr,out,inside,rec_case,t) ->
+      let arr' = normalize arr and out' = normalize out and inside' = normalize inside
+      and rec_case' = normalize rec_case and t' = normalize t in
+      (match t' with
+       | Arrow (a,b) -> normalize (TApp (TApp (arr',a),b))
+       | Forall (x,k,body) ->
+           let body',x' = if List.mem x (free_ty_vars inside') then
+             let fresh = fresh_like x (free_ty_vars body @ free_ty_vars inside' @ [x]) in
+             rename_ty_var x fresh body, fresh
+           else body,x in
+           normalize (TApp (out',Forall (x',k,TApp (inside',body'))))
+       | TMu (f,a) -> normalize (TApp (TApp (rec_case',f),a))
+       | _ -> Typecase (arr',out',inside',rec_case',t'))
+  | TMuOp | TTypecase as t -> t
+
+let rec alpha_equal env a b = match a,b with
+  | TVar x,TVar y -> (try List.assoc x env = y with Not_found -> x = y)
+  | Arrow (a1,a2),Arrow (b1,b2) | TApp (a1,a2),TApp (b1,b2) -> alpha_equal env a1 b1 && alpha_equal env a2 b2
+  | TMu (a1,a2),TMu (b1,b2) -> alpha_equal env a1 b1 && alpha_equal env a2 b2
+  | Typecase (a,b,c,d,t),Typecase (a',b',c',d',t') ->
+      List.for_all2 (alpha_equal env) [a;b;c;d;t] [a';b';c';d';t']
+  | TMuOp,TMuOp | TTypecase,TTypecase -> true
+  | Forall (x,k,t),Forall (y,l,u) | TLam (x,k,t),TLam (y,l,u) ->
+      k = l && alpha_equal ((x,y)::env) t u
+  | _ -> false
+
+let type_equal a b = alpha_equal [] (normalize a) (normalize b)
+
+let unfold_mu_operator f a = TApp (TApp (f,TApp (TMuOp,f)),a)
+
+let rec type_of kctx ctx = function
+  | Var x -> (try List.assoc x ctx with Not_found -> error ("unbound term variable " ^ x))
+  | Lam (x, annotation, body) ->
+      if kind_of kctx annotation <> Star then error "lambda annotation is not a proper type";
+      Arrow (annotation, type_of kctx ((x,annotation)::ctx) body)
+  | App (f,a) -> (match normalize (type_of kctx ctx f) with
+      | Arrow (domain,codomain) ->
+          let actual = type_of kctx ctx a in
+          if type_equal domain actual then codomain else error "function argument type mismatch"
+      | _ -> error "application expects a function")
+  | TyLam (x,k,body) ->
+      let body_type = type_of ((x,k)::kctx) ctx body in
+      if kind_of ((x,k)::kctx) body_type <> Star then error "type abstraction body does not have a proper type";
+      Forall (x,k,body_type)
+  | TyApp (f,a) ->
+      let arg_kind = kind_of kctx a in
+      (match normalize (type_of kctx ctx f) with
+       | Forall (x,k,body) when arg_kind = k -> normalize (subst_ty x a body)
+       | Forall _ -> error "term-level type application argument has the wrong kind"
+       | _ -> error "type application expects a polymorphic term")
+  | Fold (f,a,e) ->
+      if kind_of kctx f <> mu_operator_kind || kind_of kctx a <> Star then error "fold expects a recursive type and a proper index";
+      let recursive = TMu (f,a) in
+      let unfolded = unfold_mu_operator f a in
+      let actual = type_of kctx ctx e in
+      if type_equal actual unfolded then recursive else error "fold payload type mismatch"
+  | Unfold (f,a,e) ->
+      if kind_of kctx f <> mu_operator_kind || kind_of kctx a <> Star then error "unfold expects a recursive type and a proper index";
+      let actual = type_of kctx ctx e in
+      if type_equal actual (TMu (f,a)) then unfold_mu_operator f a
+      else error "unfold expects a value of the corresponding recursive type"
+
+let rec free_term_vars = function
+  | Var x -> [x]
+  | Lam (x,_,body) -> List.filter ((<>) x) (free_term_vars body)
+  | App (f,a) -> List.sort_uniq String.compare (free_term_vars f @ free_term_vars a)
+  | TyLam (_,_,body) -> free_term_vars body
+  | TyApp (f,_) -> free_term_vars f
+  | Fold (_,_,body) | Unfold (_,_,body) -> free_term_vars body
+
+let rec rename_term_var old_name new_name = function
+  | Var x when x = old_name -> Var new_name
+  | Var _ as t -> t
+  | Lam (x,ty,body) when x <> old_name -> Lam (x,ty,rename_term_var old_name new_name body)
+  | Lam _ as t -> t
+  | App (f,a) -> App (rename_term_var old_name new_name f,rename_term_var old_name new_name a)
+  | TyLam (x,k,body) -> TyLam (x,k,rename_term_var old_name new_name body)
+  | TyApp (f,a) -> TyApp (rename_term_var old_name new_name f,a)
+  | Fold (f,a,body) -> Fold (f,a,rename_term_var old_name new_name body)
+  | Unfold (f,a,body) -> Unfold (f,a,rename_term_var old_name new_name body)
+
+let rec subst_term x replacement = function
+  | Var y when x = y -> replacement
+  | Var _ as t -> t
+  | Lam (y,ty,body) when x <> y && List.mem y (free_term_vars replacement) ->
+      let y' = fresh_like y (free_term_vars body @ free_term_vars replacement @ [x]) in
+      Lam (y',ty,subst_term x replacement (rename_term_var y y' body))
+  | Lam (y,ty,body) when x <> y -> Lam (y,ty,subst_term x replacement body)
+  | Lam _ as t -> t
+  | App (f,a) -> App (subst_term x replacement f, subst_term x replacement a)
+  | TyLam (y,k,body) -> TyLam (y,k,subst_term x replacement body)
+  | TyApp (f,a) -> TyApp (subst_term x replacement f,a)
+  | Fold (f,a,e) -> Fold (f,a,subst_term x replacement e)
+  | Unfold (f,a,e) -> Unfold (f,a,subst_term x replacement e)
+
+let rec rename_term_ty_var old_name new_name = function
+  | Var _ as t -> t
+  | Lam (x,ty,body) -> Lam (x,rename_ty_var old_name new_name ty,rename_term_ty_var old_name new_name body)
+  | App (f,a) -> App (rename_term_ty_var old_name new_name f,rename_term_ty_var old_name new_name a)
+  | TyLam (x,k,body) when x <> old_name -> TyLam (x,k,rename_term_ty_var old_name new_name body)
+  | TyLam _ as t -> t
+  | TyApp (f,a) -> TyApp (rename_term_ty_var old_name new_name f,rename_ty_var old_name new_name a)
+  | Fold (f,a,e) -> Fold (rename_ty_var old_name new_name f,rename_ty_var old_name new_name a,rename_term_ty_var old_name new_name e)
+  | Unfold (f,a,e) -> Unfold (rename_ty_var old_name new_name f,rename_ty_var old_name new_name a,rename_term_ty_var old_name new_name e)
+
+let rec free_term_ty_vars = function
+  | Var _ -> []
+  | Lam (_,ty,body) -> List.sort_uniq String.compare (free_ty_vars ty @ free_term_ty_vars body)
+  | App (f,a) -> List.sort_uniq String.compare (free_term_ty_vars f @ free_term_ty_vars a)
+  | TyLam (x,_,body) -> List.filter ((<>) x) (free_term_ty_vars body)
+  | TyApp (f,a) -> List.sort_uniq String.compare (free_term_ty_vars f @ free_ty_vars a)
+  | Fold (f,a,e) | Unfold (f,a,e) ->
+      List.sort_uniq String.compare (free_ty_vars f @ free_ty_vars a @ free_term_ty_vars e)
+
+let rec subst_term_ty x replacement = function
+  | Var _ as t -> t
+  | Lam (y,ty,body) -> Lam (y,subst_ty x replacement ty,subst_term_ty x replacement body)
+  | App (f,a) -> App (subst_term_ty x replacement f,subst_term_ty x replacement a)
+  | TyLam (y,k,body) when x <> y && List.mem y (free_ty_vars replacement) ->
+      let y' = fresh_like y (free_term_ty_vars body @ free_ty_vars replacement @ [x]) in
+      TyLam (y',k,subst_term_ty x replacement (rename_term_ty_var y y' body))
+  | TyLam (y,k,body) when x <> y -> TyLam (y,k,subst_term_ty x replacement body)
+  | TyLam _ as t -> t
+  | TyApp (f,a) -> TyApp (subst_term_ty x replacement f,subst_ty x replacement a)
+  | Fold (f,a,e) -> Fold (subst_ty x replacement f,subst_ty x replacement a,subst_term_ty x replacement e)
+  | Unfold (f,a,e) -> Unfold (subst_ty x replacement f,subst_ty x replacement a,subst_term_ty x replacement e)
+
+let rec eval = function
+  | App (f,a) ->
+      let f' = eval f and a' = eval a in
+      (match f' with Lam (x,_,body) -> eval (subst_term x a' body) | _ -> App (f',a'))
+  | TyApp (f,a) ->
+      (match eval f with TyLam (x,_,body) -> eval (subst_term_ty x a body) | f' -> TyApp (f',a))
+  | Fold (f,a,e) -> Fold (f,a,eval e)
+  | Unfold (f,a,e) ->
+      (match eval e with Fold (f',a',payload) when type_equal f f' && type_equal a a' -> eval payload
+       | e' -> Unfold (f,a,e'))
+  | Lam (x,t,e) -> Lam (x,t,eval e)
+  | TyLam (x,k,e) -> TyLam (x,k,eval e)
+  | Var _ as v -> v

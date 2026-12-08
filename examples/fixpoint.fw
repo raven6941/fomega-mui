@@ -1,0 +1,1 @@
+(fix (forall (X *) X) (lam (x (forall (X *) X)) x))

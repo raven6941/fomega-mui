@@ -1,0 +1,10 @@
+(lam (f (tapp
+  (tapp
+    (tapp
+      (tapp
+        (tapp Typecase
+          (tlam (A *) (tlam (B *) A)))
+        (tlam (A *) (forall (X *) X)))
+      (tlam (A *) (forall (X *) X)))
+    (tlam (F ((* -> *) -> (* -> *))) (tlam (A *) (forall (X *) X))))
+  (-> (forall (X *) X) (forall (X *) X)))) f)

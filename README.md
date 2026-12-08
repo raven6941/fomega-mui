@@ -1,0 +1,46 @@
+# Fωμi exploratory language
+
+This is an OCaml bootstrap implementation of the core calculus from Matt
+Brown's 2017 dissertation, *Typed Self-Applicable Meta-Programming*. The goal is
+to explore a small typed core whose typed self-representations can eventually
+support user-defined language features.
+
+The implementation uses ordinary, tagged OCaml algebraic data types for kinds,
+types, and terms. The object-language kind checker and type checker are explicit;
+the host type system does not decide whether object-language terms are valid.
+
+## Current core
+
+The checker and evaluator implement:
+
+- System Fω kinds, polymorphic terms, type operators, and type-level β-reduction.
+- Iso-recursive types `μ F A` and term forms `fold F A e` / `unfold F A e`.
+- The intensional `Typecase` type operator for arrow, universal, and recursive
+  types, including its quantified-type capture side condition.
+- The paper's derived `fix` combinator, accepted as source sugar and expanded
+  into `fold` and `unfold` terms. `fix` is not a primitive calculus construct.
+
+The core reader accepts one S-expression term per file. Examples:
+
+```sh
+export PATH=/workspace/.local/bin:$PATH
+make
+./bootstrap examples/identity.fw
+./bootstrap examples/typecase.fw
+./bootstrap --check examples/fixpoint.fw
+```
+
+Evaluation uses full β-reduction and therefore may not terminate for programs
+using `fix`. `--check` checks a program without evaluating it.
+
+OCaml 5.4.1 is installed under `/workspace/.local`.
+
+## Next research steps
+
+The current executable is the OCaml seed, not yet the complete language vision.
+The next milestones are to reproduce the dissertation's typed self-
+representation and self-evaluator, add raw surface syntax and library-defined
+elaboration, and then move the checker and elaborator into the object language.
+Open syntax, dynamic packaging of inferred types, and the boundary between
+type-preserving transforms and meaning-preserving transforms remain design
+questions for that later layer.
