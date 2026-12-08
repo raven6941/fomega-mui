@@ -54,10 +54,11 @@ quotation bridge covers closed terms at type kind `*`. This does not port the
 paper's object-language quotation operation or self-evaluator. The full
 `Repr.fw` library is not a drop-in input: it uses named declarations, `load`,
 equality helpers, quantified-type witnesses, and object-language fold/unfold
-constructors, while this bootstrap accepts one S-expression term. The current
-object-language operation is structural elimination (`matchExp`) and
-classification (`isAbs`); quotation and evaluation over the completed
-representation remain future work.
+constructors, while this bootstrap accepts one S-expression term. The
+object-language operations include structural elimination (`matchExp`),
+classification (`isAbs`), and one represented beta step. Object-language
+quotation and recursive evaluation over the completed representation remain
+future work.
 
 ## Evaluator port: first executable slice
 
@@ -84,16 +85,20 @@ handlers for the other six constructors. It checks the call at the represented
 term's actual type index and runs both the abstraction and default branches.
 An earlier test used the identity representation at the wrong index; correcting
 that test setup resolved the apparent reduction failure. The current builder
-also contains `eqApp`, `arrL`, and `arrR`, each typechecked as an object-language
-term. Tests check that the type operators select arrow domain/codomain and that
-the projected equality evidence has the corresponding type index. Direct AST
-comparison with `refl` is not a valid reduction check here: the evaluator
-substitutes term-level beta redexes but does not normalize type-level
-applications embedded in term annotations/evidence. This boundary is recorded
-rather than treating syntactic equality as proof of reduction.
+also contains `eqApp`, `eqSym`, `arrL`, `arrR`, and `betaStep`, each typechecked
+as an object-language term. Tests check that the type operators select arrow
+domain/codomain and that projected equality evidence has the corresponding
+type index. Direct AST comparison with `refl` is not a valid reduction check:
+the evaluator substitutes term-level beta redexes but does not normalize
+type-level applications embedded in term annotations/evidence.
 
-The next slice is one-step term-beta reduction over `Exp A`, using `matchExp`
-and equality transport to expose and apply a represented abstraction body. A
-full evaluator still needs type-application and fold/unfold cases, recursion,
-and a stated evaluation strategy; no claim of reproducing it should be made
-until those paths run.
+`betaStep` is polymorphic in the representation family `V`. It takes a
+represented function and argument at `PExp V (A -> B)` and `PExp V A`, matches
+the function, transports the argument and body across the arrow component
+equalities, and applies the represented abstraction body. For a non-abstraction
+it returns the application representation unchanged. CI checks the result
+index and executes an identity-application example, comparing nameless
+quotation with the original argument. This validates one represented beta
+case, not recursive evaluation: there are no descent, type-application,
+fold/unfold, or evaluation-strategy tests yet. The artifact's
+`WeakHeadNormalForm.fw` remains the comparison target for those next steps.

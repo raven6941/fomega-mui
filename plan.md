@@ -56,7 +56,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | Extensibility parity | Not demonstrated | The OCaml adapter recognizes the restricted surface shape and supplies the typed continuation; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and a Church-encoded `LetSyntax` constructor/expander run as Fωμi terms; OCaml still parses, recognizes the `let` form, quotes its rhs, creates the continuation, and invokes the expander. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
-| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. Object-language quotation and a self-evaluator remain outstanding. |
+| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. The object-language `betaStep` reduces an application of a represented identity abstraction and preserves its result index. Object-language quotation and a complete self-evaluator remain outstanding. |
 
 ## Design principles
 
@@ -250,13 +250,16 @@ carried over.
   incrementally rather than starting with a general macro API.
 - `matchExp` is a checked object-language eliminator used by `isAbs`, and
   `matchAbs` selects abstraction/default handlers when called at the
-  represented expression's actual result-type index. Object-language `eqApp`
-  and arrow equality projections (`arrL`/`arrR`) now typecheck; CI checks their
-  projected types and the result indices of reflexive equality evidence. The
-  evaluator preserves unreduced type-level expressions inside term syntax, so
-  these checks establish typing/index projection, not normalized evidence
-  syntax. Next use the projections for one-step term-beta reduction over
-  represented programs. The inspected artifact's
+  represented expression's actual result-type index. Object-language `eqApp`,
+  `eqSym`, arrow equality projections (`arrL`/`arrR`), and `betaStep` now
+  typecheck. CI executes one represented identity application and checks its
+  result type and nameless quotation against the argument. This is a single
+  term-beta case over an already represented application, not a recursive
+  evaluator: it does not descend into subterms or handle type application,
+  fold/unfold, or evaluation order. The evaluator preserves unreduced
+  type-level expressions inside term syntax, so evidence checks compare
+  normalized types and nameless quotations rather than raw term ASTs. The
+  inspected artifact's
   `WeakHeadNormalForm.fw` depends on `matchExp`, equality transport, `let`, and
   recursive declarations; adapt the library terms to the current builder and
   derived `fix` instead of implementing the artifact's loader first. See
@@ -537,9 +540,10 @@ chain is reproducible from a documented seed.
 
 ## Near-term next actions
 
-1. Port the artifact's `sym`, `trans`, `eqUnfold`, and specialized abstraction
-   matchers, then implement and test one-step beta reduction over `Exp A`.
-   Compare terms and behavior with `WeakHeadNormalForm.fw`.
+1. Extend `betaStep` to nontrivial represented function bodies and determine
+   the exact correspondence with the artifact's `WeakHeadNormalForm.fw`.
+   Then port `trans`, `eqUnfold`, and the remaining specialized matchers needed
+   for recursive weak-head evaluation.
 2. Extend that slice to object-language quotation or weak-head self-evaluation
    over `Exp A`; state precisely which strategy and cases are supported.
 3. Generalize the existing narrow typed `let` invocation into a minimal

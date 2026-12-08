@@ -481,6 +481,64 @@ let match_abs =
               apps cases [var_case; Var "whenAbs"; app_case; tabs_case;
                 tapp_case; fold_case; unfold_case]))))))
 
+(* Equality symmetry is definable by applying equality at the predicate
+   [X -> Eq X A] to reflexivity. *)
+let eq_sym =
+  TyLam ("SymA", Star,
+    TyLam ("SymB", Star,
+      Lam ("equality", eq_ty (TVar "SymA") (TVar "SymB"),
+        let predicate = TLam ("SymX", Star,
+          eq_ty (TVar "SymX") (TVar "SymA")) in
+        apps (TyApp (Var "equality", predicate)) [refl (TVar "SymA")])))
+
+let pexp_index_family v = TLam ("TransportX", Star, pexp_ty v (TVar "TransportX"))
+
+let transport_pexp v from_ty to_ty equality value =
+  let mapped = apps (tyapps eq_app [from_ty; to_ty; pexp_index_family v]) [equality] in
+  App (TyApp (mapped, id_op), value)
+
+(* One object-language beta step for a represented application. It matches the
+   function representation, transports the argument/body across the arrow
+   index equalities carried by Abs, and falls back to the unchanged App node. *)
+let beta_step =
+  TyLam ("V", kstarfun,
+    TyLam ("BetaA", Star,
+      TyLam ("BetaB", Star,
+        Lam ("fn", pexp_ty (TVar "V") (arrow (TVar "BetaA") (TVar "BetaB")),
+          Lam ("arg", pexp_ty (TVar "V") (TVar "BetaA"),
+            let v = TVar "V" and a = TVar "BetaA" and b = TVar "BetaB" in
+            let fn = Var "fn" and arg = Var "arg" in
+            let fallback = make_app v a b fn arg in
+            let handler =
+              TyLam ("BetaA1", Star,
+                TyLam ("BetaA2", Star,
+                  Lam ("arrowEquality", eq_ty
+                    (arrow (TVar "BetaA1") (TVar "BetaA2")) (arrow a b),
+                    Lam ("body", arrow (pexp_ty v (TVar "BetaA1"))
+                      (pexp_ty v (TVar "BetaA2")),
+                      let a1 = TVar "BetaA1" and a2 = TVar "BetaA2" in
+                      let equality = Var "arrowEquality" in
+                      let domain_eq =
+                        apps (tyapps arr_left [a1; a2; a; b]) [equality]
+                      in
+                      let domain_eq =
+                        apps (tyapps eq_sym [a1; a]) [domain_eq]
+                      in
+                      let codomain_eq =
+                        apps (tyapps arr_right [a1; a2; a; b]) [equality]
+                      in
+                      let transported_arg =
+                        transport_pexp v a a1 domain_eq arg
+                      in
+                      let body_result = App (Var "body", transported_arg) in
+                      transport_pexp v a2 b codomain_eq body_result))))
+            in
+            let matched =
+              apps (tyapps match_abs [v; arrow a b; pexp_ty v b])
+                [fn; fallback; handler]
+            in
+            matched)))))
+
 (* A typed, object-language let builder. It lowers a represented rhs and a
    represented continuation to application of a represented abstraction. *)
 let let_exp =
@@ -584,8 +642,10 @@ let () =
   let base = bool_ty in
   let fn_type = arrow base base in
   ignore (check "object-language eqApp" eq_app);
+  ignore (check "object-language eqSym" eq_sym);
   ignore (check "object-language arrL" arr_left);
   ignore (check "object-language arrR" arr_right);
+  ignore (check "object-language represented beta step" beta_step);
   if not (Calculus.type_equal
       (Calculus.normalize (TApp (arr_left_operator, arrow base fn_type))) base) then
     failwith "arrL type operator did not select an arrow domain";
@@ -721,6 +781,18 @@ let () =
   if Calculus.eval (apps (TyApp (is_abs, source_identity_ty)) [quoted_identity])
      <> bool_term true then
     failwith "quoted term abstraction was not recognized by isAbs";
+  let source_true = bool_term true in
+  let quoted_true = quote_exp source_true in
+  let beta_identity =
+    apps (tyapps beta_step [v_bool; base; base])
+      [TyApp (quoted_identity, v_bool); TyApp (quoted_true, v_bool)]
+  in
+  if not (Calculus.type_equal (check "represented beta result" beta_identity)
+      (pexp_ty v_bool base)) then
+    failwith "represented beta reduction changed the result type";
+  if Quotation.quote (Calculus.eval beta_identity) <>
+     Quotation.quote (Calculus.eval (TyApp (quoted_true, v_bool))) then
+    failwith "object-language beta step did not reduce identity application";
   let let_body =
     TyLam ("V", kstarfun,
       Lam ("bound", pexp_ty (TVar "V") source_identity_ty, Var "bound"))
