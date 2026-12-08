@@ -52,7 +52,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | Criterion | Status | Current evidence |
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; correspondence and completeness against the artifact still need review. |
-| Language minimality | Early fragment | A typed `let` over `Exp A` is library-defined; parsed `let` demos cover returning the bound value, applying it to a closed argument, or using it under a new lambda. General expressions and other forms remain absent. |
+| Language minimality | Early fragment | A typed `let` over `Exp A` is library-defined; parsed examples cover returning the bound value, applying it to a closed argument, applying it under a new lambda, and shadowing the let name in that lambda. General expressions and other forms remain absent. |
 | Extensibility parity | Not demonstrated | The OCaml adapter recognizes the restricted surface shape and supplies the typed continuation; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and a Church-encoded `LetSyntax` constructor/expander run as Fωμi terms; OCaml still parses, recognizes the `let` form, quotes its rhs, creates the continuation, and invokes the expander. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
@@ -288,16 +288,17 @@ are recorded instead of hidden behind a matching demo output.
 ### 2. Invoke a minimal object-language extension
 
 **Progress:** A restricted end-to-end typed `let` bridge now runs in CI. The
-reader parses `(let (x A rhs) body)` for three body shapes: `x`, `(app x arg)`
-when `arg` is closed, or `(lam (y B) (app x y))`. The OCaml adapter quotes
-terms and supplies an object-language continuation to a Church-encoded
-`LetSyntax A B` value. The lambda case exercises binding under a newly
-introduced object-language abstraction. An Fωμi expander consumes the syntax
-value and returns `app (abs body) rhs`; tests check its `Exp B` type and compare
-it against the nameless quotation of the host desugaring. The core
-`Parser.term` also accepts `let`. The object-language syntax node stores typed
-`Exp` values rather than raw syntax, and the host still owns source shape
-matching, quotation, continuation creation, and invocation.
+reader parses `(let (x A rhs) body)` for four body shapes: `x`, `(app x arg)`
+when `arg` is closed, `(lam (y B) (app x y))`, and `(lam (x B) x)` where the
+lambda shadows the let name. The OCaml adapter quotes terms and supplies an
+object-language continuation to a Church-encoded `LetSyntax A B` value. The
+lambda cases exercise binding and shadowing under a newly introduced
+object-language abstraction. An Fωμi expander consumes the syntax value and
+returns `app (abs body) rhs`; tests check its `Exp B` type and compare it
+against the nameless quotation of the host desugaring. The core `Parser.term`
+also accepts `let`. The object-language syntax node stores typed `Exp` values
+rather than raw syntax, and the host still owns source shape matching,
+quotation, continuation creation, and invocation.
 
 Before designing a general macro API, establish the smallest end-to-end path
 for an Fωμi program to participate in expansion. Keep the reader and trusted

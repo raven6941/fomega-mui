@@ -38,6 +38,9 @@ grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/let-apply.out"
 "$root/bootstrap" "$root/examples/let-lambda-apply.fw" >"$tmp/let-lambda-apply.out"
 grep -Fq ': ((forall C:*. (C -> (C -> C))) -> (forall C:*. (C -> (C -> C))))' "$tmp/let-lambda-apply.out"
 
+"$root/bootstrap" "$root/examples/let-lambda-call.fw" >"$tmp/let-lambda-call.out"
+grep -Fq ': ((forall C:*. (C -> (C -> C))) -> (forall C:*. (C -> (C -> C))))' "$tmp/let-lambda-call.out"
+
 test "$("$root/bootstrap" --is-abstraction "$root/examples/abstraction.fw")" = true
 test "$("$root/bootstrap" --is-abstraction "$root/examples/application.fw")" = false
 "$root/bootstrap" --quote-roundtrip "$root/examples/roundtrip-binders.fw" >"$tmp/roundtrip.out"

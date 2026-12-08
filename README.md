@@ -59,6 +59,7 @@ bridge that emits `Exp A` for closed core terms. It also checks a
 Church-encoded `LetSyntax A B` constructor and an Fωμi expander that lowers its
 typed rhs and continuation to application of an abstraction. The test invokes
 it through a restricted parsed `let` bridge. The host currently recognizes
-returning the bound value, applying a bound function to a closed argument, or
-using it under a newly introduced lambda; it still creates the typed
-continuation, and raw surface syntax is not yet an object-language datatype.
+returning the bound value, applying a bound function to a closed argument,
+using it under a new lambda, and shadowing the let name in that lambda; it
+still creates the typed continuation, and raw surface syntax is not yet an
+object-language datatype.

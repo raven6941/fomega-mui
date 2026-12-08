@@ -542,6 +542,14 @@ let () =
                        make_app (TVar "V") arg_ty result_ty
                          (Var "let-function") (Var y)))))
            | _ -> failwith (path ^ ": lambda application body requires a function rhs"))
+      | EList [EAtom "lam"; EList [EAtom y; y_annotation]; EAtom body]
+        when y = binder && body = y ->
+          let y_ty = Parser.ty y_annotation in
+          Arrow (y_ty, y_ty),
+          TyLam ("V", kstarfun,
+            Lam ("shadowed-let", pexp_ty (TVar "V") a,
+              make_abs (TVar "V") y_ty y_ty
+                (Lam (y, pexp_ty (TVar "V") y_ty, Var y))))
       | _ -> failwith (path ^ ": unsupported let body in this bootstrap bridge")
     in
     let rhs_repr = quote_exp rhs in
@@ -561,6 +569,7 @@ let () =
   in
   run_surface_let "examples/let-identity.fw";
   run_surface_let "examples/let-apply.fw";
+  run_surface_let "examples/let-lambda-call.fw";
   run_surface_let "examples/let-lambda-apply.fw";
   let v_bool = TLam ("X", Star, bool_ty) in
   let poly_type = Forall ("PolyX", Star, fn_type) in

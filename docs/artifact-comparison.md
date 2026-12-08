@@ -18,7 +18,7 @@ implemented calculus.
 | Core syntax/checker | Haskell AST, parser, derivation/type checking, normalization/equivalence | OCaml tagged AST, S-expression reader, explicit kind/type checker and evaluator |
 | Representation | `fomega/lib/Repr.fw` defines `PExpF`, `PExp`, and `Exp`; constructors carry type equality and quantified-type witnesses | A type-indexed `Exp A` port covers variables, term/type abstraction, and term/type application. It includes all seven constructors and the `IsAll`, `StripAll`, `UnderAll`, and `Inst` witness types with checked witnesses. |
 | Structural predicate | `fomega/lib/IsAbs.fw` defines a fold whose abstraction cases return true | An object-language `isAbs` returns true for term/type abstractions and false for variable, term-application, type-application, fold, and unfold cases; `metaprogram.ml` remains a host AST baseline. |
-| Library-defined binding | `fomega/lib/Match.fw` and the evaluator libraries use object-language eliminators and derived bindings | A Church-encoded `LetSyntax A B` and its Fωμi expander lower an `Exp A` rhs and typed continuation to typed abstraction/application. CI exercises returning the binding, applying it to a closed argument, and using it under a lambda; the host still recognizes the source forms, quotes terms, creates continuations, and invokes the expander. |
+| Library-defined binding | `fomega/lib/Match.fw` and the evaluator libraries use object-language eliminators and derived bindings | A Church-encoded `LetSyntax A B` and its Fωμi expander lower an `Exp A` rhs and typed continuation to typed abstraction/application. CI exercises returning the binding, applying it to a closed argument, using it under a lambda, and shadowing the let name; the host still recognizes the source forms, quotes terms, creates continuations, and invokes the expander. |
 | Self-evaluation | Object-language libraries include weak-head and normalization-by-evaluation implementations | No object-language evaluator over represented terms |
 | Program organization | Artifact library uses declarations and `load` statements, with dedicated Fωμi file tests | One core term per file; no declarations, imports, or library loader |
 | Regressions | Separate typecheck, equivalence, and normalization test suites | CI exercises core examples, nameless host quotation round trips, checked source-to-`Exp A` quotation, and the object-language representation through fold/unfold |
@@ -39,14 +39,15 @@ builder and quotation bridge; the represented values and `isAbs` run in the
 object calculus. A typed object-language `let` builder also lowers a quoted rhs
 and continuation to `app (abs body) rhs`, and its output is typechecked at the
 expected `Exp B` index. The CI demos parse `let x = rhs in x`, `let f = rhs in
-f arg`, and `let f = rhs in λy. f y`. They construct a Church-encoded
-`LetSyntax A B` object-language value from quoted terms and typed continuations,
-then invoke the Fωμi expander. Each result is compared with the nameless
-quotation of the host desugaring, including the lambda-binding case. This
-demonstrates a narrow object-language extension invocation path, but the node
-stores typed core values, not raw syntax: OCaml still recognizes the source
-shape and constructs the macro arguments. It does not establish
-user/standard-library extensibility parity.
+f arg`, `let f = rhs in λy. f y`, and `let f = rhs in λf. f`. They construct a
+Church-encoded `LetSyntax A B` object-language value from quoted terms and
+typed continuations, then invoke the Fωμi expander. Each result is compared
+with the nameless quotation of the host desugaring. The last example tests
+shadowing of the let name by the lambda parameter. This demonstrates a narrow
+object-language extension invocation path, but the node stores typed core
+values, not raw syntax: OCaml still recognizes the source shape and constructs
+the macro arguments. It does not establish user/standard-library
+extensibility parity.
 
 The seven Brown `Exp A` constructors are represented, and a host-side checked
 quotation bridge covers closed terms at type kind `*`. This does not port the
