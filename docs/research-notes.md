@@ -74,10 +74,25 @@ missing from the supplied context.
 
 ## Next research step
 
-Reproduce quotation from source derivations and a weak-head self-evaluator
-over the completed representation. Compare the generated terms and behavior
-with the published artifact. Add a declaration loader only after these
-programs demonstrate which syntax and library-loading features are necessary.
+Port a weak-head self-evaluator over the completed representation and compare
+its behavior with the published artifact. Add a declaration loader only after
+these programs demonstrate which syntax and library-loading features are
+necessary.
+
+## Checked source-to-`Exp` quotation bridge
+
+`quote_exp` in `tests/typed_exp_is_abs.ml` now checks a closed core term and
+builds its object-language `Exp A` representation with the seven Fωμi
+constructors and quantified-type witnesses. Regression cases cover term and
+type abstraction/application plus fold/unfold; each checks the result type and
+runs the object-language `isAbs` predicate on the generated representation.
+The bridge currently supports type abstraction at kind `*` and closed terms.
+
+This is a host-side quotation algorithm that emits and checks an
+object-language representation. It is not the paper's object-language
+quotation operation or evaluator, and it does not show that every well-typed
+term has a representation. The host checker and traversal remain privileged
+bootstrap steps; the representation constructors and `isAbs` run in Fωμi.
 
 ## Core prerequisite found while extending `Exp`
 

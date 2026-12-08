@@ -20,7 +20,7 @@ implemented calculus.
 | Structural predicate | `fomega/lib/IsAbs.fw` defines a fold whose abstraction cases return true | An object-language `isAbs` returns true for term/type abstractions and false for variable, term-application, type-application, fold, and unfold cases; `metaprogram.ml` remains a host AST baseline. |
 | Self-evaluation | Object-language libraries include weak-head and normalization-by-evaluation implementations | No object-language evaluator over represented terms |
 | Program organization | Artifact library uses declarations and `load` statements, with dedicated Fωμi file tests | One core term per file; no declarations, imports, or library loader |
-| Regressions | Separate typecheck, equivalence, and normalization test suites | CI exercises core examples, host quotation round trips, and the type-indexed object-language representation through fold/unfold |
+| Regressions | Separate typecheck, equivalence, and normalization test suites | CI exercises core examples, nameless host quotation round trips, checked source-to-`Exp A` quotation, and the object-language representation through fold/unfold |
 
 ## Consequence for implementation order
 
@@ -29,16 +29,19 @@ already contains most of the representation operation the project needs to
 reproduce. More OCaml-only representation machinery would duplicate that
 result without answering whether Fωμi programs can use it. The current
 type-indexed port is in `tests/typed_exp_is_abs.ml`: it constructs
-`PExpF`/`PExp`/`Exp A` for variables, term/type abstractions, and
-term/type applications, includes explicit equality and quantified-type
-witnesses, and builds `isAbs` as an Fωμi term. The bootstrap checks those
-terms and evaluates the predicate on closed representations. The OCaml test
-is an AST builder; the represented values and `isAbs` run in the object
-calculus.
+`PExpF`/`PExp`/`Exp A` for variables, term/type abstractions, and term/type
+applications, includes explicit equality and quantified-type witnesses, and
+builds `isAbs` as an Fωμi term. A checked host traversal now converts closed
+core terms through all seven constructors into `Exp A`; the bootstrap
+typechecks each result and evaluates `isAbs` on it. The OCaml test is an AST
+builder and quotation bridge; the represented values and `isAbs` run in the
+object calculus.
 
-This now represents all seven Brown `Exp A` constructors, but does not yet
-port quotation from source derivations or the paper's self-evaluator. The full `Repr.fw` library
-is not a drop-in input: it uses named declarations, `load`, equality helpers,
-quantified-type witnesses, and object-language fold/unfold constructors,
-while this bootstrap accepts one S-expression term. The next work is to port
-quotation and evaluation over the completed representation.
+The seven Brown `Exp A` constructors are represented, and a host-side checked
+quotation bridge covers closed terms at type kind `*`. This does not port the
+paper's object-language quotation operation or self-evaluator. The full
+`Repr.fw` library is not a drop-in input: it uses named declarations, `load`,
+equality helpers, quantified-type witnesses, and object-language fold/unfold
+constructors, while this bootstrap accepts one S-expression term. The next
+work is to port object-language quotation or evaluation over the completed
+representation.

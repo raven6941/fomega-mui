@@ -98,9 +98,10 @@ representation, and a self-evaluator. The reader also has no module or
 declaration system, user-defined macro API, source locations, or self-hosted
 elaborator. The published artifact has been compared with the bootstrap in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md), and a
-type-indexed `Exp A` port with all seven constructor cases, witnesses, and object-language
-`isAbs` now executes in the bootstrap. The next work reproduces quotation and
-self-evaluation before adding general compiler infrastructure.
+type-indexed `Exp A` port with all seven constructor cases, witnesses, and
+object-language `isAbs` now executes in the bootstrap. A checked OCaml bridge
+quotes closed core terms into `Exp A`; the object-language quotation operation
+and self-evaluator remain future work.
 
 ## Architecture to investigate
 
@@ -226,11 +227,12 @@ diagnostics. The implementation's guarantees and limits are documented.
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md), and details are
 in [`docs/research-notes.md`](docs/research-notes.md). Closed and open
 host-checked nameless quotation are CI-tested baselines. An object-language
-`Exp A` port with all seven constructors, equality and quantified-type
-witnesses typechecks and executes in CI
-(`tests/typed_exp_is_abs.ml` builds the terms). The milestone remains open
-until quotation from source derivations and an evaluator are reproduced or a
-documented experiment shows what cannot be carried over and why.
+`Exp A` port with all seven constructors and equality/quantified-type witnesses
+typechecks and executes in CI. A host-side checked quotation bridge emits
+`Exp A` values for closed core terms; this is not the paper's object-language
+quotation. The milestone remains open until object-language quotation or an
+evaluator is reproduced, or a documented experiment explains what cannot be
+carried over.
 
 **Work**
 
@@ -499,8 +501,8 @@ chain is reproducible from a documented seed.
 
 ## Near-term next actions
 
-1. Port quotation and weak-head self-evaluation over the completed `Exp A`;
-   compare terms and behavior with the published artifact.
+1. Port object-language quotation or weak-head self-evaluation over the
+   completed `Exp A`; compare terms and behavior with the published artifact.
 2. Prototype the smallest expansion invocation for a library-defined `let`,
    with an explicit list of host-owned steps.
 3. Implement one ordinary algebraic data form and a GADT-like typed expression

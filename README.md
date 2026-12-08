@@ -54,4 +54,5 @@ nameless binder round trip.
 `make test` also checks and evaluates a type-indexed object-language `Exp A`
 representation and `isAbs` over term and type abstractions/applications; see
 [tests/typed_exp_is_abs.ml](tests/typed_exp_is_abs.ml). It covers all seven
-`PExpF` cases, including fold and unfold.
+`PExpF` cases, including fold and unfold, and checks a host-side quotation
+bridge that emits `Exp A` for closed core terms.

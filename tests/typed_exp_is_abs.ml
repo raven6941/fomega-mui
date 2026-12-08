@@ -135,7 +135,11 @@ let strip_all_term poly_type =
     Lam ("poly", all_ty id_op (constant_op (TVar "StripTarget")) poly_type,
       TyApp (Var "poly", TVar "StripTarget")))
 
-let under_all_term poly_type body_type =
+let under_all_term poly_type =
+  let body_type = match poly_type with
+    | Forall (x, _, body) -> Calculus.subst_ty x (TVar "UnderPolyX") body
+    | _ -> failwith "UnderAll witness expects a universal type"
+  in
   TyLam ("UnderF1", kstarfun,
     TyLam ("UnderF2", kstarfun,
       Lam ("map", Forall ("UnderB", Star,
@@ -143,7 +147,8 @@ let under_all_term poly_type body_type =
           (TApp (TVar "UnderF2", TVar "UnderB"))),
         Lam ("poly", all_ty id_op (TVar "UnderF1") poly_type,
           TyLam ("UnderPolyX", Star,
-            App (TyApp (Var "map", body_type), TyApp (Var "poly", body_type)))))))
+            App (TyApp (Var "map", body_type),
+              TyApp (Var "poly", TVar "UnderPolyX")))))))
 
 let inst_term poly_type type_arg =
   TyLam ("InstF", kstarfun,
@@ -289,6 +294,77 @@ let make_fold v f a body =
 let make_unfold v f a body =
   apps (tyapps unfold_constructor [v; f; a]) [body]
 
+(* A checked bootstrap quotation from core terms to object-language Exp A.
+   The generated constructors and witnesses are Fωμi terms; this traversal is
+   still host-side bootstrap code, not an object-language quote procedure. *)
+let quote_exp term =
+  let _source_ty = Calculus.type_of [] [] term in
+  let forbidden = Calculus.free_term_vars term in
+  let fresh depth =
+    let rec choose n =
+      let candidate = "__exp" ^ string_of_int n in
+      if List.mem candidate forbidden then choose (n + 1) else candidate
+    in choose depth
+  in
+  let rec quote_p v kctx source_ctx repr_env depth term =
+    let result_ty = Calculus.type_of kctx source_ctx term in
+    match term with
+    | Var x ->
+        (match List.assoc_opt x repr_env with
+         | Some represented -> represented
+         | None -> Var x)
+    | Lam (x, arg_ty, body) ->
+        (match result_ty with
+         | Arrow (expected_arg, result_ty) ->
+             if not (Calculus.type_equal arg_ty expected_arg) then
+               failwith "quotation saw an inconsistent lambda annotation";
+             let name = fresh depth in
+             let body_repr = quote_p v kctx ((x, arg_ty) :: source_ctx)
+                 ((x, Var name) :: repr_env) (depth + 1) body in
+             make_abs v arg_ty result_ty
+               (Lam (name, pexp_ty v arg_ty, body_repr))
+         | _ -> failwith "quotation expected a function type for lambda")
+    | App (fn, arg) ->
+        (match Calculus.type_of kctx source_ctx fn with
+         | Arrow (arg_ty, result_ty) ->
+             make_app v arg_ty result_ty
+               (quote_p v kctx source_ctx repr_env depth fn)
+               (quote_p v kctx source_ctx repr_env depth arg)
+         | _ -> failwith "quotation expected a function type for application")
+    | TyLam (x, kind, body) ->
+        (match result_ty with
+         | Forall (_, result_kind, _body_ty) when kind = result_kind ->
+             if kind <> Star then
+               failwith "quotation currently supports type abstraction at kind *";
+             let body_repr = quote_p v ((x, kind) :: kctx) source_ctx repr_env
+                 depth body in
+             let represented_body = TyLam (x, kind, body_repr) in
+             make_tabs v result_ty
+               (is_all_term result_ty)
+               (strip_all_term result_ty)
+               (under_all_term result_ty)
+               represented_body
+         | _ -> failwith "quotation expected a universal type for type lambda")
+    | TyApp (fn, arg_ty) ->
+        (match Calculus.type_of kctx source_ctx fn with
+         | Forall (x, _, body_ty) ->
+             let result_ty = Calculus.subst_ty x arg_ty body_ty in
+             make_tapp v (Calculus.type_of kctx source_ctx fn) result_ty
+               (is_all_term (Calculus.type_of kctx source_ctx fn))
+               (inst_term (Calculus.type_of kctx source_ctx fn) arg_ty)
+               (quote_p v kctx source_ctx repr_env depth fn)
+         | _ -> failwith "quotation expected a universal type for type application")
+    | Fold (f, a, body) ->
+        make_fold v f a
+          (quote_p v kctx source_ctx repr_env depth body)
+    | Unfold (f, a, body) ->
+        make_unfold v f a
+          (quote_p v kctx source_ctx repr_env depth body)
+  in
+  if Calculus.free_term_vars term <> [] then
+    failwith "quote_exp expects a closed source term";
+  TyLam ("V", kstarfun, quote_p (TVar "V") [] [] [] 0 term)
+
 let identity_repr v a =
   make_abs v a a (Lam ("x", pexp_ty v a, Var "x"))
 
@@ -357,13 +433,59 @@ let () =
     failwith "alpha-equivalence failed under nested shadowing";
   if Calculus.kind_of [] (TApp (TMuOp, pexp_f v_bool)) <> kstarfun then
     failwith "mu type-family operator has an unexpected kind";
+  let source_identity = Lam ("SourceX", base, Var "SourceX") in
+  let quoted_identity = quote_exp source_identity in
+  let source_identity_ty = Calculus.type_of [] [] source_identity in
+  if not (Calculus.type_equal (exp_ty source_identity_ty)
+      (check "quoted term abstraction" quoted_identity)) then
+    failwith "quotation changed the term-abstraction type";
+  if Calculus.eval (apps (TyApp (is_abs, source_identity_ty)) [quoted_identity])
+     <> bool_term true then
+    failwith "quoted term abstraction was not recognized by isAbs";
+  let source_application = App (source_identity, bool_term true) in
+  let quoted_application = quote_exp source_application in
+  let source_application_ty = Calculus.type_of [] [] source_application in
+  if not (Calculus.type_equal (exp_ty source_application_ty)
+      (check "quoted term application" quoted_application)) then
+    failwith "quotation changed the term-application type";
+  if Calculus.eval
+       (apps (TyApp (is_abs, source_application_ty)) [quoted_application])
+     <> bool_term false then
+    failwith "quoted term application was not recognized by isAbs";
+  let source_poly_identity =
+    TyLam ("PolyType", Star,
+      Lam ("x", TVar "PolyType", Var "x"))
+  in
+  let quoted_poly_identity = quote_exp source_poly_identity in
+  let source_poly_identity_ty =
+    Calculus.type_of [] [] source_poly_identity
+  in
+  if not (Calculus.type_equal (exp_ty source_poly_identity_ty)
+      (check "quoted polymorphic identity" quoted_poly_identity)) then
+    failwith "quotation changed the polymorphic identity type";
+  if Calculus.eval
+       (apps (TyApp (is_abs, source_poly_identity_ty)) [quoted_poly_identity])
+     <> bool_term true then
+    failwith "quoted type abstraction was not recognized by isAbs";
+  let source_type_application = TyApp (source_poly_identity, base) in
+  let quoted_type_application = quote_exp source_type_application in
+  let source_type_application_ty =
+    Calculus.type_of [] [] source_type_application
+  in
+  if not (Calculus.type_equal (exp_ty source_type_application_ty)
+      (check "quoted type application" quoted_type_application)) then
+    failwith "quotation changed the type-application type";
+  if Calculus.eval
+       (apps (TyApp (is_abs, source_type_application_ty)) [quoted_type_application])
+     <> bool_term false then
+    failwith "quoted type application was not recognized by isAbs";
   ignore (check "variable constructor" (make_var v_bool base (bool_term true)));
   ignore (check "abstraction constructor"
     (make_abs v_bool base base
       (Lam ("x", pexp_ty v_bool base, Var "x"))));
   ignore (check "IsAll witness" (is_all_term poly_type));
   ignore (check "StripAll witness" (strip_all_term poly_type));
-  ignore (check "UnderAll witness" (under_all_term poly_type fn_type));
+  ignore (check "UnderAll witness" (under_all_term poly_type));
   ignore (check "Inst witness" (inst_term poly_type fn_type));
   let abstraction = closed_identity_repr base in
   let nested_identity = closed_identity_repr fn_type in
@@ -378,7 +500,7 @@ let () =
       make_tabs (TVar "V") poly_type
         (is_all_term poly_type)
         (strip_all_term poly_type)
-        (under_all_term poly_type fn_type)
+        (under_all_term poly_type)
         (TyLam ("PolyX", Star, identity_repr (TVar "V") base)))
   in
   let type_application =
@@ -389,13 +511,29 @@ let () =
         (make_tabs (TVar "V") poly_type
           (is_all_term poly_type)
           (strip_all_term poly_type)
-          (under_all_term poly_type fn_type)
+          (under_all_term poly_type)
           (TyLam ("PolyX", Star, identity_repr (TVar "V") base))))
   in
   let recursive_family =
     TLam ("FoldArg", kstarfun, TLam ("FoldIndex", Star, fn_type))
   in
   let recursive_type = TMu (recursive_family, base) in
+  let source_fold = Fold (recursive_family, base, source_identity) in
+  let quoted_fold = quote_exp source_fold in
+  if not (Calculus.type_equal (exp_ty recursive_type)
+      (check "quoted fold" quoted_fold)) then
+    failwith "quotation changed the fold type";
+  if Calculus.eval (apps (TyApp (is_abs, recursive_type)) [quoted_fold])
+     <> bool_term false then
+    failwith "quoted fold was not recognized by isAbs";
+  let source_unfold = Unfold (recursive_family, base, source_fold) in
+  let quoted_unfold = quote_exp source_unfold in
+  if not (Calculus.type_equal (exp_ty fn_type)
+      (check "quoted unfold" quoted_unfold)) then
+    failwith "quotation changed the unfold type";
+  if Calculus.eval (apps (TyApp (is_abs, fn_type)) [quoted_unfold])
+     <> bool_term false then
+    failwith "quoted unfold was not recognized by isAbs";
   let folded_representation =
     TyLam ("V", kstarfun,
       make_fold (TVar "V") recursive_family base
@@ -434,4 +572,4 @@ let () =
       failwith ("typed object-language isAbs failed on " ^ label)
   ) ["fold", recursive_type, folded_representation;
      "unfold", fn_type, unfolded_representation];
-  print_endline "All seven type-indexed Exp cases and isAbs checks passed."
+  print_endline "Seven Exp cases, source quotation, and isAbs checks passed."
