@@ -54,9 +54,9 @@ minimality or extensibility parity. Report those outcomes separately.
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; correspondence and completeness against the artifact still need review. |
 | Language minimality | Not demonstrated | The reader handles one term; there are no library-defined binding/data/matching forms yet. |
 | Extensibility parity | Not demonstrated | No user extension API exists; no standard-library/user parity test exists. |
-| Metaprogramming uniformity | Early experiment | A type-indexed `Exp A` fragment and `isAbs` run as Fωμi terms; their test builder is OCaml. |
+| Metaprogramming uniformity | Early experiment | Type- and term-abstraction/application constructors and `isAbs` run as Fωμi terms; the test builder remains OCaml. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
-| Typed metaprogramming | Partial fragment | Variables/abstraction/application are indexed by object type and abstraction carries equality evidence; the full `Exp A` is outstanding. |
+| Typed metaprogramming | Partial fragment | Variables, term/type abstractions and applications are type-indexed; equality and quantified-type witnesses are checked. Fold/unfold constructors and the evaluator remain outstanding. |
 
 ## Design principles
 
@@ -226,8 +226,9 @@ diagnostics. The implementation's guarantees and limits are documented.
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md), and details are
 in [`docs/research-notes.md`](docs/research-notes.md). Closed and open
 host-checked nameless quotation are CI-tested baselines. An object-language
-`Exp A` fragment for variables, abstraction, and application, including
-equality evidence and `isAbs`, typechecks and executes in CI
+`Exp A` fragment for variables, term abstraction/application, and type
+abstraction/application, including equality and quantified-type evidence,
+typechecks and executes in CI
 (`tests/typed_exp_is_abs.ml` builds the terms). The milestone remains open
 until the remaining constructors, quotation from source derivations, and an
 evaluator are reproduced or a documented experiment shows what cannot be
@@ -500,8 +501,8 @@ chain is reproducible from a documented seed.
 
 ## Near-term next actions
 
-1. Extend object-language `Exp A` with type abstraction/application and the
-   paper's quantified-type witnesses; run `isAbs` on both abstraction forms.
+1. Add fold/unfold cases to object-language `Exp A`, then port quotation or
+   weak-head self-evaluation and compare with the published artifact.
 2. Prototype the smallest expansion invocation for a library-defined `let`,
    with an explicit list of host-owned steps.
 3. Implement one ordinary algebraic data form and a GADT-like typed expression

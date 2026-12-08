@@ -6,12 +6,51 @@ let tyapps f xs = List.fold_left (fun fn x -> TyApp (fn, x)) f xs
 
 let bool_ty = Forall ("C", Star, arrow (TVar "C") (arrow (TVar "C") (TVar "C")))
 let kstarfun = KArrow (Star, Star)
+let kmuop = KArrow (kstarfun, KArrow (Star, Star))
+let bottom_ty = Forall ("Void", Star, TVar "Void")
+let id_op = TLam ("IdX", Star, TVar "IdX")
+let constant_op value = TLam ("ConstX", Star, value)
 let eq_ty left right =
   Forall ("F", kstarfun,
     arrow (TApp (TVar "F", left)) (TApp (TVar "F", right)))
 
-(* PExpF V P A is the variables/abstraction/application fragment of the
-   artifact's PExpF. The abstraction branch carries Eq((A1 -> A2), A). *)
+let all_ty out inside a =
+  Typecase
+    (TLam ("ArrL", Star, TLam ("ArrR", Star, bottom_ty)), out, inside,
+     TLam ("RecF", kmuop, TLam ("RecA", Star, bottom_ty)), a)
+let tc_all_ty a =
+  Forall ("TC_Arr", KArrow (Star, KArrow (Star, Star)),
+    Forall ("TC_Out", kstarfun,
+      Forall ("TC_In", kstarfun,
+        Forall ("TC_Mu", KArrow (kmuop, kstarfun),
+          eq_ty
+            (Typecase (TVar "TC_Arr", TVar "TC_Out", TVar "TC_In", TVar "TC_Mu", a))
+            (all_ty (TVar "TC_Out") (TVar "TC_In") a)))))
+let un_all_ty a =
+  Forall ("UnOut", kstarfun,
+    eq_ty (all_ty (TVar "UnOut") id_op a) (TApp (TVar "UnOut", a)))
+let is_all_ty a =
+  let tc = tc_all_ty a and un = un_all_ty a in
+  Forall ("PairResult", Star,
+    arrow (arrow tc (arrow un (TVar "PairResult"))) (TVar "PairResult"))
+let strip_all_ty a =
+  Forall ("StripTarget", Star,
+    arrow (all_ty id_op (constant_op (TVar "StripTarget")) a) (TVar "StripTarget"))
+let under_all_ty a =
+  Forall ("UnderF1", kstarfun,
+    Forall ("UnderF2", kstarfun,
+      arrow
+        (Forall ("UnderX", Star,
+          arrow (TApp (TVar "UnderF1", TVar "UnderX"))
+            (TApp (TVar "UnderF2", TVar "UnderX"))))
+        (arrow (all_ty id_op (TVar "UnderF1") a)
+          (all_ty id_op (TVar "UnderF2") a))))
+let inst_ty a b =
+  Forall ("InstF", kstarfun,
+    arrow (all_ty id_op (TVar "InstF") a) (TApp (TVar "InstF", b)))
+
+(* PExpF V P A ports the artifact's variable, term-abstraction,
+   term-application, type-abstraction, and type-application cases. *)
 let pexp_f v =
   let p = TVar "P" and a = TVar "A" and r = TVar "R" in
   let p_at ty = TApp (p, ty) in
@@ -23,17 +62,30 @@ let pexp_f v =
           (arrow (arrow (p_at (TVar "A1")) (p_at (TVar "A2"))) r)))
   in
   let app_case =
-    Forall ("B", Star,
-      arrow (p_at (arrow (TVar "B") a))
-        (arrow (p_at (TVar "B")) r))
+    Forall ("PExpArg", Star,
+      arrow (p_at (arrow (TVar "PExpArg") a))
+        (arrow (p_at (TVar "PExpArg")) r))
+  in
+  let tabs_case =
+    arrow (is_all_ty a)
+      (arrow (strip_all_ty a)
+        (arrow (under_all_ty a)
+          (arrow (all_ty id_op p a) r)))
+  in
+  let tapp_case =
+    Forall ("TAppIndex", Star,
+      arrow (is_all_ty (TVar "TAppIndex"))
+        (arrow (inst_ty (TVar "TAppIndex") a)
+          (arrow (p_at (TVar "TAppIndex")) r)))
   in
   TLam ("P", kstarfun,
     TLam ("A", Star,
       Forall ("R", Star,
         arrow (arrow v_at_a r)
-          (arrow abs_case (arrow app_case r)))))
+          (arrow abs_case (arrow app_case (arrow tabs_case (arrow tapp_case r)))))))
 
 let pexp_ty v a = TMu (pexp_f v, a)
+let pexp_family v = TApp (TMuOp, pexp_f v)
 let exp_ty a = Forall ("V", kstarfun, pexp_ty (TVar "V") a)
 
 let bool_term b =
@@ -44,6 +96,45 @@ let bool_term b =
 let refl ty =
   TyLam ("F", kstarfun,
     Lam ("value", TApp (TVar "F", ty), Var "value"))
+
+let pair_term left_ty right_ty left_term right_term =
+  TyLam ("PairResult", Star,
+    Lam ("combine", arrow left_ty (arrow right_ty (TVar "PairResult")),
+      apps (Var "combine") [left_term; right_term]))
+
+let tc_all_term a =
+  TyLam ("TC_Arr", KArrow (Star, KArrow (Star, Star)),
+    TyLam ("TC_Out", kstarfun,
+      TyLam ("TC_In", kstarfun,
+        TyLam ("TC_Mu", KArrow (kmuop, kstarfun),
+          refl (Typecase (TVar "TC_Arr", TVar "TC_Out", TVar "TC_In", TVar "TC_Mu", a))))))
+
+let un_all_term a =
+  TyLam ("UnOut", kstarfun,
+    refl (all_ty (TVar "UnOut") id_op a))
+
+let is_all_term a =
+  pair_term (tc_all_ty a) (un_all_ty a) (tc_all_term a) (un_all_term a)
+
+let strip_all_term poly_type =
+  TyLam ("StripTarget", Star,
+    Lam ("poly", all_ty id_op (constant_op (TVar "StripTarget")) poly_type,
+      TyApp (Var "poly", TVar "StripTarget")))
+
+let under_all_term poly_type body_type =
+  TyLam ("UnderF1", kstarfun,
+    TyLam ("UnderF2", kstarfun,
+      Lam ("map", Forall ("UnderB", Star,
+        arrow (TApp (TVar "UnderF1", TVar "UnderB"))
+          (TApp (TVar "UnderF2", TVar "UnderB"))),
+        Lam ("poly", all_ty id_op (TVar "UnderF1") poly_type,
+          TyLam ("UnderPolyX", Star,
+            App (TyApp (Var "map", body_type), TyApp (Var "poly", body_type)))))))
+
+let inst_term poly_type type_arg =
+  TyLam ("InstF", kstarfun,
+    Lam ("poly", all_ty id_op (TVar "InstF") poly_type,
+      TyApp (Var "poly", type_arg)))
 
 let build_layer v a choose =
   let r = TVar "R" in
@@ -59,10 +150,24 @@ let build_layer v a choose =
       arrow (pexp_ty v (arrow (TVar "Arg") a))
         (arrow (pexp_ty v (TVar "Arg")) r))
   in
+  let tabs_case =
+    arrow (is_all_ty a)
+      (arrow (strip_all_ty a)
+        (arrow (under_all_ty a)
+          (arrow (all_ty id_op (pexp_family v) a) r)))
+  in
+  let tapp_case =
+    Forall ("TAppIndex", Star,
+      arrow (is_all_ty (TVar "TAppIndex"))
+        (arrow (inst_ty (TVar "TAppIndex") a)
+          (arrow (pexp_ty v (TVar "TAppIndex")) r)))
+  in
   TyLam ("R", Star,
     Lam ("onVar", variable_case,
       Lam ("onAbs", abstraction_case,
-        Lam ("onApp", application_case, choose))))
+        Lam ("onApp", application_case,
+          Lam ("onTabs", tabs_case,
+            Lam ("onTapp", tapp_case, choose))))))
 
 let var_constructor =
   TyLam ("V", kstarfun,
@@ -94,9 +199,37 @@ let app_constructor =
             Fold (pexp_f (TVar "V"), TVar "B",
               build_layer (TVar "V") (TVar "B") chosen))))))
 
+let tabs_constructor =
+  TyLam ("V", kstarfun,
+    TyLam ("A", Star,
+      Lam ("isAll", is_all_ty (TVar "A"),
+        Lam ("stripAll", strip_all_ty (TVar "A"),
+          Lam ("underAll", under_all_ty (TVar "A"),
+            Lam ("body", all_ty id_op (pexp_family (TVar "V")) (TVar "A"),
+              let chosen = apps (Var "onTabs")
+                  [Var "isAll"; Var "stripAll"; Var "underAll"; Var "body"] in
+              Fold (pexp_f (TVar "V"), TVar "A",
+                build_layer (TVar "V") (TVar "A") chosen)))))))
+
+let tapp_constructor =
+  TyLam ("V", kstarfun,
+    TyLam ("A", Star,
+      TyLam ("B", Star,
+        Lam ("isAll", is_all_ty (TVar "A"),
+          Lam ("inst", inst_ty (TVar "A") (TVar "B"),
+            Lam ("body", pexp_ty (TVar "V") (TVar "A"),
+              let chosen = apps (TyApp (Var "onTapp", TVar "A"))
+                  [Var "isAll"; Var "inst"; Var "body"] in
+              Fold (pexp_f (TVar "V"), TVar "B",
+                build_layer (TVar "V") (TVar "B") chosen)))))))
+
 let make_var v a value = apps (tyapps var_constructor [v; a]) [value]
 let make_abs v a b body = apps (tyapps abs_constructor [v; a; b]) [body]
 let make_app v a b fn arg = apps (tyapps app_constructor [v; a; b]) [fn; arg]
+let make_tabs v a is_all strip under body =
+  apps (tyapps tabs_constructor [v; a]) [is_all; strip; under; body]
+let make_tapp v a b is_all inst body =
+  apps (tyapps tapp_constructor [v; a; b]) [is_all; inst; body]
 
 let identity_repr v a =
   make_abs v a a (Lam ("x", pexp_ty v a, Var "x"))
@@ -119,11 +252,21 @@ let is_abs =
       Lam ("fn", pexp_ty v (arrow (TVar "B") a),
         Lam ("arg", pexp_ty v (TVar "B"), bool_term false)))
   in
+  let tabs_handler = Lam ("isAll", is_all_ty a,
+    Lam ("stripAll", strip_all_ty a,
+      Lam ("underAll", under_all_ty a,
+        Lam ("body", all_ty id_op (pexp_family v) a, bool_term true))))
+  in
+  let tapp_handler = TyLam ("TAppIndex", Star,
+    Lam ("isAll", is_all_ty (TVar "TAppIndex"),
+      Lam ("inst", inst_ty (TVar "TAppIndex") a,
+        Lam ("body", pexp_ty v (TVar "TAppIndex"), bool_term false))))
+  in
   TyLam ("A", Star,
     Lam ("expression", exp_ty a,
       let representation = TyApp (Var "expression", v) in
       let cases = TyApp (Unfold (pexp_f v, a, representation), bool_ty) in
-      apps cases [var_handler; abs_handler; app_handler]))
+      apps cases [var_handler; abs_handler; app_handler; tabs_handler; tapp_handler]))
 
 let () =
   let check label term =
@@ -133,6 +276,7 @@ let () =
   let base = bool_ty in
   let fn_type = arrow base base in
   let v_bool = TLam ("X", Star, bool_ty) in
+  let poly_type = Forall ("PolyX", Star, fn_type) in
   if Calculus.type_equal
        (Forall ("X", Star, TVar "B")) (Forall ("B", Star, TVar "B")) then
     failwith "alpha-equivalence confused a free variable with a bound variable";
@@ -146,6 +290,10 @@ let () =
   ignore (check "abstraction constructor"
     (make_abs v_bool base base
       (Lam ("x", pexp_ty v_bool base, Var "x"))));
+  ignore (check "IsAll witness" (is_all_term poly_type));
+  ignore (check "StripAll witness" (strip_all_term poly_type));
+  ignore (check "UnderAll witness" (under_all_term poly_type fn_type));
+  ignore (check "Inst witness" (inst_term poly_type fn_type));
   let abstraction = closed_identity_repr base in
   let nested_identity = closed_identity_repr fn_type in
   let application =
@@ -153,6 +301,25 @@ let () =
       make_app (TVar "V") fn_type fn_type
         (identity_repr (TVar "V") fn_type)
         (identity_repr (TVar "V") base))
+  in
+  let type_abstraction =
+    TyLam ("V", kstarfun,
+      make_tabs (TVar "V") poly_type
+        (is_all_term poly_type)
+        (strip_all_term poly_type)
+        (under_all_term poly_type fn_type)
+        (TyLam ("PolyX", Star, identity_repr (TVar "V") base)))
+  in
+  let type_application =
+    TyLam ("V", kstarfun,
+      make_tapp (TVar "V") poly_type fn_type
+        (is_all_term poly_type)
+        (inst_term poly_type fn_type)
+        (make_tabs (TVar "V") poly_type
+          (is_all_term poly_type)
+          (strip_all_term poly_type)
+          (under_all_term poly_type fn_type)
+          (TyLam ("PolyX", Star, identity_repr (TVar "V") base))))
   in
   let expected_type = Forall ("A", Star, arrow (exp_ty (TVar "A")) bool_ty) in
   if not (Calculus.type_equal expected_type (check "isAbs" is_abs)) then
@@ -167,4 +334,11 @@ let () =
   ) ["abstraction", fn_type, abstraction, true;
      "application", fn_type, application, false;
      "nested abstraction", arrow fn_type fn_type, nested_identity, true];
+  List.iter (fun (label, represented_type, repr, expected) ->
+    ignore (check (label ^ " representation") repr);
+    let result = Calculus.eval (apps (TyApp (is_abs, represented_type)) [repr]) in
+    if result <> bool_term expected then
+      failwith ("typed object-language isAbs failed on " ^ label)
+  ) ["type abstraction", poly_type, type_abstraction, true;
+     "type application", fn_type, type_application, false];
   print_endline "Type-indexed object-language Exp fragment and isAbs checks passed."

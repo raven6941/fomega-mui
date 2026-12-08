@@ -29,20 +29,19 @@ trusted checker validates it before `metaprogram.ml` inspects it. That
 host-side predicate is not typed self-representation or a library-defined
 operation in Fωμi.
 
-`tests/typed_exp_is_abs.ml` is a closer port of the artifact's representation
-for variables, abstractions, and applications. It builds `PExpF V P A`,
-recursive `PExp V A`, and closed `Exp A = ∀V. PExp V A`; term variables use a
-parametric variable family. Its
-abstraction case carries an explicit Church-encoded type equality witness.
-The checker validates the constructors and `isAbs`, then the evaluator runs
-`isAbs` on representations at several object-language types. This is the
-first object-language typed representation result in the repository.
+`tests/typed_exp_is_abs.ml` now ports the artifact's variable, term abstraction,
+term application, type abstraction, and type application cases. It builds
+`PExpF V P A`, recursive `PExp V A`, and closed `Exp A = ∀V. PExp V A`; term
+variables use a parametric variable family. Term abstraction carries a
+Church-encoded type equality witness. Type abstraction/application use
+`IsAll`, `StripAll`, `UnderAll`, and `Inst`; the constructors and witnesses
+typecheck in the object calculus. `isAbs` returns true for both abstraction
+cases and false for variable and application cases. This is still an AST
+builder in OCaml, but the represented values and predicate are checked and
+evaluated by Fωμi.
 
-It remains a subset of `Repr.fw`: type abstraction/application and fold/unfold
-cases, quantified-type witnesses, quotation from source derivations, and the
-paper's self-evaluator are not yet implemented. The test harness constructs
-object-language terms with OCaml AST helpers; `isAbs` itself is checked and
-executed by the object calculus.
+The port remains a subset of `Repr.fw`: fold/unfold cases, quotation from
+source derivations, and the paper's self-evaluator are not yet implemented.
 
 ## Executable bootstrap experiment
 
@@ -73,13 +72,11 @@ missing from the supplied context.
 
 ## Next research step
 
-Extend the object-language representation with the artifact's type
-abstraction/application constructors and their `IsAll`, `StripAll`,
-`UnderAll`, and `Inst` witnesses. Then add quotation or a small `isAbs`
-program source written in normal Fωμi syntax, compare it with the published
-artifact examples, and port a weak-head self-evaluator. Add a declaration
-loader only after these programs demonstrate which syntax and library-loading
-features are necessary.
+Add the artifact's fold/unfold constructors to the object-language
+representation, then reproduce quotation from source derivations and a
+weak-head self-evaluator. Compare the generated terms and behavior with the
+published artifact. Add a declaration loader only after these programs
+demonstrate which syntax and library-loading features are necessary.
 
 ## Core prerequisite found while extending `Exp`
 
@@ -97,12 +94,8 @@ a bound variable with the same spelling on the other side. `alpha_equal` now
 checks both binding environments, with regressions for that case and for
 nested shadowing. These cases pass in `make test`.
 
-An attempted extension of `PExpF` with the artifact's type-abstraction and
-type-application cases now gets past that kind error, but the abstraction
-constructor still fails the fold payload check. The failure is confined to
-the new quantified-type cases and is not retained as a passing demo. The next
-step is to compare the generated layer and witness types against
-`Repr.fw`/`Eq.fw` at each fold boundary, then add the constructors only once
-the `All`, `IsAll`, and `PExp V` types agree. This keeps the gap visible:
-type abstractions/applications, their witnesses, quotation from source
-derivations, and the paper's self-evaluator remain open.
+The next experiment ports the artifact's fold/unfold constructors and
+then uses the expanded representation for source quotation or evaluation. The
+current CI demonstrations cover quantified type abstraction/application for
+a polymorphic type whose body is constant; more representative instantiation
+examples should be added as the constructors are generalized.
