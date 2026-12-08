@@ -248,9 +248,11 @@ carried over.
   object-language structure explicitly.
 - Implement the paper's quotation/self-representation and evaluator operations
   incrementally rather than starting with a general macro API.
-- `matchExp` is now a checked object-language eliminator used by `isAbs`.
-  Next add one-step term-beta reduction over represented programs. The
-  inspected artifact's
+- `matchExp` is a checked object-language eliminator used by `isAbs`, and
+  `matchAbs` now selects abstraction/default handlers when called at the
+  represented expression's actual result-type index. Next add arrow equality
+  projections (`arrL`/`arrR`) and use them for one-step term-beta reduction
+  over represented programs. The inspected artifact's
   `WeakHeadNormalForm.fw` depends on `matchExp`, equality transport, `let`, and
   recursive declarations; adapt the library terms to the current builder and
   derived `fix` instead of implementing the artifact's loader first. See

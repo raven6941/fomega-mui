@@ -382,6 +382,53 @@ let match_exp =
           TyApp (Unfold (pexp_f (TVar "V"), TVar "A", representation),
             TVar "R")))))
 
+(* Artifact-style specialization of matchExp to the abstraction case. *)
+let match_abs =
+  TyLam ("V", kstarfun,
+    TyLam ("A", Star,
+      TyLam ("R", Star,
+        Lam ("expression", pexp_ty (TVar "V") (TVar "A"),
+          Lam ("default", TVar "R",
+            Lam ("whenAbs",
+              Forall ("MatchA1", Star,
+                Forall ("MatchA2", Star,
+                  arrow (eq_ty (arrow (TVar "MatchA1") (TVar "MatchA2"))
+                    (TVar "A"))
+                    (arrow (arrow (pexp_ty (TVar "V") (TVar "MatchA1"))
+                      (pexp_ty (TVar "V") (TVar "MatchA2"))) (TVar "R")))),
+              let v = TVar "V" and a = TVar "A" and r = TVar "R" in
+              let default = Var "default" in
+              let var_case = Lam ("value", TApp (v, a), default) in
+              let app_case = TyLam ("MatchArg", Star,
+                Lam ("fn", pexp_ty v (arrow (TVar "MatchArg") a),
+                  Lam ("arg", pexp_ty v (TVar "MatchArg"), default))) in
+              let tabs_case = Lam ("isAll", is_all_ty a,
+                Lam ("strip", strip_all_ty a,
+                  Lam ("under", under_all_ty a,
+                    Lam ("body", all_ty id_op (pexp_family v) a, default)))) in
+              let tapp_case = TyLam ("MatchTApp", Star,
+                Lam ("isAll", is_all_ty (TVar "MatchTApp"),
+                  Lam ("inst", inst_ty (TVar "MatchTApp") a,
+                    Lam ("body", pexp_ty v (TVar "MatchTApp"), default)))) in
+              let fold_case = TyLam ("MatchFoldF", kmuop,
+                TyLam ("MatchFoldA", Star,
+                  Lam ("eq", eq_ty (TMu (TVar "MatchFoldF", TVar "MatchFoldA")) a,
+                    Lam ("body", pexp_ty v
+                      (mu_unfolded (TVar "MatchFoldF") (TVar "MatchFoldA")),
+                      default)))) in
+              let unfold_case = TyLam ("MatchUnfoldF", kmuop,
+                TyLam ("MatchUnfoldA", Star,
+                  Lam ("eq", eq_ty
+                    (mu_unfolded (TVar "MatchUnfoldF") (TVar "MatchUnfoldA")) a,
+                    Lam ("body", pexp_ty v
+                      (TMu (TVar "MatchUnfoldF", TVar "MatchUnfoldA")),
+                      default)))) in
+              let instantiated = TyApp (TyApp (match_exp, v), a) in
+              let on_expression = App (instantiated, Var "expression") in
+              let cases = TyApp (on_expression, r) in
+              apps cases [var_case; Var "whenAbs"; app_case; tabs_case;
+                tapp_case; fold_case; unfold_case]))))))
+
 (* A typed, object-language let builder. It lowers a represented rhs and a
    represented continuation to application of a represented abstraction. *)
 let let_exp =
@@ -485,6 +532,7 @@ let () =
   let base = bool_ty in
   let fn_type = arrow base base in
   ignore (check "object-language matchExp" match_exp);
+  ignore (check "object-language matchAbs" match_abs);
   ignore (check "object-language typed let" let_exp);
   ignore (check "object-language let syntax constructor" make_let_syntax);
   ignore (check "object-language let syntax expander" expand_let_syntax);
@@ -677,6 +725,34 @@ let () =
         (identity_repr (TVar "V") fn_type)
         (identity_repr (TVar "V") base))
   in
+  let match_abs_handler =
+    TyLam ("MatchA1", Star,
+      TyLam ("MatchA2", Star,
+        Lam ("eq", eq_ty
+          (arrow (TVar "MatchA1") (TVar "MatchA2")) fn_type,
+          Lam ("body", arrow
+            (pexp_ty v_bool (TVar "MatchA1"))
+            (pexp_ty v_bool (TVar "MatchA2")), bool_term true))))
+  in
+  let run_match_abs represented =
+    let raw = TyApp (represented, v_bool) in
+    let v_matcher = TyApp (match_abs, v_bool) in
+    let a_matcher = TyApp (v_matcher, fn_type) in
+    let result_matcher = TyApp (a_matcher, bool_ty) in
+    let expression_matcher = App (result_matcher, raw) in
+    ignore (check "matchAbs at V" v_matcher);
+    ignore (check "matchAbs at result" result_matcher);
+    ignore (check "matchAbs at expression" expression_matcher);
+    let with_default = App (expression_matcher, bool_term false) in
+    ignore (check "matchAbs at default" with_default);
+    let application = App (with_default, match_abs_handler) in
+    ignore (check "object-language matchAbs invocation" application);
+    Calculus.eval application
+  in
+  if run_match_abs abstraction <> bool_term true then
+    failwith "object-language matchAbs did not select an abstraction";
+  if run_match_abs application <> bool_term false then
+    failwith "object-language matchAbs did not select its default case";
   let type_abstraction =
     TyLam ("V", kstarfun,
       make_tabs (TVar "V") poly_type
@@ -754,4 +830,4 @@ let () =
       failwith ("typed object-language isAbs failed on " ^ label)
   ) ["fold", recursive_type, folded_representation;
      "unfold", fn_type, unfolded_representation];
-  print_endline "matchExp, let expansion with lexical binding, seven Exp cases, quotation, and isAbs checks passed."
+  print_endline "matchExp, matchAbs, let expansion with lexical binding, seven Exp cases, quotation, and isAbs checks passed."

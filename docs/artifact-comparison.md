@@ -67,8 +67,9 @@ then uses equality transport (`arrL`, `arrR`, `sym`, `trans`, `eqUnfold`) to
 reconcile the indices exposed by matching. Its `let` forms are syntactic sugar
 for lambda application, and `decl rec` relies on the artifact's declaration
 environment and recursive-definition support. The bootstrap core has no
-declaration loader, and its one-term test builder currently constructs only the
-fold needed for `isAbs` rather than the artifact's full matcher library.
+declaration loader. Its test builder now includes `matchExp` and the
+`matchAbs` specialization, but not the artifact's other specialized matchers,
+the equality transport library, or the recursive evaluator.
 
 The first slice, **object-language `matchExp`**, is now implemented in
 `tests/typed_exp_is_abs.ml` as a reusable Fωμi term. `isAbs` calls this
@@ -77,6 +78,14 @@ executes `isAbs` over host-quoted examples for each of the seven constructors;
 the abstraction and type-abstraction handlers return true, while the remaining
 handlers return false. This is evidence of object-language structural
 elimination, not yet an evaluator.
+
+The same test builder now ports `matchAbs` by supplying constant default
+handlers for the other six constructors. It checks the call at the represented
+term's actual type index and runs both the abstraction and default branches.
+An earlier test used the identity representation at the wrong index; correcting
+that test setup resolved the apparent reduction failure. The next evaluator
+step is to port `arrL`/`arrR` and related equality transport, which are needed to
+use an abstraction body's type-indexed function on an application argument.
 
 The next slice is one-step term-beta reduction over `Exp A`, using `matchExp`
 and equality transport to expose and apply a represented abstraction body. A
