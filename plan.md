@@ -96,10 +96,11 @@ This is only the bootstrap seed. The main research contribution has not yet
 been reproduced: a typed self-representation, operations on that
 representation, and a self-evaluator. The reader also has no module or
 declaration system, user-defined macro API, source locations, or self-hosted
-elaborator. The published artifact has already been located and inspected;
-before adding infrastructure, compare its Fωμi libraries and tests with this
-bootstrap and execute a small adapted representation operation in the object
-language.
+elaborator. The published artifact has been compared with the bootstrap in
+[`docs/artifact-comparison.md`](docs/artifact-comparison.md), and a
+type-indexed `Exp A` fragment with object-language `isAbs` now executes in the
+bootstrap. The next work extends the artifact's missing representation cases
+before adding general compiler infrastructure.
 
 ## Architecture to investigate
 
@@ -163,25 +164,19 @@ representation blocks a realistic use case.
 
 ### Execution order
 
-The order is deliberately different from a conventional compiler build-out:
+The milestone headings below follow the revised execution order:
 
-1. Verify the seed against the artifact and run a small object-language
-   representation operation. Do not spend another milestone growing the
-   OCaml-only inspection path.
-2. Expose the smallest mechanism for an Fωμi program to participate in an
-   expansion or elaboration step. Implement one library-defined form before
-   designing a general macro API.
-3. Use that mechanism for binding, algebraic data, and pattern matching; then
-   test a GADT-like form and typed transformation. Record which features still
-   require compiler privileges.
-4. Generalize only the demonstrated needs into a surface/module system,
-   diagnostics, and public extension API.
-5. Self-host supported expansion/elaboration components after their contracts
-   have been exercised by ordinary object-language libraries.
+1. Validate the OCaml seed and compare it with the published artifact.
+2. Complete the central object-language `Exp A` representation experiments.
+3. Invoke a small Fωμi expansion program on a real surface form.
+4. Supply binding and data capabilities as libraries; test GADT-like forms.
+5. Generalize the demonstrated extension needs into modules and public APIs.
+6. Self-host the supported expansion/elaboration subset.
 
-The milestone sections below contain experiment details and exit criteria;
-this execution order takes precedence where the section numbering suggests a
-different sequence.
+Do not grow the OCaml-only AST inspection path beyond its role as a baseline.
+If an object-language experiment blocks on missing syntax or loading support,
+implement the smallest enabling change and record its effect on the trusted
+feature boundary.
 
 ### 0. Stabilize the OCaml seed
 
@@ -227,17 +222,16 @@ diagnostics. The implementation's guarantees and limits are documented.
 
 ### 1. Reproduce the dissertation's Fωμi artifacts
 
-**Progress (bootstrap experiment):** The official artifact and dissertation
-chapter have been inspected and summarized in
-[`docs/research-notes.md`](docs/research-notes.md). The host-side `isAbs`
-probe and closed-term nameless quotation round trip are executable and run in
-CI. Open-term quotation under a host-checked context is covered. A
-type-indexed `Exp A` fragment for variables, abstraction, and application,
-including equality evidence and object-language `isAbs`, now typechecks and
-executes (`tests/typed_exp_is_abs.ml` builds the terms). The milestone remains
-open until the remaining constructors, quotation, and an evaluator are
-reproduced or a documented experiment shows which parts cannot be carried over
-and why.
+**Progress:** Artifact comparison is recorded in
+[`docs/artifact-comparison.md`](docs/artifact-comparison.md), and details are
+in [`docs/research-notes.md`](docs/research-notes.md). Closed and open
+host-checked nameless quotation are CI-tested baselines. An object-language
+`Exp A` fragment for variables, abstraction, and application, including
+equality evidence and `isAbs`, typechecks and executes in CI
+(`tests/typed_exp_is_abs.ml` builds the terms). The milestone remains open
+until the remaining constructors, quotation from source derivations, and an
+evaluator are reproduced or a documented experiment shows what cannot be
+carried over and why.
 
 **Work**
 
@@ -282,79 +276,49 @@ The relevant dissertation results have executable reproductions, each with a
 precise representation and correctness condition. Differences from the paper
 are recorded instead of hidden behind a matching demo output.
 
-### 2. Choose the metaprogramming representation
+### 2. Invoke a minimal object-language extension
 
-This investigation should not delay object-language execution of the
-published representation. Use the artifact's `Exp A` as the baseline; compare
-alternative host representations only when a concrete obstacle appears in the
-object-language experiment.
-
-**Work**
-
-- Compare a deep, initial, tagged AST with the dissertation's typed
-  higher-order representation. The current OCaml AST is an implementation
-  representation, not evidence that users can write safe, compositional macros.
-- Determine whether `Exp A` supports both closed and open expressions, fresh
-  binders, type inspection, and existentially packaged inferred types.
-- Keep quotation distinct from arbitrary representation values unless a
-  validity theorem shows they coincide. If some values cannot correspond to
-  quotations, make the distinction visible in the API.
-- Decide which type information is inspectable. `Typecase` inspects the
-  structure of types during type-level normalization; that alone does not
-  provide a dynamic run-time type representation or dynamic type checker.
-
-**Demos and tests**
-
-- Quote open identity/application terms under an explicit typed context.
-- Rename a bound variable and verify free variables remain unchanged.
-- Compose two type-preserving transformations and check their result type.
-- Attempt malformed and non-quotation representations; reject or classify
-  them according to the proven API contract.
-- Compare quotation round-trip, beta-equivalence, and evaluator correctness as
-  separate properties.
-
-**Exit criteria**
-
-The project has a chosen representation with documented binding behavior,
-quotability conditions, and theorems or executable properties for its core
-operations.
-
-### 3. Build a minimal surface and module system
+Before designing a general macro API, establish the smallest end-to-end path
+for an Fωμi program to participate in expansion. Keep the reader and trusted
+checker as the bootstrap boundary, and make any host bridge visible in the
+feature-parity scorecard.
 
 **Work**
 
-- Move from one term per file to modules containing declarations, imports,
-  syntax definitions, and an expression to run.
-- Keep the reader uniform (S-expressions are the current candidate) so adding a
-  library form does not require changing the reader.
-- Add source spans, expansion traces, and errors that point back through
-  generated syntax to the macro call site.
-- Establish phase boundaries: which declarations execute during expansion,
-  which code runs at runtime, which values can cross phases, and what happens
-  when compile-time code diverges or exhausts its fuel budget.
+- Define a small syntax-data type for a restricted expression fragment and
+  conversions between parsed forms and its object-language representation.
+- Implement one expansion function as an ordinary Fωμi term and invoke it
+  during compilation, then typecheck and run the expanded result.
+- Start with an expansion that changes a real binding form, such as a library
+  `let` lowering to lambda application; do not count identity expansion as the
+  end-to-end demonstration.
+- Track the host-only parsing, serialization, invocation, and checking steps.
+  State which of these are temporary bootstrap support and which are required
+  privileges in the proposed language.
 
 **Demos**
 
-- A small module with a type declaration, term declarations, imports, and a
-  main expression.
-- A library-defined `let` or `let*` form that introduces bindings.
-- A macro-generated binder that remains hygienic when a user has a same-named
-  local variable.
+- An object-language macro receives a `let` syntax value and returns the
+  equivalent lambda/application syntax.
+- A program using the form expands and evaluates to the expected result.
+- A malformed expansion is rejected by the trusted parser/checker with a
+  useful source-level error.
 
 **Tests**
 
-- Module scope, shadowing, duplicate declarations, and import errors.
-- Expansion ordering, recursive macro detection/fuel exhaustion, and source
-  location preservation.
-- Macro hygiene under nested and open contexts.
-- Ensure generated core terms still pass the trusted checker.
+- Check expansion output structurally and check the result with the core type
+  checker.
+- Compare behavior before and after expansion on bounded examples.
+- Reject malformed syntax and an expansion that produces an ill-typed core.
+- Exercise a resource limit on recursive expansion or compile-time evaluation.
 
 **Exit criteria**
 
-Users can author a module and define a syntax extension without editing the
-reader or kernel, and errors identify the source construct that caused them.
+A user-visible form is expanded by an Fωμi program, and the test report lists
+all compiler-owned or host-only capabilities needed for the path. This is a
+minimal mechanism experiment, not yet a complete hygienic macro system.
 
-### 4. Implement language capabilities as libraries
+### 3. Implement language capabilities as libraries
 
 **Work**
 
@@ -397,7 +361,7 @@ by libraries, and a new DSL can be added without changing the compiler core.
 For every demo, record whether it uses a host-only hook; those hooks count
 against extensibility parity even when the emitted core is well typed.
 
-### 5. Extend elaboration without trusting arbitrary claims
+### 4. Add typed language extensions
 
 **Work**
 
@@ -428,6 +392,41 @@ against extensibility parity even when the emitted core is well typed.
 
 The project can state exactly which components are trusted and demonstrate that
 library extensions cannot make an ill-typed core program pass the checker.
+
+### 5. Generalize into a surface and module system
+
+**Work**
+
+- Move from one term per file to modules containing declarations, imports,
+  syntax definitions, and an expression to run.
+- Keep the reader uniform (S-expressions are the current candidate) so adding a
+  library form does not require changing the reader.
+- Add source spans, expansion traces, and errors that point back through
+  generated syntax to the macro call site.
+- Establish phase boundaries: which declarations execute during expansion,
+  which code runs at runtime, which values can cross phases, and what happens
+  when compile-time code diverges or exhausts its fuel budget.
+
+**Demos**
+
+- A small module with a type declaration, term declarations, imports, and a
+  main expression.
+- A library-defined `let` or `let*` form that introduces bindings.
+- A macro-generated binder that remains hygienic when a user has a same-named
+  local variable.
+
+**Tests**
+
+- Module scope, shadowing, duplicate declarations, and import errors.
+- Expansion ordering, recursive macro detection/fuel exhaustion, and source
+  location preservation.
+- Macro hygiene under nested and open contexts.
+- Ensure generated core terms still pass the trusted checker.
+
+**Exit criteria**
+
+Users can author a module and define a syntax extension without editing the
+reader or kernel, and errors identify the source construct that caused them.
 
 ### 6. Self-host expansion and elaboration
 
@@ -501,13 +500,13 @@ chain is reproducible from a documented seed.
 
 ## Near-term next actions
 
-1. Record an artifact-to-bootstrap comparison, including what the original
-   artifact already provides and what its library syntax needs from a reader.
-2. Extend the object-language `Exp A` subset with type abstraction/application
-   and quantified-type witnesses, then run a paper-aligned `isAbs` example.
-3. Prototype the smallest object-language macro/expansion invocation and write
-   one library-defined binding form; defer general module machinery.
-4. Implement a GADT-like data declaration and typed pattern-matching demo, and
-   count the remaining privileged compiler features.
+1. Extend object-language `Exp A` with type abstraction/application and the
+   paper's quantified-type witnesses; run `isAbs` on both abstraction forms.
+2. Prototype the smallest expansion invocation for a library-defined `let`,
+   with an explicit list of host-owned steps.
+3. Implement one ordinary algebraic data form and a GADT-like typed expression
+   form through that extension path.
+4. Generalize to modules and public extension APIs only after the experiments
+   expose concrete needs.
 5. Revisit the top-level question after an independently authored DSL composes
    with those libraries and the trusted feature boundary is measurable.
