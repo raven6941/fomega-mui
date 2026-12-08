@@ -1,0 +1,3 @@
+(app
+  (lam (x (forall (A *) A)) x)
+  (lam (y (forall (B *) (-> B B))) y))

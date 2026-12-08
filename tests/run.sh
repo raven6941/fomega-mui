@@ -19,4 +19,35 @@ if grep -Fq '=>' "$tmp/fixpoint.out"; then
   exit 1
 fi
 
+"$root/bootstrap" "$root/examples/capture-term.fw" >"$tmp/capture-term.out"
+grep -Fq '=> (lambda (y : (forall A:*. A)) (lambda (y_0 : (forall A:*. A)) y))' "$tmp/capture-term.out"
+
+"$root/bootstrap" --check "$root/examples/capture-type.fw" >"$tmp/capture-type.out"
+grep -Fq 'forall Y_0:*. Y' "$tmp/capture-type.out"
+
+"$root/bootstrap" "$root/examples/fold-unfold.fw" >"$tmp/fold-unfold.out"
+grep -Fq '=> (lambda (id : (forall B:*. (B -> B))) id)' "$tmp/fold-unfold.out"
+
+test "$("$root/bootstrap" --is-abstraction "$root/examples/abstraction.fw")" = true
+test "$("$root/bootstrap" --is-abstraction "$root/examples/application.fw")" = false
+
+expect_failure() {
+  file=$1
+  expected=$2
+  if "$root/bootstrap" --check "$root/examples/$file" >"$tmp/failure.out" 2>"$tmp/failure.err"; then
+    echo "$file unexpectedly typechecked" >&2
+    exit 1
+  fi
+  if ! grep -Fq "$expected" "$tmp/failure.err"; then
+    echo "$file failed for an unexpected reason:" >&2
+    cat "$tmp/failure.err" >&2
+    exit 1
+  fi
+}
+
+expect_failure illtyped-application.fw 'function argument type mismatch'
+expect_failure wrong-kind-application.fw 'type application argument has the wrong kind'
+expect_failure bad-fold.fw 'fold payload type mismatch'
+expect_failure bad-unfold.fw 'unfold expects a value of the corresponding recursive type'
+
 echo 'All example checks passed.'

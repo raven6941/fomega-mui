@@ -1,0 +1,4 @@
+(fold
+  (tlam (R (* -> *)) (tlam (X *) (-> X X)))
+  (forall (B *) (-> B B))
+  (tlam (B *) (lam (x B) x)))

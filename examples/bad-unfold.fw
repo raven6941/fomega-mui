@@ -1,0 +1,4 @@
+(unfold
+  (tlam (R (* -> *)) (tlam (X *) (-> X X)))
+  (forall (B *) (-> B B))
+  (lam (id (forall (B *) (-> B B))) id))

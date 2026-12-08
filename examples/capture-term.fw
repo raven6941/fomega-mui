@@ -1,0 +1,5 @@
+(lam (y (forall (A *) A))
+  (app
+    (lam (x (forall (A *) A))
+      (lam (y (forall (A *) A)) x))
+    y))

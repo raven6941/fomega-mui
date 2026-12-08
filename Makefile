@@ -1,5 +1,5 @@
 OCAMLC ?= ocamlc
-SOURCES = syntax.ml parser.ml calculus.ml main.ml
+SOURCES = syntax.ml parser.ml calculus.ml metaprogram.ml main.ml
 
 .PHONY: all clean test
 all: bootstrap

@@ -1,0 +1,3 @@
+(tapp
+  (tlam (A *) (lam (x A) x))
+  (tlam (B *) B))

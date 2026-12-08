@@ -1,0 +1,8 @@
+(tlam (Y *)
+  (lam (z (Typecase
+    (tlam (A *) (tlam (B *) A))
+    (tlam (A *) A)
+    (tlam (A *) Y)
+    (tlam (F ((* -> *) -> (* -> *))) (tlam (A *) (forall (X *) X)))
+    (forall (Y *) Y)))
+    z))
