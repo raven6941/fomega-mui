@@ -27,12 +27,16 @@ let rec quote_in env = function
   | Fold (f, a, e) -> RFold (f, a, quote_in env e)
   | Unfold (f, a, e) -> RUnfold (f, a, quote_in env e)
 
-let quote term =
-  ignore (Calculus.type_of [] [] term);
-  if Calculus.free_term_vars term <> [] then raise Not_closed;
+let quote_in_context kctx ctx term =
+  ignore (Calculus.type_of kctx ctx term);
   quote_in [] term
 
-let unquote repr =
+let quote term =
+  let repr = quote_in_context [] [] term in
+  if Calculus.free_term_vars term <> [] then raise Not_closed;
+  repr
+
+let unquote_in_context kctx ctx repr =
   let used = ref [] in
   let rec collect = function
     | RFree x -> used := x :: !used
@@ -58,8 +62,10 @@ let unquote repr =
     | RUnfold (f, a, e) -> Unfold (f, a, go env e)
   in
   let term = go [] repr in
-  ignore (Calculus.type_of [] [] term);
+  ignore (Calculus.type_of kctx ctx term);
   term
+
+let unquote repr = unquote_in_context [] [] repr
 
 let round_trip term =
   let original_ty = Calculus.type_of [] [] term in
@@ -68,4 +74,14 @@ let round_trip term =
   if not (Calculus.type_equal original_ty (Calculus.type_of [] [] rebuilt)) then
     failwith "quotation round trip changed the type";
   if quote rebuilt <> quoted then failwith "quotation round trip changed the representation";
+  rebuilt
+
+let round_trip_in_context kctx ctx term =
+  let original_ty = Calculus.type_of kctx ctx term in
+  let quoted = quote_in_context kctx ctx term in
+  let rebuilt = unquote_in_context kctx ctx quoted in
+  if not (Calculus.type_equal original_ty (Calculus.type_of kctx ctx rebuilt)) then
+    failwith "open quotation round trip changed the type";
+  if quote_in_context kctx ctx rebuilt <> quoted then
+    failwith "open quotation round trip changed the representation";
   rebuilt

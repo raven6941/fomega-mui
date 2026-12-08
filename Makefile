@@ -7,8 +7,12 @@ all: bootstrap
 bootstrap: $(SOURCES)
 	$(OCAMLC) -w +a-4-70 -o $@ $(SOURCES)
 
-test: bootstrap
+quotation-tests: syntax.ml parser.ml calculus.ml metaprogram.ml quotation.ml tests/quotation_test.ml
+	$(OCAMLC) -w +a-4-70 -o $@ $^
+
+test: bootstrap quotation-tests
 	sh tests/run.sh
+	./quotation-tests
 
 clean:
-	rm -f bootstrap *.cmi *.cmo
+	rm -f bootstrap quotation-tests *.cmi *.cmo

@@ -1,4 +1,7 @@
 /bootstrap
+/quotation-tests
 /*.cmi
 /*.cmo
+/tests/*.cmi
+/tests/*.cmo
 /.local/

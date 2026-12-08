@@ -37,19 +37,24 @@ programs are typechecked first. Regression checks cover both answers, along
 with capture-avoiding term/type substitution, recursive fold/unfold, and
 expected checker failures (see `make test`).
 
-The next step adds a quotation/unquotation probe for **closed terms**.
+The quotation/unquotation probe supports **closed terms** and terms under an
+explicit typing context.
 `quotation.ml` maps term-variable references to de Bruijn indices while
 preserving type abstractions, type annotations, and the other core forms.
-Unquotation chooses fresh term binder names. `--quote-roundtrip` checks that
-the input and rebuilt term have equal types and that re-quotation produces the
-same nameless representation. The binder example covers a type abstraction
-with nested term binders.
+Unquotation chooses fresh term binder names. `--quote-roundtrip` checks closed
+terms; `tests/quotation_test.ml` checks an open function body under `A : *` and
+`g : A -> A`. Both round trips compare input/rebuilt types and require
+re-quotation to produce the same nameless representation. The tests exercise
+shadowed binders and distinguish the free context variable from a bound
+variable.
 
 This establishes an alpha-stable serialization property for the current AST;
 it does not establish Brown's stronger theorem that a typed representation
-contains only valid terms. The representation is not indexed by object type,
-does not represent terms open in a typed context, and leaves type syntax
-named. The trusted checker validates before quotation and after unquotation.
+contains only valid terms. The representation is not indexed by object type
+and leaves type syntax named. The trusted checker validates against the
+explicit kind and term contexts before quotation and after unquotation.
+Negative checks reject an out-of-scope de Bruijn index and a free variable
+missing from the supplied context.
 
 ## Next research step
 
@@ -57,5 +62,5 @@ Replace this checker-then-inspect host operation with a representation whose
 validity is enforced by its interface. The current nameless round-trip gives
 us a baseline for binder handling. Next compare an OCaml typed-context/PHOAS
 encoding against an ordinary tagged AST plus explicit type indices and
-equality evidence. Extend quotation to open terms under an explicit context,
-then preserve `isAbs` as a benchmark operation for both encodings.
+equality evidence. Preserve `isAbs` as a benchmark operation for both
+encodings.
