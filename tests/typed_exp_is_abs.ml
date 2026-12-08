@@ -398,6 +398,40 @@ let let_exp =
             let body = TyApp (Var "body", v) in
             make_app v a b (make_abs v a b body) rhs)))))
 
+(* Church encoding of the single surface form [let]. Both its constructor and
+   expander are ordinary object-language terms. The node stores typed core
+   data; source names and parsing remain part of the OCaml bridge. *)
+let let_body_ty a b =
+  Forall ("LetV", kstarfun,
+    arrow (pexp_ty (TVar "LetV") a) (pexp_ty (TVar "LetV") b))
+
+let let_syntax_ty a b =
+  Forall ("LetResult", Star,
+    arrow (arrow (exp_ty a) (arrow (let_body_ty a b) (TVar "LetResult")))
+      (TVar "LetResult"))
+
+let make_let_syntax =
+  TyLam ("A", Star,
+    TyLam ("B", Star,
+      Lam ("rhs", exp_ty (TVar "A"),
+        Lam ("body", let_body_ty (TVar "A") (TVar "B"),
+          TyLam ("LetResult", Star,
+            Lam ("onLet",
+              arrow (exp_ty (TVar "A"))
+                (arrow (let_body_ty (TVar "A") (TVar "B"))
+                  (TVar "LetResult")),
+              apps (Var "onLet") [Var "rhs"; Var "body"]))))))
+
+let expand_let_syntax =
+  TyLam ("A", Star,
+    TyLam ("B", Star,
+      Lam ("node", let_syntax_ty (TVar "A") (TVar "B"),
+        let a = TVar "A" and b = TVar "B" in
+        let on_let = Lam ("rhs", exp_ty a,
+          Lam ("body", let_body_ty a b,
+            apps (TyApp (TyApp (let_exp, a), b)) [Var "rhs"; Var "body"])) in
+        App (TyApp (Var "node", exp_ty b), on_let))))
+
 let is_abs =
   let v = TLam ("X", Star, bool_ty) in
   let a = TVar "A" in
@@ -452,6 +486,8 @@ let () =
   let fn_type = arrow base base in
   ignore (check "object-language matchExp" match_exp);
   ignore (check "object-language typed let" let_exp);
+  ignore (check "object-language let syntax constructor" make_let_syntax);
+  ignore (check "object-language let syntax expander" expand_let_syntax);
   let read_file path =
     let channel = open_in path in
     let contents = really_input_string channel (in_channel_length channel) in
@@ -473,9 +509,12 @@ let () =
     TyLam ("V", kstarfun,
       Lam ("let-bound", pexp_ty (TVar "V") let_index, Var "let-bound"))
   in
-  let object_expansion =
-    apps (TyApp (TyApp (let_exp, let_index), let_index))
+  let object_syntax =
+    apps (TyApp (TyApp (make_let_syntax, let_index), let_index))
       [let_rhs_repr; let_continuation]
+  in
+  let object_expansion =
+    App (TyApp (TyApp (expand_let_syntax, let_index), let_index), object_syntax)
   in
   if not (Calculus.type_equal (check "object-language let expansion" object_expansion)
       (exp_ty let_index)) then
@@ -658,4 +697,4 @@ let () =
       failwith ("typed object-language isAbs failed on " ^ label)
   ) ["fold", recursive_type, folded_representation;
      "unfold", fn_type, unfolded_representation];
-  print_endline "matchExp, typed let, seven Exp cases, quotation, and isAbs checks passed."
+  print_endline "matchExp, object-language let syntax expansion, seven Exp cases, quotation, and isAbs checks passed."

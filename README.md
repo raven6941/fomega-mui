@@ -55,9 +55,9 @@ nameless binder round trip.
 representation and `isAbs` over term and type abstractions/applications; see
 [tests/typed_exp_is_abs.ml](tests/typed_exp_is_abs.ml). It covers all seven
 `PExpF` cases, including fold and unfold, and checks a host-side quotation
-bridge that emits `Exp A` for closed core terms. It also typechecks and runs a
-typed object-language `let` builder that lowers a represented rhs and
-continuation to application of an abstraction; the bootstrap test still
-invokes the builder through a restricted parsed `(let (x A rhs) x)` bridge.
-The host still recognizes this syntax shape and creates the typed continuation;
-raw surface syntax is not yet an object-language datatype.
+bridge that emits `Exp A` for closed core terms. It also checks a
+Church-encoded `LetSyntax A B` constructor and an Fωμi expander that lowers its
+typed rhs and continuation to application of an abstraction. The test invokes
+it through a restricted parsed `(let (x A rhs) x)` bridge. The host still
+recognizes this syntax shape and creates the typed continuation; raw surface
+syntax is not yet an object-language datatype.
