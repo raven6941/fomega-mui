@@ -491,6 +491,18 @@ let eq_sym =
           eq_ty (TVar "SymX") (TVar "SymA")) in
         apps (TyApp (Var "equality", predicate)) [refl (TVar "SymA")])))
 
+let eq_trans =
+  TyLam ("TransA", Star,
+    TyLam ("TransB", Star,
+      TyLam ("TransC", Star,
+        Lam ("first", eq_ty (TVar "TransA") (TVar "TransB"),
+          Lam ("second", eq_ty (TVar "TransB") (TVar "TransC"),
+            let predicate = TLam ("TransX", Star,
+              eq_ty (TVar "TransA") (TVar "TransX")) in
+            let reflexive = refl (TVar "TransA") in
+            let to_b = App (TyApp (Var "first", predicate), reflexive) in
+            App (TyApp (Var "second", predicate), to_b))))))
+
 let pexp_index_family v = TLam ("TransportX", Star, pexp_ty v (TVar "TransportX"))
 
 let transport_pexp v from_ty to_ty equality value =
@@ -643,6 +655,7 @@ let () =
   let fn_type = arrow base base in
   ignore (check "object-language eqApp" eq_app);
   ignore (check "object-language eqSym" eq_sym);
+  ignore (check "object-language eqTrans" eq_trans);
   ignore (check "object-language arrL" arr_left);
   ignore (check "object-language arrR" arr_right);
   ignore (check "object-language represented beta step" beta_step);
@@ -656,6 +669,9 @@ let () =
       [refl (arrow base fn_type)] in
   let arr_r_refl = apps (tyapps arr_right [base; fn_type; base; fn_type])
       [refl (arrow base fn_type)] in
+  let trans_refl =
+    apps (tyapps eq_trans [base; base; base]) [refl base; refl base]
+  in
   if not (Calculus.type_equal
       (Calculus.type_of [] [] arr_l_refl)
       (Calculus.type_of [] [] (refl base))) then
@@ -664,6 +680,9 @@ let () =
       (Calculus.type_of [] [] arr_r_refl)
       (Calculus.type_of [] [] (refl fn_type))) then
     failwith "arrR did not produce evidence at the projected codomain equality";
+  if not (Calculus.type_equal (Calculus.type_of [] [] trans_refl)
+      (Calculus.type_of [] [] (refl base))) then
+    failwith "eqTrans did not produce evidence at the composed equality index";
   ignore (check "object-language matchExp" match_exp);
   ignore (check "object-language matchAbs" match_abs);
   ignore (check "object-language typed let" let_exp);

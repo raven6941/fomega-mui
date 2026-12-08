@@ -85,8 +85,8 @@ handlers for the other six constructors. It checks the call at the represented
 term's actual type index and runs both the abstraction and default branches.
 An earlier test used the identity representation at the wrong index; correcting
 that test setup resolved the apparent reduction failure. The current builder
-also contains `eqApp`, `eqSym`, `arrL`, `arrR`, and `betaStep`, each typechecked
-as an object-language term. Tests check that the type operators select arrow
+also contains `eqApp`, `eqSym`, `eqTrans`, `arrL`, `arrR`, and `betaStep`, each
+typechecked as an object-language term. Tests check that the type operators select arrow
 domain/codomain and that projected equality evidence has the corresponding
 type index. Direct AST comparison with `refl` is not a valid reduction check:
 the evaluator substitutes term-level beta redexes but does not normalize
