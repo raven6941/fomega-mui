@@ -526,6 +526,22 @@ let () =
                    make_app (TVar "V") arg_ty result_ty (Var "let-function")
                      (TyApp (arg_repr, TVar "V"))))
            | _ -> failwith (path ^ ": application body requires a function rhs"))
+      | EList [EAtom "lam"; EList [EAtom y; y_annotation];
+          EList [EAtom "app"; EAtom fn; EAtom argument]]
+        when fn = binder && argument = y ->
+          (match Calculus.normalize rhs_ty with
+           | Arrow (arg_ty, result_ty) ->
+               let y_ty = Parser.ty y_annotation in
+               if not (Calculus.type_equal y_ty arg_ty) then
+                 failwith (path ^ ": lambda parameter type disagrees with let function");
+               Arrow (y_ty, result_ty),
+               TyLam ("V", kstarfun,
+                 Lam ("let-function", pexp_ty (TVar "V") a,
+                   make_abs (TVar "V") y_ty result_ty
+                     (Lam (y, pexp_ty (TVar "V") y_ty,
+                       make_app (TVar "V") arg_ty result_ty
+                         (Var "let-function") (Var y)))))
+           | _ -> failwith (path ^ ": lambda application body requires a function rhs"))
       | _ -> failwith (path ^ ": unsupported let body in this bootstrap bridge")
     in
     let rhs_repr = quote_exp rhs in
@@ -545,6 +561,7 @@ let () =
   in
   run_surface_let "examples/let-identity.fw";
   run_surface_let "examples/let-apply.fw";
+  run_surface_let "examples/let-lambda-apply.fw";
   let v_bool = TLam ("X", Star, bool_ty) in
   let poly_type = Forall ("PolyX", Star, fn_type) in
   if Calculus.type_equal
@@ -719,4 +736,4 @@ let () =
       failwith ("typed object-language isAbs failed on " ^ label)
   ) ["fold", recursive_type, folded_representation;
      "unfold", fn_type, unfolded_representation];
-  print_endline "matchExp, object-language let syntax expansion, seven Exp cases, quotation, and isAbs checks passed."
+  print_endline "matchExp, let expansion with lexical binding, seven Exp cases, quotation, and isAbs checks passed."

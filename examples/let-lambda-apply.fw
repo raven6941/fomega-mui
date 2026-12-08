@@ -1,0 +1,6 @@
+(let (f
+    (-> (forall (C *) (-> C (-> C C)))
+        (forall (C *) (-> C (-> C C))))
+    (lam (x (forall (C *) (-> C (-> C C)))) x))
+  (lam (y (forall (C *) (-> C (-> C C))))
+    (app f y)))

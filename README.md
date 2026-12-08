@@ -58,7 +58,7 @@ representation and `isAbs` over term and type abstractions/applications; see
 bridge that emits `Exp A` for closed core terms. It also checks a
 Church-encoded `LetSyntax A B` constructor and an Fωμi expander that lowers its
 typed rhs and continuation to application of an abstraction. The test invokes
-it through a restricted parsed `(let (x A rhs) x)` bridge. The host still
-recognizes two forms (`let x = rhs in x` and `let f = rhs in f arg` for a
-closed `arg`) and creates the typed continuation; raw surface syntax is not yet
-an object-language datatype.
+it through a restricted parsed `let` bridge. The host currently recognizes
+returning the bound value, applying a bound function to a closed argument, or
+using it under a newly introduced lambda; it still creates the typed
+continuation, and raw surface syntax is not yet an object-language datatype.
