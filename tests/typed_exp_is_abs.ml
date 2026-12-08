@@ -811,6 +811,21 @@ let () =
   if Quotation.quote (Calculus.eval constant_beta) <>
      Quotation.quote (Calculus.eval (TyApp (expected_constant_result, v_bool))) then
     failwith "object-language beta step failed to substitute beneath an abstraction";
+  let function_identity = Lam ("FunctionX", fn_type, Var "FunctionX") in
+  let higher_identity =
+    Lam ("HigherX", arrow fn_type fn_type, function_identity)
+  in
+  let nested_function = App (higher_identity, function_identity) in
+  let nested_application = App (nested_function, source_identity) in
+  let quoted_nested_function = quote_exp nested_function in
+  let beta_fallback =
+    apps (tyapps beta_step [v_bool; fn_type; fn_type])
+      [TyApp (quoted_nested_function, v_bool); TyApp (quoted_identity, v_bool)]
+  in
+  let expected_fallback = quote_exp nested_application in
+  if Quotation.quote (Calculus.eval beta_fallback) <>
+     Quotation.quote (Calculus.eval (TyApp (expected_fallback, v_bool))) then
+    failwith "represented beta step changed an application with a non-abstraction function";
   let let_body =
     TyLam ("V", kstarfun,
       Lam ("bound", pexp_ty (TVar "V") source_identity_ty, Var "bound"))

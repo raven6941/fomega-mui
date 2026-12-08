@@ -56,7 +56,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | Extensibility parity | Not demonstrated | The OCaml adapter recognizes the restricted surface shape and supplies the typed continuation; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and a Church-encoded `LetSyntax` constructor/expander run as Fωμi terms; OCaml still parses, recognizes the `let` form, quotes its rhs, creates the continuation, and invokes the expander. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
-| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. The object-language `betaStep` reduces identity and constant-function applications, including substitution beneath an abstraction, while preserving result indices. Object-language quotation and a complete self-evaluator remain outstanding. |
+| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. The object-language `betaStep` reduces identity and constant-function applications, including substitution beneath an abstraction, preserves the non-abstraction fallback, and checks result indices. Object-language quotation and a complete self-evaluator remain outstanding. |
 
 ## Design principles
 
@@ -254,8 +254,9 @@ carried over.
   `eqSym`, arrow equality projections (`arrL`/`arrR`), and `betaStep` now
   typecheck. CI executes represented identity and constant-function
   applications, including substitution beneath an abstraction, and checks
-  result types and nameless quotations. This is a single term-beta case over
-  an already represented application, not a recursive
+  that a non-abstraction function remains represented as an application. It
+  checks result types and nameless quotations. This is a single term-beta case
+  over an already represented application, not a recursive
   evaluator: it does not descend into subterms or handle type application,
   fold/unfold, or evaluation order. The evaluator preserves unreduced
   type-level expressions inside term syntax, so evidence checks compare
@@ -541,10 +542,9 @@ chain is reproducible from a documented seed.
 
 ## Near-term next actions
 
-1. Extend `betaStep` to nontrivial represented function bodies and determine
-   the exact correspondence with the artifact's `WeakHeadNormalForm.fw`.
-   Then port `trans`, `eqUnfold`, and the remaining specialized matchers needed
-   for recursive weak-head evaluation.
+1. Port `trans`, `eqUnfold`, and the remaining specialized matchers from the
+   artifact, then build recursive weak-head evaluation over `Exp A`. Compare
+   the strategy and reductions with `WeakHeadNormalForm.fw`.
 2. Extend that slice to object-language quotation or weak-head self-evaluation
    over `Exp A`; state precisely which strategy and cases are supported.
 3. Generalize the existing narrow typed `let` invocation into a minimal
