@@ -42,9 +42,10 @@ quotation bridge covers closed terms at type kind `*`. This does not port the
 paper's object-language quotation operation or self-evaluator. The full
 `Repr.fw` library is not a drop-in input: it uses named declarations, `load`,
 equality helpers, quantified-type witnesses, and object-language fold/unfold
-constructors, while this bootstrap accepts one S-expression term. The next
-work is to port object-language quotation or evaluation over the completed
-representation.
+constructors, while this bootstrap accepts one S-expression term. The current
+object-language operation is structural elimination (`matchExp`) and
+classification (`isAbs`); quotation and evaluation over the completed
+representation remain future work.
 
 ## Evaluator port: first executable slice
 
@@ -57,13 +58,16 @@ environment and recursive-definition support. The bootstrap core has no
 declaration loader, and its one-term test builder currently constructs only the
 fold needed for `isAbs` rather than the artifact's full matcher library.
 
-The next implementation slice is therefore **object-language `matchExp` plus
-one-step beta reduction over `Exp A`**, with `evalV` added only after that
-slice typechecks and runs. This keeps the first step focused on what makes the
-paper's self-evaluator possible: structural elimination of the typed
-representation and equality-directed access to abstraction bodies. The tests
-will build and check the eliminator as an Fωμi term, apply it to quoted identity
-and application representations, and assert the beta-reduced representation
-has the original type and expected structure. A full evaluator still needs
-type-application and fold/unfold cases, recursion, and a stated evaluation
-strategy; no claim of reproducing it should be made until those paths run.
+The first slice, **object-language `matchExp`**, is now implemented in
+`tests/typed_exp_is_abs.ml` as a reusable Fωμi term. `isAbs` calls this
+eliminator rather than embedding a private fold. CI typechecks `matchExp` and
+executes `isAbs` over host-quoted examples for each of the seven constructors;
+the abstraction and type-abstraction handlers return true, while the remaining
+handlers return false. This is evidence of object-language structural
+elimination, not yet an evaluator.
+
+The next slice is one-step term-beta reduction over `Exp A`, using `matchExp`
+and equality transport to expose and apply a represented abstraction body. A
+full evaluator still needs type-application and fold/unfold cases, recursion,
+and a stated evaluation strategy; no claim of reproducing it should be made
+until those paths run.

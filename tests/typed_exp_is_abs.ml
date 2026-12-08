@@ -370,6 +370,18 @@ let identity_repr v a =
 
 let closed_identity_repr a = TyLam ("V", kstarfun, identity_repr (TVar "V") a)
 
+(* Object-language eliminator corresponding to the artifact's [matchExp].
+   The handlers are supplied by the caller, so this is useful independently
+   of [isAbs] and covers every constructor through the PExpF fold. *)
+let match_exp =
+  TyLam ("V", kstarfun,
+    TyLam ("A", Star,
+      Lam ("expression", pexp_ty (TVar "V") (TVar "A"),
+        TyLam ("R", Star,
+          let representation = Var "expression" in
+          TyApp (Unfold (pexp_f (TVar "V"), TVar "A", representation),
+            TVar "R")))))
+
 let is_abs =
   let v = TLam ("X", Star, bool_ty) in
   let a = TVar "A" in
@@ -411,9 +423,9 @@ let is_abs =
   TyLam ("A", Star,
     Lam ("expression", exp_ty a,
       let representation = TyApp (Var "expression", v) in
-      let cases = TyApp (Unfold (pexp_f v, a, representation), bool_ty) in
-      apps cases [var_handler; abs_handler; app_handler; tabs_handler; tapp_handler;
-        fold_handler; unfold_handler]))
+      apps (TyApp (App (TyApp (TyApp (match_exp, v), a), representation), bool_ty))
+        [var_handler; abs_handler; app_handler; tabs_handler;
+         tapp_handler; fold_handler; unfold_handler]))
 
 let () =
   let check label term =
@@ -422,6 +434,7 @@ let () =
   in
   let base = bool_ty in
   let fn_type = arrow base base in
+  ignore (check "object-language matchExp" match_exp);
   let v_bool = TLam ("X", Star, bool_ty) in
   let poly_type = Forall ("PolyX", Star, fn_type) in
   if Calculus.type_equal
@@ -572,4 +585,4 @@ let () =
       failwith ("typed object-language isAbs failed on " ^ label)
   ) ["fold", recursive_type, folded_representation;
      "unfold", fn_type, unfolded_representation];
-  print_endline "Seven Exp cases, source quotation, and isAbs checks passed."
+  print_endline "matchExp, seven Exp cases, source quotation, and isAbs checks passed."
