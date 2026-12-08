@@ -133,6 +133,13 @@ let () =
   let base = bool_ty in
   let fn_type = arrow base base in
   let v_bool = TLam ("X", Star, bool_ty) in
+  if Calculus.type_equal
+       (Forall ("X", Star, TVar "B")) (Forall ("B", Star, TVar "B")) then
+    failwith "alpha-equivalence confused a free variable with a bound variable";
+  if not (Calculus.type_equal
+       (Forall ("X", Star, Forall ("X", Star, TVar "X")))
+       (Forall ("A", Star, Forall ("B", Star, TVar "B")))) then
+    failwith "alpha-equivalence failed under nested shadowing";
   if Calculus.kind_of [] (TApp (TMuOp, pexp_f v_bool)) <> kstarfun then
     failwith "mu type-family operator has an unexpected kind";
   ignore (check "variable constructor" (make_var v_bool base (bool_term true)));

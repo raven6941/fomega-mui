@@ -118,7 +118,10 @@ let rec normalize = function
   | TMuOp | TTypecase as t -> t
 
 let rec alpha_equal env a b = match a,b with
-  | TVar x,TVar y -> (try List.assoc x env = y with Not_found -> x = y)
+  | TVar x,TVar y ->
+      (match List.assoc_opt x env with
+       | Some mapped -> mapped = y
+       | None -> x = y && not (List.exists (fun (_, bound) -> bound = y) env))
   | Arrow (a1,a2),Arrow (b1,b2) | TApp (a1,a2),TApp (b1,b2) -> alpha_equal env a1 b1 && alpha_equal env a2 b2
   | TMu (a1,a2),TMu (b1,b2) -> alpha_equal env a1 b1 && alpha_equal env a2 b2
   | Typecase (a,b,c,d,t),Typecase (a',b',c',d',t') ->

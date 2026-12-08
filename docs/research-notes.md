@@ -91,6 +91,12 @@ quantified-type witness `All`. `calculus.ml` now gives `TMuOp` the family
 constructor kind, and `tests/typed_exp_is_abs.ml` checks this application as a
 regression. The full existing suite passes after the correction.
 
+The same debugging pass found a free/bound variable collision in the
+checker’s alpha-equivalence relation: a free variable could compare equal to
+a bound variable with the same spelling on the other side. `alpha_equal` now
+checks both binding environments, with regressions for that case and for
+nested shadowing. These cases pass in `make test`.
+
 An attempted extension of `PExpF` with the artifact's type-abstraction and
 type-application cases now gets past that kind error, but the abstraction
 constructor still fails the fold payload check. The failure is confined to
