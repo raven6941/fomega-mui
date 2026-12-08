@@ -44,3 +44,6 @@ elaboration, and then move the checker and elaborator into the object language.
 Open syntax, dynamic packaging of inferred types, and the boundary between
 type-preserving transforms and meaning-preserving transforms remain design
 questions for that later layer.
+
+See [plan.md](plan.md) for the full research question, architecture options,
+implementation milestones, demos, regression tests, and decision gates.
