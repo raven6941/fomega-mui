@@ -37,12 +37,25 @@ programs are typechecked first. Regression checks cover both answers, along
 with capture-avoiding term/type substitution, recursive fold/unfold, and
 expected checker failures (see `make test`).
 
+The next step adds a quotation/unquotation probe for **closed terms**.
+`quotation.ml` maps term-variable references to de Bruijn indices while
+preserving type abstractions, type annotations, and the other core forms.
+Unquotation chooses fresh term binder names. `--quote-roundtrip` checks that
+the input and rebuilt term have equal types and that re-quotation produces the
+same nameless representation. The binder example covers a type abstraction
+with nested term binders.
+
+This establishes an alpha-stable serialization property for the current AST;
+it does not establish Brown's stronger theorem that a typed representation
+contains only valid terms. The representation is not indexed by object type,
+does not represent terms open in a typed context, and leaves type syntax
+named. The trusted checker validates before quotation and after unquotation.
+
 ## Next research step
 
 Replace this checker-then-inspect host operation with a representation whose
-validity is enforced by its interface. The next implementation should compare
-an OCaml typed-context/PHOAS encoding against an ordinary tagged AST plus
-explicit type indices and equality evidence. Before coding the full
-representation, define quotation and unquotation for a small fragment and
-state the round-trip property being tested. Preserve `isAbs` as a benchmark
-operation for both encodings.
+validity is enforced by its interface. The current nameless round-trip gives
+us a baseline for binder handling. Next compare an OCaml typed-context/PHOAS
+encoding against an ordinary tagged AST plus explicit type indices and
+equality evidence. Extend quotation to open terms under an explicit context,
+then preserve `isAbs` as a benchmark operation for both encodings.

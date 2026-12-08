@@ -30,6 +30,9 @@ grep -Fq '=> (lambda (id : (forall B:*. (B -> B))) id)' "$tmp/fold-unfold.out"
 
 test "$("$root/bootstrap" --is-abstraction "$root/examples/abstraction.fw")" = true
 test "$("$root/bootstrap" --is-abstraction "$root/examples/application.fw")" = false
+"$root/bootstrap" --quote-roundtrip "$root/examples/roundtrip-binders.fw" >"$tmp/roundtrip.out"
+grep -Fq '(lambda (_q0 : A) (lambda (_q1 : A) _q1))' "$tmp/roundtrip.out"
+grep -Fq '(_q1 : A)' "$tmp/roundtrip.out"
 
 expect_failure() {
   file=$1

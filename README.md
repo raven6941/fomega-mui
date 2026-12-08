@@ -48,4 +48,6 @@ questions for that later layer.
 See [plan.md](plan.md) for the full research question, architecture options,
 implementation milestones, demos, regression tests, and decision gates.
 See [docs/research-notes.md](docs/research-notes.md) for the first artifact
-inspection and runnable representation-operation experiment.
+inspection and runnable representation-operation experiments. Try
+`./bootstrap --quote-roundtrip examples/roundtrip-binders.fw` to see the
+nameless binder round trip.

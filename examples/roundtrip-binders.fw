@@ -1,0 +1,1 @@
+(tlam (A *) (lam (x A) (lam (x A) x)))

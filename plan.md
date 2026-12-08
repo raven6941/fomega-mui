@@ -172,6 +172,15 @@ diagnostics. The implementation's guarantees and limits are documented.
 
 ### 1. Reproduce the dissertation's Fωμi artifacts
 
+**Progress (bootstrap experiment):** The official artifact and dissertation
+chapter have been inspected and summarized in
+[`docs/research-notes.md`](docs/research-notes.md). The host-side `isAbs`
+probe and closed-term nameless quotation round trip are executable and run in
+CI. They are preparatory experiments only: this milestone remains open until
+the paper's type-indexed representation, quotation correctness, and at least
+one operation are reproduced in the object language (or the design is
+revised with evidence).
+
 **Work**
 
 - Read the dissertation's representation and self-evaluation chapters alongside
