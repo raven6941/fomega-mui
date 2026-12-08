@@ -48,9 +48,9 @@ let under_all_ty a =
 let inst_ty a b =
   Forall ("InstF", kstarfun,
     arrow (all_ty id_op (TVar "InstF") a) (TApp (TVar "InstF", b)))
+let mu_unfolded f a = TApp (TApp (f, TApp (TMuOp, f)), a)
 
-(* PExpF V P A ports the artifact's variable, term-abstraction,
-   term-application, type-abstraction, and type-application cases. *)
+(* PExpF V P A ports all seven constructors from the artifact. *)
 let pexp_f v =
   let p = TVar "P" and a = TVar "A" and r = TVar "R" in
   let p_at ty = TApp (p, ty) in
@@ -78,11 +78,25 @@ let pexp_f v =
         (arrow (inst_ty (TVar "TAppIndex") a)
           (arrow (p_at (TVar "TAppIndex")) r)))
   in
+  let fold_case =
+    Forall ("NodeFoldF", kmuop,
+      Forall ("NodeFoldA", Star,
+        arrow (eq_ty (TMu (TVar "NodeFoldF", TVar "NodeFoldA")) a)
+          (arrow (p_at (mu_unfolded (TVar "NodeFoldF") (TVar "NodeFoldA"))) r)))
+  in
+  let unfold_case =
+    Forall ("NodeUnfoldF", kmuop,
+      Forall ("NodeUnfoldA", Star,
+        arrow (eq_ty (mu_unfolded (TVar "NodeUnfoldF") (TVar "NodeUnfoldA")) a)
+          (arrow (p_at (TMu (TVar "NodeUnfoldF", TVar "NodeUnfoldA"))) r)))
+  in
   TLam ("P", kstarfun,
     TLam ("A", Star,
       Forall ("R", Star,
         arrow (arrow v_at_a r)
-          (arrow abs_case (arrow app_case (arrow tabs_case (arrow tapp_case r)))))))
+          (arrow abs_case (arrow app_case
+            (arrow tabs_case (arrow tapp_case
+              (arrow fold_case (arrow unfold_case r)))))))))
 
 let pexp_ty v a = TMu (pexp_f v, a)
 let pexp_family v = TApp (TMuOp, pexp_f v)
@@ -162,12 +176,26 @@ let build_layer v a choose =
         (arrow (inst_ty (TVar "TAppIndex") a)
           (arrow (pexp_ty v (TVar "TAppIndex")) r)))
   in
+  let fold_case =
+    Forall ("LayerFoldF", kmuop,
+      Forall ("LayerFoldA", Star,
+        arrow (eq_ty (TMu (TVar "LayerFoldF", TVar "LayerFoldA")) a)
+          (arrow (pexp_ty v (mu_unfolded (TVar "LayerFoldF") (TVar "LayerFoldA"))) r)))
+  in
+  let unfold_case =
+    Forall ("LayerUnfoldF", kmuop,
+      Forall ("LayerUnfoldA", Star,
+        arrow (eq_ty (mu_unfolded (TVar "LayerUnfoldF") (TVar "LayerUnfoldA")) a)
+          (arrow (pexp_ty v (TMu (TVar "LayerUnfoldF", TVar "LayerUnfoldA"))) r)))
+  in
   TyLam ("R", Star,
     Lam ("onVar", variable_case,
       Lam ("onAbs", abstraction_case,
         Lam ("onApp", application_case,
           Lam ("onTabs", tabs_case,
-            Lam ("onTapp", tapp_case, choose))))))
+            Lam ("onTapp", tapp_case,
+              Lam ("onFold", fold_case,
+                Lam ("onUnfold", unfold_case, choose))))))))
 
 let var_constructor =
   TyLam ("V", kstarfun,
@@ -223,6 +251,32 @@ let tapp_constructor =
               Fold (pexp_f (TVar "V"), TVar "B",
                 build_layer (TVar "V") (TVar "B") chosen)))))))
 
+let fold_constructor =
+  TyLam ("V", kstarfun,
+    TyLam ("CtorFoldF", kmuop,
+      TyLam ("CtorFoldA", Star,
+        Lam ("body", pexp_ty (TVar "V")
+            (mu_unfolded (TVar "CtorFoldF") (TVar "CtorFoldA")),
+          let chosen = apps (tyapps (Var "onFold")
+              [TVar "CtorFoldF"; TVar "CtorFoldA"])
+              [refl (TMu (TVar "CtorFoldF", TVar "CtorFoldA")); Var "body"] in
+          Fold (pexp_f (TVar "V"), TMu (TVar "CtorFoldF", TVar "CtorFoldA"),
+            build_layer (TVar "V")
+              (TMu (TVar "CtorFoldF", TVar "CtorFoldA")) chosen)))))
+
+let unfold_constructor =
+  TyLam ("V", kstarfun,
+    TyLam ("CtorUnfoldF", kmuop,
+      TyLam ("CtorUnfoldA", Star,
+        Lam ("body", pexp_ty (TVar "V")
+            (TMu (TVar "CtorUnfoldF", TVar "CtorUnfoldA")),
+          let target = mu_unfolded (TVar "CtorUnfoldF") (TVar "CtorUnfoldA") in
+          let chosen = apps (tyapps (Var "onUnfold")
+              [TVar "CtorUnfoldF"; TVar "CtorUnfoldA"])
+              [refl target; Var "body"] in
+          Fold (pexp_f (TVar "V"), target,
+            build_layer (TVar "V") target chosen)))))
+
 let make_var v a value = apps (tyapps var_constructor [v; a]) [value]
 let make_abs v a b body = apps (tyapps abs_constructor [v; a; b]) [body]
 let make_app v a b fn arg = apps (tyapps app_constructor [v; a; b]) [fn; arg]
@@ -230,6 +284,10 @@ let make_tabs v a is_all strip under body =
   apps (tyapps tabs_constructor [v; a]) [is_all; strip; under; body]
 let make_tapp v a b is_all inst body =
   apps (tyapps tapp_constructor [v; a; b]) [is_all; inst; body]
+let make_fold v f a body =
+  apps (tyapps fold_constructor [v; f; a]) [body]
+let make_unfold v f a body =
+  apps (tyapps unfold_constructor [v; f; a]) [body]
 
 let identity_repr v a =
   make_abs v a a (Lam ("x", pexp_ty v a, Var "x"))
@@ -262,11 +320,24 @@ let is_abs =
       Lam ("inst", inst_ty (TVar "TAppIndex") a,
         Lam ("body", pexp_ty v (TVar "TAppIndex"), bool_term false))))
   in
+  let fold_handler = TyLam ("FoldF", kmuop,
+    TyLam ("FoldA", Star,
+      Lam ("equality", eq_ty (TMu (TVar "FoldF", TVar "FoldA")) a,
+        Lam ("body", pexp_ty v (mu_unfolded (TVar "FoldF") (TVar "FoldA")),
+          bool_term false))))
+  in
+  let unfold_handler = TyLam ("UnfoldF", kmuop,
+    TyLam ("UnfoldA", Star,
+      Lam ("equality", eq_ty (mu_unfolded (TVar "UnfoldF") (TVar "UnfoldA")) a,
+        Lam ("body", pexp_ty v (TMu (TVar "UnfoldF", TVar "UnfoldA")),
+          bool_term false))))
+  in
   TyLam ("A", Star,
     Lam ("expression", exp_ty a,
       let representation = TyApp (Var "expression", v) in
       let cases = TyApp (Unfold (pexp_f v, a, representation), bool_ty) in
-      apps cases [var_handler; abs_handler; app_handler; tabs_handler; tapp_handler]))
+      apps cases [var_handler; abs_handler; app_handler; tabs_handler; tapp_handler;
+        fold_handler; unfold_handler]))
 
 let () =
   let check label term =
@@ -321,6 +392,21 @@ let () =
           (under_all_term poly_type fn_type)
           (TyLam ("PolyX", Star, identity_repr (TVar "V") base))))
   in
+  let recursive_family =
+    TLam ("FoldArg", kstarfun, TLam ("FoldIndex", Star, fn_type))
+  in
+  let recursive_type = TMu (recursive_family, base) in
+  let folded_representation =
+    TyLam ("V", kstarfun,
+      make_fold (TVar "V") recursive_family base
+        (identity_repr (TVar "V") base))
+  in
+  let unfolded_representation =
+    TyLam ("V", kstarfun,
+      make_unfold (TVar "V") recursive_family base
+        (make_fold (TVar "V") recursive_family base
+          (identity_repr (TVar "V") base)))
+  in
   let expected_type = Forall ("A", Star, arrow (exp_ty (TVar "A")) bool_ty) in
   if not (Calculus.type_equal expected_type (check "isAbs" is_abs)) then
     failwith "typed object-language isAbs has an unexpected type";
@@ -341,4 +427,11 @@ let () =
       failwith ("typed object-language isAbs failed on " ^ label)
   ) ["type abstraction", poly_type, type_abstraction, true;
      "type application", fn_type, type_application, false];
-  print_endline "Type-indexed object-language Exp fragment and isAbs checks passed."
+  List.iter (fun (label, represented_type, repr) ->
+    ignore (check (label ^ " representation") repr);
+    let result = Calculus.eval (apps (TyApp (is_abs, represented_type)) [repr]) in
+    if result <> bool_term false then
+      failwith ("typed object-language isAbs failed on " ^ label)
+  ) ["fold", recursive_type, folded_representation;
+     "unfold", fn_type, unfolded_representation];
+  print_endline "All seven type-indexed Exp cases and isAbs checks passed."

@@ -56,7 +56,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | Extensibility parity | Not demonstrated | No user extension API exists; no standard-library/user parity test exists. |
 | Metaprogramming uniformity | Early experiment | Type- and term-abstraction/application constructors and `isAbs` run as Fωμi terms; the test builder remains OCaml. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
-| Typed metaprogramming | Partial fragment | Variables, term/type abstractions and applications are type-indexed; equality and quantified-type witnesses are checked. Fold/unfold constructors and the evaluator remain outstanding. |
+| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked. Source quotation and a self-evaluator remain outstanding. |
 
 ## Design principles
 
@@ -98,9 +98,9 @@ representation, and a self-evaluator. The reader also has no module or
 declaration system, user-defined macro API, source locations, or self-hosted
 elaborator. The published artifact has been compared with the bootstrap in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md), and a
-type-indexed `Exp A` fragment with object-language `isAbs` now executes in the
-bootstrap. The next work extends the artifact's missing representation cases
-before adding general compiler infrastructure.
+type-indexed `Exp A` port with all seven constructor cases, witnesses, and object-language
+`isAbs` now executes in the bootstrap. The next work reproduces quotation and
+self-evaluation before adding general compiler infrastructure.
 
 ## Architecture to investigate
 
@@ -226,13 +226,11 @@ diagnostics. The implementation's guarantees and limits are documented.
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md), and details are
 in [`docs/research-notes.md`](docs/research-notes.md). Closed and open
 host-checked nameless quotation are CI-tested baselines. An object-language
-`Exp A` fragment for variables, term abstraction/application, and type
-abstraction/application, including equality and quantified-type evidence,
-typechecks and executes in CI
+`Exp A` port with all seven constructors, equality and quantified-type
+witnesses typechecks and executes in CI
 (`tests/typed_exp_is_abs.ml` builds the terms). The milestone remains open
-until the remaining constructors, quotation from source derivations, and an
-evaluator are reproduced or a documented experiment shows what cannot be
-carried over and why.
+until quotation from source derivations and an evaluator are reproduced or a
+documented experiment shows what cannot be carried over and why.
 
 **Work**
 
@@ -501,8 +499,8 @@ chain is reproducible from a documented seed.
 
 ## Near-term next actions
 
-1. Add fold/unfold cases to object-language `Exp A`, then port quotation or
-   weak-head self-evaluation and compare with the published artifact.
+1. Port quotation and weak-head self-evaluation over the completed `Exp A`;
+   compare terms and behavior with the published artifact.
 2. Prototype the smallest expansion invocation for a library-defined `let`,
    with an explicit list of host-owned steps.
 3. Implement one ordinary algebraic data form and a GADT-like typed expression

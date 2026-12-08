@@ -16,11 +16,11 @@ implemented calculus.
 | Capability | Published artifact | This bootstrap |
 | --- | --- | --- |
 | Core syntax/checker | Haskell AST, parser, derivation/type checking, normalization/equivalence | OCaml tagged AST, S-expression reader, explicit kind/type checker and evaluator |
-| Representation | `fomega/lib/Repr.fw` defines `PExpF`, `PExp`, and `Exp`; constructors carry type equality and quantified-type witnesses | A type-indexed `Exp A` port covers variables, term/type abstraction, and term/type application. It includes `IsAll`, `StripAll`, `UnderAll`, and `Inst` witness types and checked witnesses; fold/unfold cases remain. |
-| Structural predicate | `fomega/lib/IsAbs.fw` defines a fold whose abstraction cases return true | An object-language `isAbs` returns true for term/type abstractions and false for variable, term-application, and type-application cases; `metaprogram.ml` remains a host AST baseline. |
+| Representation | `fomega/lib/Repr.fw` defines `PExpF`, `PExp`, and `Exp`; constructors carry type equality and quantified-type witnesses | A type-indexed `Exp A` port covers variables, term/type abstraction, and term/type application. It includes all seven constructors and the `IsAll`, `StripAll`, `UnderAll`, and `Inst` witness types with checked witnesses. |
+| Structural predicate | `fomega/lib/IsAbs.fw` defines a fold whose abstraction cases return true | An object-language `isAbs` returns true for term/type abstractions and false for variable, term-application, type-application, fold, and unfold cases; `metaprogram.ml` remains a host AST baseline. |
 | Self-evaluation | Object-language libraries include weak-head and normalization-by-evaluation implementations | No object-language evaluator over represented terms |
 | Program organization | Artifact library uses declarations and `load` statements, with dedicated Fωμi file tests | One core term per file; no declarations, imports, or library loader |
-| Regressions | Separate typecheck, equivalence, and normalization test suites | CI exercises core examples, host quotation round trips, and the type-indexed object-language representation through type application |
+| Regressions | Separate typecheck, equivalence, and normalization test suites | CI exercises core examples, host quotation round trips, and the type-indexed object-language representation through fold/unfold |
 
 ## Consequence for implementation order
 
@@ -36,10 +36,9 @@ terms and evaluates the predicate on closed representations. The OCaml test
 is an AST builder; the represented values and `isAbs` run in the object
 calculus.
 
-This ports a subset of Brown's type-indexed `Exp A`, not the full
-representation: fold/unfold constructors, quotation from source derivations,
-and the paper's self-evaluator are still missing. The full `Repr.fw` library
+This now represents all seven Brown `Exp A` constructors, but does not yet
+port quotation from source derivations or the paper's self-evaluator. The full `Repr.fw` library
 is not a drop-in input: it uses named declarations, `load`, equality helpers,
 quantified-type witnesses, and object-language fold/unfold constructors,
-while this bootstrap accepts one S-expression term. The port should now
-expand toward the remaining constructors, quotation, and evaluator.
+while this bootstrap accepts one S-expression term. The next work is to port
+quotation and evaluation over the completed representation.

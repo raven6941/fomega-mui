@@ -29,19 +29,21 @@ trusted checker validates it before `metaprogram.ml` inspects it. That
 host-side predicate is not typed self-representation or a library-defined
 operation in Fωμi.
 
-`tests/typed_exp_is_abs.ml` now ports the artifact's variable, term abstraction,
-term application, type abstraction, and type application cases. It builds
+`tests/typed_exp_is_abs.ml` now ports the artifact's seven `PExpF` cases:
+variable, term abstraction/application, type abstraction/application, and
+fold/unfold. It builds
 `PExpF V P A`, recursive `PExp V A`, and closed `Exp A = ∀V. PExp V A`; term
 variables use a parametric variable family. Term abstraction carries a
 Church-encoded type equality witness. Type abstraction/application use
 `IsAll`, `StripAll`, `UnderAll`, and `Inst`; the constructors and witnesses
 typecheck in the object calculus. `isAbs` returns true for both abstraction
-cases and false for variable and application cases. This is still an AST
+cases and false for variables, applications, fold, and unfold. This is still an AST
 builder in OCaml, but the represented values and predicate are checked and
 evaluated by Fωμi.
 
-The port remains a subset of `Repr.fw`: fold/unfold cases, quotation from
-source derivations, and the paper's self-evaluator are not yet implemented.
+The seven-constructor representation now matches the shape of `Repr.fw`; the
+remaining reproduction work is quotation from source derivations and the
+paper's self-evaluator.
 
 ## Executable bootstrap experiment
 
@@ -72,11 +74,10 @@ missing from the supplied context.
 
 ## Next research step
 
-Add the artifact's fold/unfold constructors to the object-language
-representation, then reproduce quotation from source derivations and a
-weak-head self-evaluator. Compare the generated terms and behavior with the
-published artifact. Add a declaration loader only after these programs
-demonstrate which syntax and library-loading features are necessary.
+Reproduce quotation from source derivations and a weak-head self-evaluator
+over the completed representation. Compare the generated terms and behavior
+with the published artifact. Add a declaration loader only after these
+programs demonstrate which syntax and library-loading features are necessary.
 
 ## Core prerequisite found while extending `Exp`
 
@@ -94,8 +95,8 @@ a bound variable with the same spelling on the other side. `alpha_equal` now
 checks both binding environments, with regressions for that case and for
 nested shadowing. These cases pass in `make test`.
 
-The next experiment ports the artifact's fold/unfold constructors and
-then uses the expanded representation for source quotation or evaluation. The
-current CI demonstrations cover quantified type abstraction/application for
-a polymorphic type whose body is constant; more representative instantiation
-examples should be added as the constructors are generalized.
+The next experiment ports quotation from source derivations or a weak-head
+self-evaluator over the full representation. The current CI demonstrations
+cover quantified type abstraction/application for a polymorphic type whose
+body is constant; add more representative instantiation examples as the
+metaprogram APIs are generalized.
