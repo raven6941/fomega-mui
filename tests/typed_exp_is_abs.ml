@@ -561,6 +561,61 @@ let match_t_abs =
               apps cases [var_case; abs_case; app_case; Var "whenTabs";
                 tapp_case; fold_case; unfold_case]))))))
 
+let match_fold =
+  TyLam ("V", kstarfun,
+    TyLam ("A", Star,
+      TyLam ("R", Star,
+        Lam ("expression", pexp_ty (TVar "V") (TVar "A"),
+          Lam ("default", TVar "R",
+            Lam ("whenFold",
+              Forall ("FoldF", kmuop,
+                Forall ("FoldA", Star,
+                  arrow (eq_ty (TMu (TVar "FoldF", TVar "FoldA"))
+                    (TVar "A"))
+                    (arrow (pexp_ty (TVar "V")
+                      (mu_unfolded (TVar "FoldF") (TVar "FoldA")))
+                      (TVar "R")))),
+              let v = TVar "V" and a = TVar "A" and r = TVar "R" in
+              let var_case = Lam ("fold-var", TApp (v, a), Var "default") in
+              let abs_case = TyLam ("FoldAbsA1", Star,
+                TyLam ("FoldAbsA2", Star,
+                  Lam ("fold-abs-eq",
+                    eq_ty (arrow (TVar "FoldAbsA1") (TVar "FoldAbsA2")) a,
+                    Lam ("fold-abs-body", arrow
+                      (pexp_ty v (TVar "FoldAbsA1"))
+                      (pexp_ty v (TVar "FoldAbsA2")), Var "default"))))
+              in
+              let app_case = TyLam ("FoldArg", Star,
+                Lam ("fold-app-fn", pexp_ty v (arrow (TVar "FoldArg") a),
+                  Lam ("fold-app-arg", pexp_ty v (TVar "FoldArg"),
+                    Var "default")))
+              in
+              let tabs_case = Lam ("fold-isAll", is_all_ty a,
+                Lam ("fold-strip", strip_all_ty a,
+                  Lam ("fold-under", under_all_ty a,
+                    Lam ("fold-tabs-body", all_ty id_op (pexp_family v) a,
+                      Var "default"))))
+              in
+              let tapp_case = TyLam ("FoldTApp", Star,
+                Lam ("fold-tapp-isAll", is_all_ty (TVar "FoldTApp"),
+                  Lam ("fold-tapp-inst", inst_ty (TVar "FoldTApp") a,
+                    Lam ("fold-tapp-body", pexp_ty v (TVar "FoldTApp"),
+                      Var "default"))))
+              in
+              let unfold_case = TyLam ("FoldUnfoldF", kmuop,
+                TyLam ("FoldUnfoldA", Star,
+                  Lam ("fold-unfold-eq",
+                    eq_ty (mu_unfolded (TVar "FoldUnfoldF")
+                      (TVar "FoldUnfoldA")) a,
+                    Lam ("fold-unfold-body", pexp_ty v
+                      (TMu (TVar "FoldUnfoldF", TVar "FoldUnfoldA")),
+                      Var "default"))))
+              in
+              let application = App (TyApp (TyApp (match_exp, v), a), Var "expression") in
+              let cases = TyApp (application, r) in
+              apps cases [var_case; abs_case; app_case; tabs_case;
+                tapp_case; Var "whenFold"; unfold_case]))))))
+
 (* Equality symmetry is definable by applying equality at the predicate
    [X -> Eq X A] to reflexivity. *)
 let eq_sym =
@@ -588,6 +643,41 @@ let pexp_index_family v = TLam ("TransportX", Star, pexp_ty v (TVar "TransportX"
 let transport_pexp v from_ty to_ty equality value =
   let mapped = apps (tyapps eq_app [from_ty; to_ty; pexp_index_family v]) [equality] in
   App (TyApp (mapped, id_op), value)
+
+let transport_unfolded_pexp v f1 a1 f2 a2 target equality_mu equality_body value =
+  let source_type = mu_unfolded f1 a1 in
+  let middle_type = mu_unfolded f2 a2 in
+  let unfolded_equality =
+    apps (tyapps eq_unfold [f1; a1; f2; a2]) [equality_mu]
+  in
+  let composed_equality =
+    apps (tyapps eq_trans [source_type; middle_type; target])
+      [unfolded_equality; equality_body]
+  in
+  transport_pexp v source_type target composed_equality value
+
+let transport_unfolded_pexp_term =
+  TyLam ("UnfoldTransportV", kstarfun,
+    TyLam ("UnfoldTransportF1", kmuop,
+      TyLam ("UnfoldTransportA1", Star,
+        TyLam ("UnfoldTransportF2", kmuop,
+          TyLam ("UnfoldTransportA2", Star,
+            TyLam ("UnfoldTransportTarget", Star,
+              let f1 = TVar "UnfoldTransportF1" in
+              let a1 = TVar "UnfoldTransportA1" in
+              let f2 = TVar "UnfoldTransportF2" in
+              let a2 = TVar "UnfoldTransportA2" in
+              let target = TVar "UnfoldTransportTarget" in
+              Lam ("unfold-equality-mu",
+                eq_ty (TMu (f1, a1)) (TMu (f2, a2)),
+                Lam ("unfold-equality-body",
+                  eq_ty (mu_unfolded f2 a2) target,
+                  Lam ("unfold-value", pexp_ty (TVar "UnfoldTransportV")
+                    (mu_unfolded f1 a1),
+                    transport_unfolded_pexp
+                      (TVar "UnfoldTransportV") f1 a1 f2 a2 target
+                      (Var "unfold-equality-mu") (Var "unfold-equality-body")
+                      (Var "unfold-value"))))))))))
 
 (* One object-language beta step for a represented application. It matches the
    function representation, transports the argument/body across the arrow
@@ -733,7 +823,39 @@ let weak_head_v v =
                 eq_ty (mu_unfolded (TVar "WeakUnfoldF") (TVar "WeakUnfoldA")) a,
                 Lam ("weak-unfold-body", pexp_ty v
                   (TMu (TVar "WeakUnfoldF", TVar "WeakUnfoldA")),
-                  unchanged))))
+                  let f = TVar "WeakUnfoldF" and b = TVar "WeakUnfoldA" in
+                  let recursive = TMu (f, b) in
+                  let recursive_body_type = mu_unfolded f b in
+                  let evaluated = recursive_call recursive
+                      (Var "weak-unfold-body") in
+                  let default = transport_pexp v recursive_body_type a
+                      (Var "weak-unfold-equality")
+                      (make_unfold v f b evaluated) in
+                  let when_fold = TyLam ("WeakFoldF", kmuop,
+                    TyLam ("WeakFoldA", Star,
+                      Lam ("weak-fold-equality",
+                        eq_ty (TMu (TVar "WeakFoldF", TVar "WeakFoldA"))
+                          recursive,
+                        Lam ("weak-fold-body", pexp_ty v
+                          (mu_unfolded (TVar "WeakFoldF") (TVar "WeakFoldA")),
+                          let fold_f = TVar "WeakFoldF" in
+                          let fold_a = TVar "WeakFoldA" in
+                          let source_type = mu_unfolded fold_f fold_a in
+                          let unfolded_equality =
+                            apps (tyapps eq_unfold [fold_f; fold_a; f; b])
+                              [Var "weak-fold-equality"]
+                          in
+                          let composed_equality =
+                            apps (tyapps eq_trans
+                              [source_type; recursive_body_type; a])
+                              [unfolded_equality; Var "weak-unfold-equality"]
+                          in
+                          let transported = transport_pexp v source_type a
+                              composed_equality (Var "weak-fold-body") in
+                          recursive_call a transported))))
+                  in
+                  apps (tyapps match_fold [v; recursive; pexp_ty v a])
+                    [evaluated; default; when_fold]))))
           in
           let handlers =
             [unchanged_handler; abs_handler; function_application_handler a;
@@ -860,6 +982,7 @@ let () =
   let base = bool_ty in
   let fn_type = arrow base base in
   ignore (check "object-language matchTAbs" match_t_abs);
+  ignore (check "object-language matchFold" match_fold);
   ignore (check "object-language recursive weak-head evaluator" weak_head);
   ignore (check "object-language eqApp" eq_app);
   ignore (check "object-language eqSym" eq_sym);
@@ -867,6 +990,7 @@ let () =
   ignore (check "object-language arrL" arr_left);
   ignore (check "object-language arrR" arr_right);
   ignore (check "object-language eqUnfold" eq_unfold);
+  ignore (check "object-language recursive-body transport" transport_unfolded_pexp_term);
   ignore (check "object-language represented beta step" beta_step);
   if not (Calculus.type_equal
       (Calculus.normalize (TApp (arr_left_operator, arrow base fn_type))) base) then
@@ -1278,11 +1402,34 @@ let () =
   if Calculus.eval (apps (TyApp (is_abs, fn_type)) [quoted_unfold])
      <> bool_term false then
     failwith "quoted unfold was not recognized by isAbs";
+  let weak_unfold_result = Calculus.eval_weak_head
+      (App (TyApp (weak_head, fn_type), quoted_unfold)) in
+  if not (Calculus.type_equal (Calculus.type_of [] [] weak_unfold_result)
+      (exp_ty fn_type)) then
+    failwith "weak-head unfold reduction changed its result index";
+  if Calculus.eval_weak_head (classify_exp fn_type weak_unfold_result) <> bool_term true then
+    failwith "weak-head evaluator did not reduce unfold of a represented fold";
+  if Calculus.eval_weak_head (classify_exp fn_type quoted_unfold) <> bool_term false then
+    failwith "unfold input was not represented as an unfold node";
   let folded_representation =
     TyLam ("V", kstarfun,
       make_fold (TVar "V") recursive_family base
         (identity_repr (TVar "V") base))
   in
+  let fold_handler = TyLam ("MatchFoldF", kmuop,
+    TyLam ("MatchFoldA", Star,
+      Lam ("match-fold-equality",
+        eq_ty (TMu (TVar "MatchFoldF", TVar "MatchFoldA")) recursive_type,
+        Lam ("match-fold-body", pexp_ty v_bool
+          (mu_unfolded (TVar "MatchFoldF") (TVar "MatchFoldA")),
+          bool_term true))))
+  in
+  let match_fold_result = apps
+      (tyapps match_fold [v_bool; recursive_type; bool_ty])
+      [TyApp (folded_representation, v_bool); bool_term false; fold_handler]
+  in
+  if Calculus.eval_weak_head match_fold_result <> bool_term true then
+    failwith "matchFold did not select a represented fold";
   let unfolded_representation =
     TyLam ("V", kstarfun,
       make_unfold (TVar "V") recursive_family base

@@ -80,17 +80,17 @@ evaluates the function head, uses `matchAbs` and equality transport for
 abstractions, and preserves a non-abstraction application. CI executes it on a
 represented identity application and checks the input/result constructors with
 `isAbs`. It also evaluates head type applications using the quantified-type
-witnesses and `matchTAbs`. Variables, abstractions, folds, and unfolds are
-returned unchanged; fold/unfold reduction cases remain unported.
+witnesses and `matchTAbs`, plus unfolds of folds using `matchFold`, `eqUnfold`,
+and `eqTrans`. Variables, abstractions, and folds are returned unchanged.
 
 The host `Calculus.eval_weak_head` strategy is needed to run this recursive
 program. The existing `Calculus.eval` descends beneath lambda abstractions,
 which forces the evaluator's recursive definition before its input is applied.
 This is a strategy distinction in the bootstrap, not a result about the
-object-language evaluator's termination. Next add the artifact's specialized
-matchers and remaining weak-head cases, then compare against
-`WeakHeadNormalForm.fw`. Add a declaration loader only after those programs
-show which syntax and library-loading features are needed.
+object-language evaluator's termination. The evaluator cases now cover the weak-head redex families in the paper. Next
+compare every branch against `WeakHeadNormalForm.fw` and port object-language
+quotation. Add a declaration loader only after those programs show which
+syntax and library-loading features are needed.
 
 ## Checked source-to-`Exp` quotation bridge
 
@@ -123,7 +123,7 @@ a bound variable with the same spelling on the other side. `alpha_equal` now
 checks both binding environments, with regressions for that case and for
 nested shadowing. These cases pass in `make test`.
 
-Object-language quotation from source derivations remains unimplemented. The
-current weak-head evaluator covers term-application and type-application
-heads; add fold/unfold cases and more representative quantified-type
+Object-language quotation from source derivations remains unimplemented. The current weak-head evaluator covers term application, type application,
+and unfold-of-fold; object-language quotation and a branch-by-branch
+artifact comparison remain. Add more representative quantified-type
 instantiation examples as the metaprogram APIs are generalized.

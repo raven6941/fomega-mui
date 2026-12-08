@@ -56,7 +56,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | Extensibility parity | Not demonstrated | The OCaml adapter recognizes the restricted surface shape and supplies the typed continuation; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and a Church-encoded `LetSyntax` constructor/expander run as Fωμi terms; OCaml still parses, recognizes the `let` form, quotes its rhs, creates the continuation, and invokes the expander. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
-| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. Object-language `betaStep` and a recursive weak-head subset reduce application heads; CI checks type indices and classifies application inputs as applications and their results as abstractions (type abstractions for boolean values, term abstractions for type applications). Object-language type-application reduction uses `matchTAbs`; fold/unfold evaluation, object-language quotation, and a complete self-evaluator remain outstanding. |
+| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. Object-language `betaStep` and `weakHeadV` now cover the artifact's term-application, type-application, and unfold-of-fold weak-head cases. CI checks type indices, app-to-abstraction classification for term/type applications, and unfold-of-fold reduction. A trace-by-trace artifact comparison and object-language quotation remain outstanding. |
 
 ## Design principles
 
@@ -546,11 +546,10 @@ chain is reproducible from a documented seed.
 
 ## Near-term next actions
 
-1. Port `matchFold`/`matchUnfold` and the fold/unfold evaluator cases. Compare
-   the supported reductions with `WeakHeadNormalForm.fw` and test them under
-   the documented weak-head host strategy.
-2. Port object-language quotation over `Exp A`, then extend the evaluator only
-   where the representation operations make the next cases executable.
+1. Compare each `weakHeadV` branch and reduction strategy against
+   `WeakHeadNormalForm.fw`; add missing branch and non-redex regressions.
+2. Port object-language quotation over `Exp A` and state its representation
+   correctness property.
 3. Generalize the existing narrow typed `let` invocation into a minimal
    expansion protocol whose extension body is an ordinary Fωμi program.
 4. Prototype library-defined binding and data forms through that protocol,
