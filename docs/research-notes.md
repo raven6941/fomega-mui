@@ -80,3 +80,23 @@ program source written in normal Fωμi syntax, compare it with the published
 artifact examples, and port a weak-head self-evaluator. Add a declaration
 loader only after these programs demonstrate which syntax and library-loading
 features are necessary.
+
+## Core prerequisite found while extending `Exp`
+
+The artifact's `PExp V` is a recursive type family, `μ (PExpF V)`, with kind
+`* → *`. The bootstrap's `TMuOp` is the operator that forms that family from
+the recursive operator `PExpF V`. Its kind had been declared as the kind of
+the recursive operator itself, which prevented passing the family to the
+quantified-type witness `All`. `calculus.ml` now gives `TMuOp` the family
+constructor kind, and `tests/typed_exp_is_abs.ml` checks this application as a
+regression. The full existing suite passes after the correction.
+
+An attempted extension of `PExpF` with the artifact's type-abstraction and
+type-application cases now gets past that kind error, but the abstraction
+constructor still fails the fold payload check. The failure is confined to
+the new quantified-type cases and is not retained as a passing demo. The next
+step is to compare the generated layer and witness types against
+`Repr.fw`/`Eq.fw` at each fold boundary, then add the constructors only once
+the `All`, `IsAll`, and `PExp V` types agree. This keeps the gap visible:
+type abstractions/applications, their witnesses, quotation from source
+derivations, and the paper's self-evaluator remain open.

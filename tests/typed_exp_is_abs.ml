@@ -133,6 +133,8 @@ let () =
   let base = bool_ty in
   let fn_type = arrow base base in
   let v_bool = TLam ("X", Star, bool_ty) in
+  if Calculus.kind_of [] (TApp (TMuOp, pexp_f v_bool)) <> kstarfun then
+    failwith "mu type-family operator has an unexpected kind";
   ignore (check "variable constructor" (make_var v_bool base (bool_term true)));
   ignore (check "abstraction constructor"
     (make_abs v_bool base base

@@ -7,6 +7,9 @@ type tctx = (string * ty) list
 
 let star_to_star = KArrow (Star, Star)
 let mu_operator_kind = KArrow (star_to_star, KArrow (Star, Star))
+(* [TMuOp] is the family constructor [F ↦ λA. μ F A], so it accepts an
+   operator of [mu_operator_kind] and returns a unary type operator. *)
+let mu_type_operator_kind = KArrow (mu_operator_kind, star_to_star)
 let recursive_case_kind = KArrow (mu_operator_kind, star_to_star)
 let typecase_kind =
   KArrow (KArrow (Star, KArrow (Star, Star)),
@@ -16,7 +19,7 @@ let typecase_kind =
 
 let rec kind_of ctx = function
   | TVar x -> (try List.assoc x ctx with Not_found -> error ("unbound type variable " ^ x))
-  | TMuOp -> mu_operator_kind
+  | TMuOp -> mu_type_operator_kind
   | TTypecase -> typecase_kind
   | Arrow (a,b) ->
       if kind_of ctx a = Star && kind_of ctx b = Star then Star else error "arrow expects proper types"
