@@ -52,11 +52,11 @@ minimality or extensibility parity. Report those outcomes separately.
 | Criterion | Status | Current evidence |
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; correspondence and completeness against the artifact still need review. |
-| Language minimality | Not demonstrated | The reader handles one term; there are no library-defined binding/data/matching forms yet. |
+| Language minimality | Early fragment | An object-language typed `let` builder lowers `Exp A` to application of an abstraction; parsed user syntax, declarations, data, and pattern matching remain absent. |
 | Extensibility parity | Not demonstrated | No user extension API exists; no standard-library/user parity test exists. |
-| Metaprogramming uniformity | Early experiment | Type- and term-abstraction/application constructors and `isAbs` run as Fωμi terms; the test builder remains OCaml. |
+| Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and typed `let` generation run as Fωμi terms; OCaml still builds and invokes these terms. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
-| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked. Source quotation and a self-evaluator remain outstanding. |
+| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. Object-language quotation and a self-evaluator remain outstanding. |
 
 ## Design principles
 
@@ -328,6 +328,13 @@ all compiler-owned or host-only capabilities needed for the path. This is a
 minimal mechanism experiment, not yet a complete hygienic macro system.
 
 ### 3. Implement language capabilities as libraries
+
+**Progress:** A small typed `let` builder is now an ordinary Fωμi term in
+`tests/typed_exp_is_abs.ml`. CI applies it to a quoted identity and a
+continuation that uses the bound value, checks the result at the same `Exp A`
+index, and verifies that the result is represented by an application. This is
+a typed-core library capability, not yet a surface macro: parsing, expansion,
+and invocation remain OCaml-owned.
 
 **Work**
 

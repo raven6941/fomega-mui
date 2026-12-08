@@ -382,6 +382,22 @@ let match_exp =
           TyApp (Unfold (pexp_f (TVar "V"), TVar "A", representation),
             TVar "R")))))
 
+(* A typed, object-language let builder. It lowers a represented rhs and a
+   represented continuation to application of a represented abstraction. *)
+let let_exp =
+  TyLam ("A", Star,
+    TyLam ("B", Star,
+      Lam ("rhs", exp_ty (TVar "A"),
+        Lam ("body",
+          Forall ("V", kstarfun,
+            arrow (pexp_ty (TVar "V") (TVar "A"))
+              (pexp_ty (TVar "V") (TVar "B"))),
+          TyLam ("V", kstarfun,
+            let v = TVar "V" and a = TVar "A" and b = TVar "B" in
+            let rhs = TyApp (Var "rhs", v) in
+            let body = TyApp (Var "body", v) in
+            make_app v a b (make_abs v a b body) rhs)))))
+
 let is_abs =
   let v = TLam ("X", Star, bool_ty) in
   let a = TVar "A" in
@@ -435,6 +451,7 @@ let () =
   let base = bool_ty in
   let fn_type = arrow base base in
   ignore (check "object-language matchExp" match_exp);
+  ignore (check "object-language typed let" let_exp);
   let v_bool = TLam ("X", Star, bool_ty) in
   let poly_type = Forall ("PolyX", Star, fn_type) in
   if Calculus.type_equal
@@ -455,6 +472,30 @@ let () =
   if Calculus.eval (apps (TyApp (is_abs, source_identity_ty)) [quoted_identity])
      <> bool_term true then
     failwith "quoted term abstraction was not recognized by isAbs";
+  let let_body =
+    TyLam ("V", kstarfun,
+      Lam ("bound", pexp_ty (TVar "V") source_identity_ty, Var "bound"))
+  in
+  let expanded_let =
+    apps (TyApp (TyApp (let_exp, source_identity_ty), source_identity_ty))
+      [quoted_identity; let_body]
+  in
+  let expanded_let_ty = check "object-language let expansion" expanded_let in
+  if not (Calculus.type_equal expanded_let_ty (exp_ty source_identity_ty)) then
+    failwith "typed let expansion changed its result type";
+  let expected_let =
+    TyLam ("V", kstarfun,
+      let v = TVar "V" in
+      make_app v source_identity_ty source_identity_ty
+        (make_abs v source_identity_ty source_identity_ty
+          (Lam ("bound", pexp_ty v source_identity_ty, Var "bound")))
+        (TyApp (quoted_identity, v)))
+  in
+  if Calculus.eval expanded_let <> Calculus.eval expected_let then
+    failwith "typed let did not expand to application of an abstraction";
+  if Calculus.eval (apps (TyApp (is_abs, source_identity_ty)) [expanded_let])
+     <> bool_term false then
+    failwith "typed let did not lower to an application node";
   let source_application = App (source_identity, bool_term true) in
   let quoted_application = quote_exp source_application in
   let source_application_ty = Calculus.type_of [] [] source_application in
@@ -585,4 +626,4 @@ let () =
       failwith ("typed object-language isAbs failed on " ^ label)
   ) ["fold", recursive_type, folded_representation;
      "unfold", fn_type, unfolded_representation];
-  print_endline "matchExp, seven Exp cases, source quotation, and isAbs checks passed."
+  print_endline "matchExp, typed let, seven Exp cases, quotation, and isAbs checks passed."

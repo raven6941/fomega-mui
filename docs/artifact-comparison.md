@@ -18,6 +18,7 @@ implemented calculus.
 | Core syntax/checker | Haskell AST, parser, derivation/type checking, normalization/equivalence | OCaml tagged AST, S-expression reader, explicit kind/type checker and evaluator |
 | Representation | `fomega/lib/Repr.fw` defines `PExpF`, `PExp`, and `Exp`; constructors carry type equality and quantified-type witnesses | A type-indexed `Exp A` port covers variables, term/type abstraction, and term/type application. It includes all seven constructors and the `IsAll`, `StripAll`, `UnderAll`, and `Inst` witness types with checked witnesses. |
 | Structural predicate | `fomega/lib/IsAbs.fw` defines a fold whose abstraction cases return true | An object-language `isAbs` returns true for term/type abstractions and false for variable, term-application, type-application, fold, and unfold cases; `metaprogram.ml` remains a host AST baseline. |
+| Library-defined binding | `fomega/lib/Match.fw` and the evaluator libraries use object-language eliminators and derived bindings | A typed object-language `let` builder lowers an `Exp A` rhs and continuation to typed abstraction/application. The test invokes it directly; no parsed-syntax macro path exists yet. |
 | Self-evaluation | Object-language libraries include weak-head and normalization-by-evaluation implementations | No object-language evaluator over represented terms |
 | Program organization | Artifact library uses declarations and `load` statements, with dedicated Fωμi file tests | One core term per file; no declarations, imports, or library loader |
 | Regressions | Separate typecheck, equivalence, and normalization test suites | CI exercises core examples, nameless host quotation round trips, checked source-to-`Exp A` quotation, and the object-language representation through fold/unfold |
@@ -35,7 +36,11 @@ builds `isAbs` as an Fωμi term. A checked host traversal now converts closed
 core terms through all seven constructors into `Exp A`; the bootstrap
 typechecks each result and evaluates `isAbs` on it. The OCaml test is an AST
 builder and quotation bridge; the represented values and `isAbs` run in the
-object calculus.
+object calculus. A typed object-language `let` builder also lowers a quoted rhs
+and continuation to `app (abs body) rhs`, and its output is typechecked at the
+expected `Exp A` index. This demonstrates that a typed core binding capability
+can be a library term. Its AST-level invocation is still performed by OCaml;
+it does not yet establish user/standard-library extensibility parity.
 
 The seven Brown `Exp A` constructors are represented, and a host-side checked
 quotation bridge covers closed terms at type kind `*`. This does not port the
