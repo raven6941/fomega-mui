@@ -8,6 +8,32 @@ let bool_ty = Forall ("C", Star, arrow (TVar "C") (arrow (TVar "C") (TVar "C")))
 let kstarfun = KArrow (Star, Star)
 let kmuop = KArrow (kstarfun, KArrow (Star, Star))
 let bottom_ty = Forall ("Void", Star, TVar "Void")
+
+(* A first library-defined data capability: Church pairs need no kernel form. *)
+let pair_ty a b =
+  Forall ("PairResult", Star,
+    arrow (arrow a (arrow b (TVar "PairResult"))) (TVar "PairResult"))
+
+let pair_constructor =
+  TyLam ("PairA", Star,
+    TyLam ("PairB", Star,
+      Lam ("pair-first", TVar "PairA",
+        Lam ("pair-second", TVar "PairB",
+          TyLam ("PairResult", Star,
+            Lam ("pair-handler",
+              arrow (TVar "PairA")
+                (arrow (TVar "PairB") (TVar "PairResult")),
+              apps (Var "pair-handler") [Var "pair-first"; Var "pair-second"]))))))
+
+let pair_project first =
+  TyLam ("ProjectA", Star,
+    TyLam ("ProjectB", Star,
+      Lam ("pair-value", pair_ty (TVar "ProjectA") (TVar "ProjectB"),
+        let handler =
+          Lam ("project-first", TVar "ProjectA",
+            Lam ("project-second", TVar "ProjectB",
+              Var (if first then "project-first" else "project-second")))
+        in App (TyApp (Var "pair-value", TVar (if first then "ProjectA" else "ProjectB")), handler))))
 let id_op = TLam ("IdX", Star, TVar "IdX")
 let constant_op value = TLam ("ConstX", Star, value)
 let eq_ty left right =
@@ -981,6 +1007,20 @@ let () =
   in
   let base = bool_ty in
   let fn_type = arrow base base in
+  ignore (check "Church pair constructor" pair_constructor);
+  ignore (check "Church pair first projection" (pair_project true));
+  ignore (check "Church pair second projection" (pair_project false));
+  let pair_value =
+    apps (tyapps pair_constructor [base; base]) [bool_term true; bool_term false]
+  in
+  let first_value = App (tyapps (pair_project true) [base; base], pair_value) in
+  let second_value = App (tyapps (pair_project false) [base; base], pair_value) in
+  if not (Calculus.type_equal (check "Church pair type" pair_value) (pair_ty base base)) then
+    failwith "Church pair constructor has the wrong library type";
+  if Quotation.quote (Calculus.eval first_value) <> Quotation.quote (bool_term true) then
+    failwith "Church pair first projection returned the wrong component";
+  if Quotation.quote (Calculus.eval second_value) <> Quotation.quote (bool_term false) then
+    failwith "Church pair second projection returned the wrong component";
   ignore (check "object-language matchTAbs" match_t_abs);
   ignore (check "object-language matchFold" match_fold);
   ignore (check "object-language recursive weak-head evaluator" weak_head);
@@ -1463,4 +1503,4 @@ let () =
       failwith ("typed object-language isAbs failed on " ^ label)
   ) ["fold", recursive_type, folded_representation;
      "unfold", fn_type, unfolded_representation];
-  print_endline "matchExp, matchAbs, let expansion with lexical binding, seven Exp cases, quotation, and isAbs checks passed."
+  print_endline "matchExp, matchAbs, library let and Church pair, seven Exp cases, quotation, and isAbs checks passed."

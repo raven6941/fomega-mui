@@ -123,7 +123,8 @@ a bound variable with the same spelling on the other side. `alpha_equal` now
 checks both binding environments, with regressions for that case and for
 nested shadowing. These cases pass in `make test`.
 
-Object-language quotation from source derivations remains unimplemented. The current weak-head evaluator covers term application, type application,
-and unfold-of-fold; object-language quotation and a branch-by-branch
-artifact comparison remain. Add more representative quantified-type
-instantiation examples as the metaprogram APIs are generalized.
+Object-language quotation from source derivations remains unimplemented. The
+weak-head evaluator covers application, type application, and unfold-of-fold
+redexes; the Figure 13 branch correspondence and bootstrap boundary are recorded
+in `docs/artifact-comparison.md`. Next add object-language quotation, then
+expand the library-defined data and extension experiments.

@@ -19,7 +19,8 @@ implemented calculus.
 | Representation | `fomega/lib/Repr.fw` defines `PExpF`, `PExp`, and `Exp`; constructors carry type equality and quantified-type witnesses | A type-indexed `Exp A` port covers variables, term/type abstraction, and term/type application. It includes all seven constructors and the `IsAll`, `StripAll`, `UnderAll`, and `Inst` witness types with checked witnesses. |
 | Structural predicate | `fomega/lib/IsAbs.fw` defines a fold whose abstraction cases return true | An object-language `isAbs` returns true for term/type abstractions and false for variable, term-application, type-application, fold, and unfold cases; `metaprogram.ml` remains a host AST baseline. |
 | Library-defined binding | `fomega/lib/Match.fw` and the evaluator libraries use object-language eliminators and derived bindings | A Church-encoded `LetSyntax A B` and its Fωμi expander lower an `Exp A` rhs and typed continuation to typed abstraction/application. CI exercises returning the binding, applying it to a closed argument, using it under a lambda, and shadowing the let name; the host still recognizes the source forms, quotes terms, creates continuations, and invokes the expander. |
-| Self-evaluation | Object-language libraries include weak-head and normalization-by-evaluation implementations | Object-language `weakHeadV` implements term-application, type-application, and unfold-of-fold weak-head cases with derived `fix`; CI exercises each redex family. A branch-by-branch artifact comparison remains. |
+| Library-defined data | Artifact libraries encode data and eliminators over recursive types | The test library defines a polymorphic Church pair type, constructor, and projections entirely as Fωμi terms; CI checks their types and evaluates projections of `true` and `false`. This is a non-recursive encoding, not a `data` declaration, generated pattern matcher, or GADT. |
+| Self-evaluation | `WeakHeadNormalForm.fw` defines recursive `evalV` over `PExp V A` and a closed `eval` wrapper | `weakHeadV` corresponds branch-for-branch to Figure 13's seven-way `matchExp`: variables, both abstractions, and folds are retained; applications, type applications, and unfolds recursively evaluate the demanded child and reduce the matching redex. CI exercises all three redex families and typechecks the evaluator. |
 | Program organization | Artifact library uses declarations and `load` statements, with dedicated Fωμi file tests | One core term per file; no declarations, imports, or library loader |
 | Regressions | Separate typecheck, equivalence, and normalization test suites | CI exercises core examples, nameless host quotation round trips, checked source-to-`Exp A` quotation, and the object-language representation through fold/unfold |
 
@@ -38,8 +39,8 @@ typechecks each result and evaluates `isAbs` on it. The OCaml test is an AST
 builder and quotation bridge; the represented values and `isAbs` run in the
 object calculus. The object-language operations now include structural
 elimination (`matchExp`), classification (`isAbs`), one represented beta step,
-and a recursive weak-head subset. Object-language quotation and complete
-evaluation over all seven representation cases remain future work. A typed
+and weak-head evaluation over all seven representation cases. Object-language
+quotation remains future work. A typed
 object-language `let` builder also lowers a quoted rhs and continuation to
 `app (abs body) rhs`, and its output is typechecked at the expected `Exp B`
 index. The CI demos parse `let x = rhs in x`, `let f = rhs in
@@ -55,29 +56,52 @@ extensibility parity.
 
 The seven Brown `Exp A` constructors are represented, and a host-side checked
 quotation bridge covers closed terms at type kind `*`. This does not port the
-paper's object-language quotation operation or self-evaluator. The full
+paper's object-language quotation operation. The full
 `Repr.fw` library is not a drop-in input: it uses named declarations, `load`,
 equality helpers, quantified-type witnesses, and object-language fold/unfold
 constructors, while this bootstrap accepts one S-expression term. The
 object-language operations include structural elimination (`matchExp`),
-classification (`isAbs`), and one represented beta step. Object-language
-quotation and recursive evaluation over the completed representation remain
-future work.
+classification (`isAbs`), represented beta reduction, and recursive weak-head
+evaluation over the completed representation. Object-language quotation
+remains future work.
 
-## Evaluator port: first executable slice
+## Evaluator port: branch comparison
 
-The artifact's `WeakHeadNormalForm.fw` was inspected as the next candidate.
-Its recursive `evalV` is built from `matchExp`, `matchAbs`, and `matchTAbs`,
-then uses equality transport (`arrL`, `arrR`, `sym`, `trans`, `eqUnfold`) to
-reconcile the indices exposed by matching. Its `let` forms are syntactic sugar
-for lambda application, and `decl rec` relies on the artifact's declaration
-environment and recursive-definition support. The bootstrap core has no
-declaration loader. Its test builder now includes `matchExp` and the
+The artifact's `WeakHeadNormalForm.fw` Figure 13 was compared branch-by-branch
+with `weakHeadV` in `tests/typed_exp_is_abs.ml`. Both dispatch on all seven
+`PExpF` constructors. The variable, term-abstraction, type-abstraction, and
+fold handlers return the original node. The application handler recursively
+evaluates only the function, rebuilds the default application, then uses
+`matchAbs` to transport argument/body indices (`sym`, `arrL`, `arrR`) and
+continues on the beta reduct. The type-application handler recursively
+evaluates the polymorphic operand, rebuilds its default, then uses `matchTAbs`
+and `Inst` to continue on the instantiated body. The unfold handler evaluates
+its operand, rebuilds an `unfold` default, then uses `matchFold`, `eqUnfold`,
+and transitivity to transport a fold payload and continue. These are the three
+weak-head redex families, and each has an executable CI case. The wrapper
+quantifies the variable family `V` and applies `evalV` to the instantiation of
+`Exp A`, matching the artifact's `eval` wrapper.
+
+The bootstrap differs at its boundary: OCaml builds and checks the Fωμi term
+and invokes it using `Calculus.eval_weak_head`; source parsing and quotation
+are not yet object-language programs. The bootstrap has no declaration
+loader, so the artifact's `let` and `decl rec` syntax is expressed by explicit
+applications and derived `fix`. This is structural and test-coverage
+correspondence, not a proof that the evaluators are contextually equivalent.
+Normalization-by-evaluation and the artifact's broader test suite remain
+unported.
+
+The artifact's evaluator uses equality transport (`arrL`, `arrR`, `sym`,
+`trans`, `eqUnfold`) to reconcile the indices exposed by matching. Its `let`
+forms are syntactic sugar for lambda application, and `decl rec` relies on the
+artifact's declaration environment and recursive-definition support. The
+bootstrap core has no declaration loader. Its test builder now includes
+`matchExp` and the
 `matchAbs` specialization and the equality helpers `eqApp`, `eqSym`,
 `eqTrans`, `arrL`, `arrR`, and `eqUnfold`. `matchTAbs` selects type
 abstractions, and `matchFold` exposes fold payloads. `weakHeadV` uses these to
-reduce type applications and unfold-of-fold terms. A branch-by-branch
-comparison with the artifact remains.
+reduce type applications and unfold-of-fold terms. The Figure 13 branch comparison
+is recorded above.
 
 The paper defines `Unfold` by Typecase: it maps `μ F A` to `F (μ F) A`, and
 `eqUnfold` follows by applying `eqApp` to that type function. The bootstrap
@@ -128,5 +152,4 @@ term application, type application, and unfold-of-fold examples under the host
 classification. The old host `Calculus.eval` normalizes under lambdas and does
 not terminate on the recursive evaluator before its argument arrives; the
 weak-head driver avoids forcing that body. This is a substantial port of
-`WeakHeadNormalForm.fw`; branch-by-branch comparison and object-language
-quotation remain open.
+`WeakHeadNormalForm.fw`; object-language quotation remains open.

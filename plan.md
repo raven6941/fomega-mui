@@ -56,7 +56,10 @@ minimality or extensibility parity. Report those outcomes separately.
 | Extensibility parity | Not demonstrated | The OCaml adapter recognizes the restricted surface shape and supplies the typed continuation; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and a Church-encoded `LetSyntax` constructor/expander run as Fωμi terms; OCaml still parses, recognizes the `let` form, quotes its rhs, creates the continuation, and invokes the expander. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
-| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. Object-language `betaStep` and `weakHeadV` now cover the artifact's term-application, type-application, and unfold-of-fold weak-head cases. CI checks type indices, app-to-abstraction classification for term/type applications, and unfold-of-fold reduction. A trace-by-trace artifact comparison and object-language quotation remain outstanding. |
+| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. Object-language `betaStep` and `weakHeadV` now cover the artifact's term-application, type-application, and unfold-of-fold weak-head cases. CI checks type indices, app-to-abstraction classification for term/type applications, and unfold-of-fold reduction. The branch-by-branch Figure 13 correspondence is now recorded in
+[`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
+comparison with executable coverage, not a semantic-equivalence proof.
+Object-language quotation remains outstanding. |
 
 ## Design principles
 
@@ -98,10 +101,12 @@ representation, and a self-evaluator. The reader also has no module or
 declaration system, user-defined macro API, source locations, or self-hosted
 elaborator. The published artifact has been compared with the bootstrap in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md), and a
-type-indexed `Exp A` port with all seven constructor cases, witnesses, and
-object-language `isAbs` now executes in the bootstrap. A checked OCaml bridge
-quotes closed core terms into `Exp A`; the object-language quotation operation
-and self-evaluator remain future work.
+type-indexed `Exp A` port with all seven constructor cases, witnesses,
+object-language `isAbs`, and a recursive weak-head self-evaluator now executes
+in the bootstrap. CI covers its application, type-application, and
+unfold-of-fold redexes, and the branch structure has been compared with Figure
+13 of `WeakHeadNormalForm.fw`. A checked OCaml bridge quotes closed core terms
+into `Exp A`; object-language quotation remains future work.
 
 ## Architecture to investigate
 
@@ -230,9 +235,9 @@ host-checked nameless quotation are CI-tested baselines. An object-language
 `Exp A` port with all seven constructors and equality/quantified-type witnesses
 typechecks and executes in CI. A host-side checked quotation bridge emits
 `Exp A` values for closed core terms; this is not the paper's object-language
-quotation. The milestone remains open until object-language quotation or an
-evaluator is reproduced, or a documented experiment explains what cannot be
-carried over.
+quotation. The evaluator portion is now reproduced as a branch-corresponding weak-head
+fragment; the milestone remains open for object-language quotation and broader
+artifact validation.
 
 **Work**
 
@@ -359,12 +364,13 @@ minimal mechanism experiment, not yet a complete hygienic macro system.
 
 ### 3. Implement language capabilities as libraries
 
-**Progress:** A small typed `let` builder is now an ordinary Fωμi term in
-`tests/typed_exp_is_abs.ml`. CI applies it to a quoted identity and a
-continuation that uses the bound value, checks the result at the same `Exp A`
-index, and verifies that the result is represented by an application. This is
-a typed-core library capability, not yet a surface macro: parsing, expansion,
-and invocation remain OCaml-owned.
+**Progress:** The typed `let` builder and expander are ordinary Fωμi terms in
+`tests/typed_exp_is_abs.ml`; the previous milestone records the narrow surface
+invocation adapter and its host-only boundaries. CI also typechecks a
+Church-encoded polymorphic pair constructor and its two projections, then
+executes them on `true` and `false` and compares nameless results. This is a
+library encoding of data and elimination without kernel additions. It does not
+yet provide `data` declarations, recursive `Maybe`/`List`, or GADT-like typing.
 
 **Work**
 
