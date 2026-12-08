@@ -52,9 +52,9 @@ minimality or extensibility parity. Report those outcomes separately.
 | Criterion | Status | Current evidence |
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; correspondence and completeness against the artifact still need review. |
-| Language minimality | Early fragment | An object-language typed `let` builder lowers `Exp A` to application of an abstraction; parsed user syntax, declarations, data, and pattern matching remain absent. |
-| Extensibility parity | Not demonstrated | No user extension API exists; no standard-library/user parity test exists. |
-| Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and typed `let` generation run as Fωμi terms; OCaml still builds and invokes these terms. |
+| Language minimality | Early fragment | A typed `let` over `Exp A` is library-defined; parsed `let` currently covers a single identity-body demo and other forms remain absent. |
+| Extensibility parity | Not demonstrated | The OCaml adapter recognizes the restricted surface shape and supplies the typed continuation; there is no public extension API or user/standard-library parity test. |
+| Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and typed `let` generation run as Fωμi terms; OCaml still parses, recognizes the `let` form, quotes its rhs, creates the continuation, and invokes the term. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
 | Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. Object-language quotation and a self-evaluator remain outstanding. |
 
@@ -286,6 +286,15 @@ precise representation and correctness condition. Differences from the paper
 are recorded instead of hidden behind a matching demo output.
 
 ### 2. Invoke a minimal object-language extension
+
+**Progress:** A restricted end-to-end typed `let` bridge now runs in CI. The
+reader parses `(let (x A rhs) x)`; the OCaml adapter quotes `rhs` and supplies
+an object-language identity continuation to the `let` library term; that term
+returns `app (abs body) rhs`, which the test checks at `Exp A` and compares
+against the nameless quotation of the host desugaring. The core `Parser.term`
+also accepts the `let` form. This is only a bridge for the body `x`: raw syntax
+is not yet an object-language datatype, and the host still owns shape matching,
+quotation, continuation creation, and invocation.
 
 Before designing a general macro API, establish the smallest end-to-end path
 for an Fωμi program to participate in expansion. Keep the reader and trusted

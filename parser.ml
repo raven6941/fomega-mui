@@ -52,6 +52,8 @@ let rec term = function
   | EAtom x -> Var x
   | EList [EAtom "lam"; EList [EAtom x; ann]; body] -> Lam (x, ty ann, term body)
   | EList [EAtom "app"; f; a] -> App (term f, term a)
+  | EList [EAtom "let"; EList [EAtom x; ann; rhs]; body] ->
+      App (Lam (x, ty ann, term body), term rhs)
   | EList [EAtom "tlam"; EList [EAtom x; k]; body] -> TyLam (x, kind k, term body)
   | EList [EAtom "tapp"; f; a] -> TyApp (term f, ty a)
   | EList [EAtom "fold"; f; a; e] -> Fold (ty f, ty a, term e)

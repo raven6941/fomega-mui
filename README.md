@@ -58,4 +58,6 @@ representation and `isAbs` over term and type abstractions/applications; see
 bridge that emits `Exp A` for closed core terms. It also typechecks and runs a
 typed object-language `let` builder that lowers a represented rhs and
 continuation to application of an abstraction; the bootstrap test still
-invokes the builder directly, before any source-syntax expansion layer.
+invokes the builder through a restricted parsed `(let (x A rhs) x)` bridge.
+The host still recognizes this syntax shape and creates the typed continuation;
+raw surface syntax is not yet an object-language datatype.

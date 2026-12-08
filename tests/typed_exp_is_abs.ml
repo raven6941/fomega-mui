@@ -452,6 +452,38 @@ let () =
   let fn_type = arrow base base in
   ignore (check "object-language matchExp" match_exp);
   ignore (check "object-language typed let" let_exp);
+  let read_file path =
+    let channel = open_in path in
+    let contents = really_input_string channel (in_channel_length channel) in
+    close_in channel;
+    contents
+  in
+  let let_syntax = Parser.parse (read_file "examples/let-identity.fw") in
+  let let_source = Parser.term let_syntax in
+  let _binder, annotation, rhs_syntax =
+    match let_syntax with
+    | EList [EAtom "let"; EList [EAtom binder; annotation; rhs]; EAtom body]
+      when binder = body -> binder, annotation, rhs
+    | _ -> failwith "let demo is outside the restricted let-in-variable syntax"
+  in
+  let let_index = Parser.ty annotation in
+  let let_rhs = Parser.term rhs_syntax in
+  let let_rhs_repr = quote_exp let_rhs in
+  let let_continuation =
+    TyLam ("V", kstarfun,
+      Lam ("let-bound", pexp_ty (TVar "V") let_index, Var "let-bound"))
+  in
+  let object_expansion =
+    apps (TyApp (TyApp (let_exp, let_index), let_index))
+      [let_rhs_repr; let_continuation]
+  in
+  if not (Calculus.type_equal (check "object-language let expansion" object_expansion)
+      (exp_ty let_index)) then
+    failwith "object-language let macro changed the parsed result type";
+  let host_expansion_repr = quote_exp let_source in
+  if Quotation.quote (Calculus.eval object_expansion) <>
+     Quotation.quote (Calculus.eval host_expansion_repr) then
+    failwith "object-language let expansion disagrees with surface desugaring";
   let v_bool = TLam ("X", Star, bool_ty) in
   let poly_type = Forall ("PolyX", Star, fn_type) in
   if Calculus.type_equal
