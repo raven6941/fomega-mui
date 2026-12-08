@@ -295,10 +295,12 @@ object-language continuation to a Church-encoded `LetSyntax A B` value. The
 lambda cases exercise binding and shadowing under a newly introduced
 object-language abstraction. An Fωμi expander consumes the syntax value and
 returns `app (abs body) rhs`; tests check its `Exp B` type and compare it
-against the nameless quotation of the host desugaring. The core `Parser.term`
-also accepts `let`. The object-language syntax node stores typed `Exp` values
-rather than raw syntax, and the host still owns source shape matching,
-quotation, continuation creation, and invocation.
+against the nameless quotation of the host desugaring. A negative application
+case rejects a non-function binding before expansion, and the CLI regression
+confirms the trusted core checker rejects the same ill-typed source program.
+The core `Parser.term` also accepts `let`. The object-language syntax node
+stores typed `Exp` values rather than raw syntax, and the host still owns
+source shape matching, quotation, continuation creation, and invocation.
 
 Before designing a general macro API, establish the smallest end-to-end path
 for an Fωμi program to participate in expansion. Keep the reader and trusted

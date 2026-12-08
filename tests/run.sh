@@ -65,5 +65,6 @@ expect_failure illtyped-application.fw 'function argument type mismatch'
 expect_failure wrong-kind-application.fw 'type application argument has the wrong kind'
 expect_failure bad-fold.fw 'fold payload type mismatch'
 expect_failure bad-unfold.fw 'unfold expects a value of the corresponding recursive type'
+expect_failure bad-let-application.fw 'application expects a function'
 
 echo 'All example checks passed.'

@@ -571,6 +571,15 @@ let () =
   run_surface_let "examples/let-apply.fw";
   run_surface_let "examples/let-lambda-call.fw";
   run_surface_let "examples/let-lambda-apply.fw";
+  let rejected_bad_let =
+    try
+      run_surface_let "examples/bad-let-application.fw";
+      false
+    with Failure message ->
+      message = "examples/bad-let-application.fw: application body requires a function rhs"
+  in
+  if not rejected_bad_let then
+    failwith "typed let bridge accepted an application of a non-function binding";
   let v_bool = TLam ("X", Star, bool_ty) in
   let poly_type = Forall ("PolyX", Star, fn_type) in
   if Calculus.type_equal
