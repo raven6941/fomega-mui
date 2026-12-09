@@ -124,6 +124,27 @@ let substitute_surface_term name value =
 
 let expand_syntax path definitions source =
   let fuel = ref 10_000 in
+  let next_fresh = ref 0 in
+  let reserved = ref [] in
+  let rec collect_atoms = function
+    | EAtom atom | EVar atom -> reserved := atom :: !reserved
+    | EList forms -> List.iter collect_atoms forms
+  in
+  collect_atoms source;
+  List.iter (fun rule ->
+    collect_atoms rule.syntax_pattern;
+    collect_atoms rule.syntax_template
+  ) definitions;
+  let fresh_identifier hint =
+    let rec choose () =
+      let index = !next_fresh in
+      incr next_fresh;
+      let candidate = "__syntax_" ^ hint ^ "_" ^ string_of_int index in
+      if List.mem candidate !reserved then choose ()
+      else (reserved := candidate :: !reserved; candidate)
+    in
+    choose ()
+  in
   let spend name =
     decr fuel;
     if !fuel < 0 then fail path ("syntax expansion fuel exhausted near " ^ name)
@@ -143,13 +164,26 @@ let expand_syntax path definitions source =
              List.for_all2 (match_pattern bindings) patterns inputs
          | _ -> false)
   in
-  let rec instantiate path name bindings = function
-    | EAtom variable when String.length variable > 1 && variable.[0] = '$' ->
-        (match List.assoc_opt variable bindings with
-         | Some value -> value
-         | None -> fail path ("syntax " ^ name ^ " template uses unbound " ^ variable))
-    | EList forms -> EList (List.map (instantiate path name bindings) forms)
-    | expression -> expression
+  let instantiate path name bindings template =
+    let fresh_bindings = ref [] in
+    let rec go = function
+      | EAtom variable when String.length variable > 1 && variable.[0] = '$' ->
+          (match List.assoc_opt variable bindings with
+           | Some value -> value
+           | None -> fail path ("syntax " ^ name ^ " template uses unbound " ^ variable))
+      | EList [EAtom "fresh"; EAtom hint] ->
+          let identifier = match List.assoc_opt hint !fresh_bindings with
+            | Some identifier -> identifier
+            | None ->
+                let identifier = fresh_identifier hint in
+                fresh_bindings := (hint, identifier) :: !fresh_bindings;
+                identifier
+          in
+          EAtom identifier
+      | EList forms -> EList (List.map go forms)
+      | expression -> expression
+    in
+    go template
   in
   let rec expand expression =
     match expression with

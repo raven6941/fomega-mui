@@ -637,8 +637,11 @@ ordinary typed query function. CI checks that diamond import and rejects a
 conflicting declaration from a different source file. Modules can also declare
 and import one-rule first-order syntax templates; CI checks an imported
 `unless` rewrite that invokes the object-language `if` expander, plus a bad
-arity diagnostic. Template matching and substitution remain host-side, have no
-hygiene or source maps, and do not meet the module-extension exit criteria; see
+arity diagnostic. Templates have an explicit fresh-name marker for hygienic
+binder introduction when the author marks identifiers; CI checks a
+capture-sensitive example. Rule matching and substitution remain host-side,
+there is no full macro scope or source-map system, and the feature does not
+meet the module-extension exit criteria; see
 [`docs/module-syntax-templates.md`](docs/module-syntax-templates.md).
 
 **Work**
@@ -782,10 +785,12 @@ chain is reproducible from a documented seed.
    complete GADT facility.
 6. **Partial.** Modules can import bounded, first-order syntax templates, and
    an imported `unless` rule lowers to `if` and passes through the checked
-   object-language expander. The rule engine is host-side, lacks hygiene and
-   source spans, and cannot yet run arbitrary extension code in Fωμi. Replace
-   this bootstrap template mechanism with an object-language authoring path,
-   then test parity, scoping, and diagnostics.
+   object-language expander. Templates have an explicit fresh-name marker,
+   tested against capture of a same-named outer variable. The rule engine is
+   still host-side, has no source spans or full macro scope model, and cannot
+   yet run arbitrary extension code in Fωμi. Replace this bootstrap template
+   mechanism with an object-language authoring path, then test parity, scoping,
+   and diagnostics.
 7. **Partial.** `query-lib.fw` and `query-demo.fw` compose filtering and mapping
    as an independently authored runtime DSL over the list libraries. This
    demonstrates ordinary library composition, not macro composition. Revisit

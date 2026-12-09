@@ -17,12 +17,22 @@ kernel. `examples/modules/unless-syntax-demo.fw` imports such a rule, expands to
 the existing surface `if`, and exercises the checked object-language `if`
 expander and Boolean evaluator.
 
+Templates can introduce a fresh term identifier with `(fresh hint)`. Repeating
+the same hint within one expansion reuses that identifier; each separate macro
+call gets a distinct one. The expander avoids every identifier found in the
+call's source expression and syntax declarations. The regression in
+`examples/modules/hygiene-syntax.fw` demonstrates that the inserted body still
+refers to an outer `temp` when the template introduces its own `temp` binder.
+This gives these first-order templates a basic hygienic binder-introduction
+path, provided authors use `fresh` for introduced binders. Literal identifiers
+in templates remain the author's responsibility.
+
 Rule matching and template substitution are currently implemented in the
 OCaml module loader. A fixed 10,000-step expansion budget rejects recursively
 expanding rules. The result still passes through the existing parser, trusted
 type checker, and registered Fωμi expander. This is a syntax-template bootstrap
 mechanism, not an object-language macro API: it has no source-span mapping,
-phase separation model, or hygienic introduction of binders. It also supports
-one rule per name and does not yet provide a library author the same control as
-the compiler over parsing, expected types, and diagnostics. These limits keep
-the module extension criterion partial.
+phase separation model, or a full macro scope system. It supports one rule per
+name and does not yet provide a library author the same control as the compiler
+over parsing, expected types, and diagnostics. These limits keep the module
+extension criterion partial.
