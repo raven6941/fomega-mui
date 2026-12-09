@@ -1,2 +1,2 @@
 (lam (x (forall (C *) (-> C (-> C C))))
-  (when x x))
+  (when x (app (lam (y (forall (C *) (-> C (-> C C)))) x) x)))

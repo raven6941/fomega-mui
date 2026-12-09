@@ -539,17 +539,19 @@ let ensure_exp_index context source_ty represented =
   if not (Calculus.type_equal represented_ty expected_ty) then
     failwith "quotation produced an Exp value at the wrong type index"
 
-(* A checked bootstrap quotation from a term in context to its typed
-   representation. Context variables become object-language variable nodes;
-   the result takes one V A value for each free source variable. *)
-let quote_exp_in_context context term =
+(* Quote a checked source term into PExp, with selected source variables
+   mapped to already represented object-language values. The caller owns the
+   typing evidence for those values; this is useful inside binder callbacks,
+   where the value is itself a PExp node. *)
+let quote_pexp_in_context v context repr_env term =
   List.iter (fun (_, variable_ty) ->
     if Calculus.kind_of [] variable_ty <> Star then
       failwith "quotation context types must have kind *") context;
   let source_ty = Calculus.type_of [] context term in
   if Calculus.kind_of [] source_ty <> Star then
     failwith "quote_exp expects a term whose type has kind *";
-  let forbidden = Calculus.free_term_vars term @ List.map fst context in
+  let object_names = List.concat_map Calculus.free_term_vars (List.map snd repr_env) in
+  let forbidden = Calculus.free_term_vars term @ List.map fst context @ object_names in
   let fresh depth =
     let rec choose n =
       let candidate = "__exp" ^ string_of_int n in
@@ -603,19 +605,34 @@ let quote_exp_in_context context term =
                (quote_p v kctx source_ctx repr_env depth fn)
          | _ -> failwith "quotation expected a universal type for type application")
     | Fold (f, a, body) ->
-        make_fold v f a
-          (quote_p v kctx source_ctx repr_env depth body)
+        make_fold v f a (quote_p v kctx source_ctx repr_env depth body)
     | Unfold (f, a, body) ->
-        make_unfold v f a
-          (quote_p v kctx source_ctx repr_env depth body)
+        make_unfold v f a (quote_p v kctx source_ctx repr_env depth body)
+  in
+  quote_p v [] context repr_env (List.length context) term
+
+(* A checked bootstrap quotation from a term in context to its typed
+   representation. Context variables become object-language variable nodes;
+   the result takes one V A value for each free source variable. *)
+let quote_exp_in_context context term =
+  List.iter (fun (_, variable_ty) ->
+    if Calculus.kind_of [] variable_ty <> Star then
+      failwith "quotation context types must have kind *") context;
+  let source_ty = Calculus.type_of [] context term in
+  if Calculus.kind_of [] source_ty <> Star then
+    failwith "quote_exp expects a term whose type has kind *";
+  let forbidden = Calculus.free_term_vars term @ List.map fst context in
+  let fresh depth =
+    let rec choose n =
+      let candidate = "__exp" ^ string_of_int n in
+      if List.mem candidate forbidden then choose (n + 1) else candidate
+    in choose depth
   in
   let variable_args = List.mapi (fun index (name, variable_ty) ->
     name, variable_ty, fresh index) context in
   let variable_repr_env = List.map (fun (name, variable_ty, argument) ->
     name, make_var (TVar "V") variable_ty (Var argument)) variable_args in
-  let represented_body =
-    quote_p (TVar "V") [] context variable_repr_env (List.length context) term
-  in
+  let represented_body = quote_pexp_in_context (TVar "V") context variable_repr_env term in
   let represented_body = List.fold_right
     (fun (_, variable_ty, argument) body ->
       Lam (argument, TApp (TVar "V", variable_ty), body))

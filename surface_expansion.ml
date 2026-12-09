@@ -235,12 +235,7 @@ let expand_if_under_lambda ?(fuel = 1_000_000) ?expected_type label syntax =
     App (App (TyApp (condition, result_ty), yes), no)) in
   let v = TVar "IfOpenV" in
   let open_operand source_term =
-    match source_term with
-    | Var variable when variable = name -> Var name
-    | _ when Calculus.free_term_vars source_term = [] ->
-        TyApp (quote_exp source_term, v)
-    | _ ->
-        failwith (label ^ ": this binder-aware slice supports only the bound variable or closed operands")
+    quote_pexp_in_context v context [name, Var name] source_term
   in
   let condition_repr = open_operand condition
   and yes_repr = open_operand yes
@@ -284,12 +279,7 @@ let expand_when_under_lambda ?(fuel = 1_000_000) ?expected_type label syntax =
     App (App (TyApp (condition, bool_ty), body), bool_term false)) in
   let v = TVar "WhenOpenV" in
   let open_operand source_term =
-    match source_term with
-    | Var variable when variable = name -> Var name
-    | _ when Calculus.free_term_vars source_term = [] ->
-        TyApp (quote_exp source_term, v)
-    | _ ->
-        failwith (label ^ ": this binder-aware slice supports only the bound variable or closed operands")
+    quote_pexp_in_context v context [name, Var name] source_term
   in
   let condition_repr = open_operand condition
   and body_repr = open_operand body in
