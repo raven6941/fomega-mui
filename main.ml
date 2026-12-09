@@ -1,17 +1,18 @@
 open Syntax
 
-let compile_surface ~fuel filename syntax =
-  match Surface_expansion.try_expand ~fuel filename syntax with
+let compile_surface session ~fuel filename syntax =
+  match Surface_expansion.try_expand session ~fuel filename syntax with
   | Some result -> result.Surface_expansion.core_program,
       result.Surface_expansion.result_type, Some result.Surface_expansion.form,
       Some result.Surface_expansion.object_expansion
   | None ->
       let term, result_type, nested_expansion =
-        Surface_expansion.compile_closed ~fuel filename syntax in
+        Surface_expansion.compile_closed session ~fuel filename syntax in
       term, result_type,
       (if nested_expansion then Some "nested" else None), None
 
 let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~evaluate filename =
+  let expansion_session = Surface_expansion.create_session () in
   let ic = open_in filename in
   let input = really_input_string ic (in_channel_length ic) in
   close_in ic;
@@ -25,7 +26,7 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
               definition.Module_system.value expression)
               extension.Module_system.object_syntax_reference
               loaded.Module_system.definitions in
-          Surface_expansion.register_object_syntax
+          Surface_expansion.register_object_syntax expansion_session
             ~name:extension.Module_system.object_syntax_name
             ~arguments:extension.Module_system.object_syntax_arguments
             ~handler:extension.Module_system.object_syntax_handler
@@ -34,12 +35,12 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
         (match loaded.Module_system.main, ty, loaded.Module_system.main_syntax with
          | Some main, Some ty, _ -> main, ty, None, None
          | None, None, Some main_syntax ->
-             compile_surface
+             compile_surface expansion_session
                ~fuel:(Option.value expansion_fuel ~default:1_000_000)
                filename main_syntax
          | _ -> failwith "module has no compilable main expression")
     | _ ->
-        compile_surface
+        compile_surface expansion_session
           ~fuel:(Option.value expansion_fuel ~default:1_000_000)
           filename syntax
   in

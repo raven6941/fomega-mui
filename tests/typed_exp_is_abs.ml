@@ -2,6 +2,7 @@ open Syntax
 open Typed_exp
 
 let () =
+  let session = Surface_expansion.create_session () in
   let check label term =
     try Calculus.type_of [] [] term with
     | Calculus.Error message -> prerr_endline (label ^ ": " ^ message); exit 1
@@ -165,7 +166,7 @@ let () =
   in
   let run_surface_let path =
     let syntax = Parser.parse (read_file path) in
-    let result = Surface_expansion.expand_let path syntax in
+    let result = Surface_expansion.expand_let session path syntax in
     if not (Calculus.type_equal
         (Calculus.type_of [] [] result.Surface_expansion.object_expansion)
         (exp_ty result.Surface_expansion.result_type)) then
@@ -173,13 +174,13 @@ let () =
     ignore (check (path ^ " host-lowered program") result.Surface_expansion.core_program)
   in
   run_surface_let "examples/let-identity.fw";
-  let let_boolean = Surface_expansion.expand_let "examples/let-bool.fw"
+  let let_boolean = Surface_expansion.expand_let session "examples/let-bool.fw"
       (Parser.parse (read_file "examples/let-bool.fw")) in
   if Surface_expansion.execute_object_boolean ~fuel:1_000_000
       let_boolean.Surface_expansion.result_type let_boolean.Surface_expansion.object_expansion
       <> Some (bool_term true) then
     failwith "object-language execution did not decode the let expansion's Boolean result";
-  let let_boolean_identity = Surface_expansion.expand_let
+  let let_boolean_identity = Surface_expansion.expand_let session
       "examples/let-bool-identity.fw"
       (Parser.parse (read_file "examples/let-bool-identity.fw")) in
   let apply_generated_identity value =
@@ -200,7 +201,7 @@ let () =
   run_surface_let "examples/let-lambda-apply.fw";
   let run_surface_if path =
     let syntax = Parser.parse (read_file path) in
-    let result = Surface_expansion.expand_if path syntax in
+    let result = Surface_expansion.expand_if session path syntax in
     if not (Calculus.type_equal
         (Calculus.type_of [] [] result.Surface_expansion.object_expansion)
         (exp_ty result.Surface_expansion.result_type)) then
@@ -223,7 +224,7 @@ let () =
   in
   run_surface_if "examples/if-true.fw";
   let under_lambda_syntax = Parser.parse (read_file "examples/if-under-lambda.fw") in
-  let under_lambda = Surface_expansion.expand_if_under_lambda
+  let under_lambda = Surface_expansion.expand_if_under_lambda session
       "if-under-lambda" under_lambda_syntax in
   let function_ty = Arrow (bool_ty, bool_ty) in
   if not (Calculus.type_equal under_lambda.Surface_expansion.result_type function_ty) ||
@@ -239,7 +240,7 @@ let () =
       failwith "open PExp conditional did not preserve its bound variable")
     [bool_term true, bool_term true; bool_term false, bool_term false];
   let under_when_syntax = Parser.parse (read_file "examples/when-under-lambda.fw") in
-  let under_when = Surface_expansion.expand_when_under_lambda
+  let under_when = Surface_expansion.expand_when_under_lambda session
       "when-under-lambda" under_when_syntax in
   if not (Calculus.type_equal under_when.Surface_expansion.result_type function_ty) ||
      not (Calculus.type_equal
@@ -254,14 +255,14 @@ let () =
       failwith "composed open PExp when did not preserve its bound variable")
     [bool_term true, bool_term true; bool_term false, bool_term false];
   let compiled_when, compiled_when_ty, when_expanded =
-    Surface_expansion.compile_closed "when-under-lambda" under_when_syntax in
+    Surface_expansion.compile_closed session "when-under-lambda" under_when_syntax in
   if not when_expanded || not (Calculus.type_equal compiled_when_ty function_ty) ||
      not (quotation_alpha_equal (quote_exp compiled_when)
        (quote_exp under_when.Surface_expansion.core_program)) then
     failwith "surface compilation did not dispatch the binder-aware when expander";
   let run_nested_open_demo path cases =
     let syntax = Parser.parse (read_file path) in
-    let result = Surface_expansion.expand_open_surface_under_lambda path syntax in
+    let result = Surface_expansion.expand_open_surface_under_lambda session path syntax in
     let expected_type = Arrow (bool_ty, Arrow (bool_ty, bool_ty)) in
     if not (Calculus.type_equal result.Surface_expansion.result_type expected_type) ||
        not (Calculus.type_equal
@@ -293,26 +294,32 @@ let () =
      bool_term true, bool_term false, bool_term false;
      bool_term false, bool_term true, bool_term false];
   let compiled_open, compiled_open_ty, open_expanded =
-    Surface_expansion.compile_closed "if-under-lambda" under_lambda_syntax in
+    Surface_expansion.compile_closed session "if-under-lambda" under_lambda_syntax in
   if not open_expanded || not (Calculus.type_equal compiled_open_ty function_ty) ||
      not (quotation_alpha_equal (quote_exp compiled_open)
        (quote_exp under_lambda.Surface_expansion.core_program)) then
     failwith "surface compilation did not dispatch the binder-aware if expander";
   let choose_received_expected_type = ref false in
-  Surface_expansion.register_extension "choose"
+  Surface_expansion.register_extension session "choose"
     (fun ~fuel ~label ~expected_type syntax ->
       choose_received_expected_type := Option.is_some expected_type;
       match syntax with
       | EList (EAtom "choose" :: condition :: yes :: no :: []) ->
           let conditional = EList [EAtom "if"; condition; yes; no] in
-          let result = Surface_expansion.expand_if ~fuel ?expected_type label conditional in
+          let result = Surface_expansion.expand_if session ~fuel ?expected_type label conditional in
           Some { result with Surface_expansion.form = "choose" }
       | _ -> None);
+  let isolated_session = Surface_expansion.create_session () in
+  if not (Surface_expansion.registered_extension session "choose") ||
+     Surface_expansion.registered_extension isolated_session "choose" then
+    failwith "surface extension registration leaked across compilation sessions";
   let choose_syntax = match Parser.parse (read_file "examples/if-true.fw") with
     | EList (_ :: operands) -> EList (EAtom "choose" :: operands)
     | _ -> failwith "expected an if example to derive registered choose syntax"
   in
-  let registered_expansion = Surface_expansion.try_expand "registered-choose" choose_syntax in
+  let registered_expansion = Surface_expansion.try_expand session "registered-choose" choose_syntax in
+  if Surface_expansion.try_expand isolated_session "isolated-choose" choose_syntax <> None then
+    failwith "surface extension dispatched in a session where it was not registered";
   (match registered_expansion with
    | Some result ->
        if result.Surface_expansion.form <> "choose" ||
@@ -322,7 +329,7 @@ let () =
          failwith "registered extension did not dispatch through the object-language if expander"
    | None -> failwith "registered extension was not dispatched");
   let compiled_choose, choose_type, choose_expanded =
-    Surface_expansion.compile_closed ~expected_type:bool_ty
+    Surface_expansion.compile_closed session ~expected_type:bool_ty
       "registered-choose" choose_syntax in
   if not choose_expanded || not (Calculus.type_equal choose_type bool_ty) ||
      Calculus.eval compiled_choose <> bool_term true ||
@@ -338,14 +345,14 @@ let () =
   in
   choose_received_expected_type := false;
   let nested_core, nested_type, nested_expanded =
-    Surface_expansion.compile_closed ~expected_type:bool_ty
+    Surface_expansion.compile_closed session ~expected_type:bool_ty
       "nested-registered-choose" (nested_choose bool_type_syntax) in
   if not nested_expanded || not (Calculus.type_equal nested_type bool_ty) ||
      not !choose_received_expected_type || Calculus.eval nested_core <> bool_term true then
     failwith "expected type did not propagate through an application to a nested extension";
   let rejects_nested_expected_type =
     try
-      ignore (Surface_expansion.compile_closed ~expected_type:(arrow bool_ty bool_ty)
+      ignore (Surface_expansion.compile_closed session ~expected_type:(arrow bool_ty bool_ty)
         "nested-registered-choose-wrong-type" (nested_choose function_type_syntax));
       false
     with Failure _ -> true
@@ -356,7 +363,7 @@ let () =
   let let_rhs_choose = EList [EAtom "let";
       EList [EAtom "bound-choice"; bool_type_syntax; choose_syntax];
       EAtom "bound-choice"] in
-  (match Surface_expansion.try_expand "let-rhs-expected" let_rhs_choose with
+  (match Surface_expansion.try_expand session "let-rhs-expected" let_rhs_choose with
    | Some result ->
        if not !choose_received_expected_type ||
           Surface_expansion.execute_object_boolean ~fuel:1_000_000
@@ -370,7 +377,7 @@ let () =
   let let_argument_choose = EList [EAtom "let";
       EList [EAtom "boolean-function"; function_type_syntax; identity_bool];
       EList [EAtom "app"; EAtom "boolean-function"; choose_syntax]] in
-  (match Surface_expansion.try_expand "let-argument-expected" let_argument_choose with
+  (match Surface_expansion.try_expand session "let-argument-expected" let_argument_choose with
    | Some result ->
        if not !choose_received_expected_type ||
           Surface_expansion.execute_object_boolean ~fuel:1_000_000
@@ -380,7 +387,7 @@ let () =
    | None -> failwith "let argument extension was not dispatched");
   let rejects_wrong_expected_type =
     try
-      ignore (Surface_expansion.compile_closed ~expected_type:fn_type
+      ignore (Surface_expansion.compile_closed session ~expected_type:fn_type
         "registered-choose-wrong-expected" choose_syntax);
       false
     with Failure message ->
@@ -390,20 +397,20 @@ let () =
   in
   if not rejects_wrong_expected_type then
     failwith "registered extension ignored an incompatible expected type";
-  Surface_expansion.register_extension "bad-choice"
+  Surface_expansion.register_extension session "bad-choice"
     (fun ~fuel:_ ~label:_ ~expected_type:_ _syntax ->
       Some { Surface_expansion.form = "bad-choice";
         core_program = bool_term true; result_type = bool_ty;
         object_expansion = quote_exp (bool_term false) });
   let rejects_unchecked_extension =
-    try ignore (Surface_expansion.try_expand "bad-choice" (EList [EAtom "bad-choice"])); false
+    try ignore (Surface_expansion.try_expand session "bad-choice" (EList [EAtom "bad-choice"])); false
     with Failure message ->
       message = "bad-choice: extension Exp disagrees with its checked core program"
   in
   if not rejects_unchecked_extension then
     failwith "extension registry accepted an Exp result that disagrees with its core term";
   let conditional_result =
-    Surface_expansion.expand_if "examples/if-true.fw"
+    Surface_expansion.expand_if session "examples/if-true.fw"
       (Parser.parse (read_file "examples/if-true.fw"))
   in
   let rejects_wrong_object_result =
@@ -420,7 +427,7 @@ let () =
   run_surface_if "examples/if-false.fw";
   let run_surface_when path =
     let syntax = Parser.parse (read_file path) in
-    let result = Surface_expansion.expand_when path syntax in
+    let result = Surface_expansion.expand_when session path syntax in
     if not (Calculus.type_equal
         (Calculus.type_of [] [] result.Surface_expansion.object_expansion)
         (exp_ty result.Surface_expansion.result_type)) then

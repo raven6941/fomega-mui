@@ -13,27 +13,35 @@ type verified_expansion = {
 type extension_handler =
   fuel:int -> label:string -> expected_type:ty option -> expr -> verified_expansion option
 
-let extension_registry : (string * extension_handler) list ref = ref []
+type session = {
+  mutable extension_registry : (string * extension_handler) list;
+  mutable compile_closed_runner :
+    int -> string -> ty option -> expr -> term * ty * bool;
+}
 
-let register_extension name handler =
-  if List.mem_assoc name !extension_registry then
+let new_session () = {
+  extension_registry = [];
+  compile_closed_runner = (fun _ _ _ _ ->
+    failwith "surface expansion compiler is not initialized");
+}
+
+let register_extension session name handler =
+  if List.mem_assoc name session.extension_registry then
     invalid_arg ("surface extension already registered: " ^ name);
-  extension_registry := !extension_registry @ [name, handler]
+  session.extension_registry <- session.extension_registry @ [name, handler]
 
-let registered_extension name = List.mem_assoc name !extension_registry
+let registered_extension session name =
+  List.mem_assoc name session.extension_registry
 
 let eval_expansion fuel term =
   try Calculus.eval_with_fuel fuel term with
   | Calculus.Evaluation_fuel_exhausted -> raise Expansion_fuel_exhausted
 
-let compile_closed_runner : (int -> string -> ty option -> expr -> term * ty * bool) ref =
-  ref (fun _ _ _ _ -> failwith "surface expansion compiler is not initialized")
+let compile_closed session ?(fuel = 1_000_000) ?expected_type label syntax =
+  session.compile_closed_runner fuel label expected_type syntax
 
-let compile_closed ?(fuel = 1_000_000) ?expected_type label syntax =
-  !compile_closed_runner fuel label expected_type syntax
-
-let register_object_syntax ~name ~arguments ~handler ~reference =
-  if registered_extension name then
+let register_object_syntax session ~name ~arguments ~handler ~reference =
+  if registered_extension session name then
     failwith ("object syntax conflicts with registered extension: " ^ name);
   let rec instantiate substitutions = function
     | EAtom variable when String.length variable > 1 && variable.[0] = '$' ->
@@ -44,20 +52,20 @@ let register_object_syntax ~name ~arguments ~handler ~reference =
     | EList forms -> EList (List.map (instantiate substitutions) forms)
     | expression -> expression
   in
-  register_extension name (fun ~fuel ~label ~expected_type syntax ->
+  register_extension session name (fun ~fuel ~label ~expected_type syntax ->
     match syntax with
     | EList (EAtom head :: operands) when head = name
         && List.length operands = List.length arguments ->
         let substitutions = List.combine arguments operands in
         let compiled_arguments = List.map (fun operand ->
-          let term, ty, _ = compile_closed ~fuel ~expected_type:bool_ty label operand in
+          let term, ty, _ = compile_closed session ~fuel ~expected_type:bool_ty label operand in
           if not (Calculus.type_equal ty bool_ty) then
             failwith (label ^ ": object syntax arguments must be Bool expressions");
           term
         ) operands in
         let core_syntax = instantiate substitutions reference in
         let core_program, result_type, _ =
-          compile_closed ~fuel ?expected_type label core_syntax in
+          compile_closed session ~fuel ?expected_type label core_syntax in
         let object_expansion =
           List.fold_left (fun fn argument -> App (fn, quote_exp argument))
             handler compiled_arguments in
@@ -82,9 +90,9 @@ let verify_object_evaluation ~fuel label core_program result_type object_expansi
   if not (quotation_alpha_equal object_evaluation expected) then
     failwith (label ^ ": object-language Exp evaluation disagrees with host weak-head evaluation")
 
-let rec contains_surface_extension = function
-  | EList (EAtom name :: _) when registered_extension name -> true
-  | EList forms -> List.exists contains_surface_extension forms
+let rec contains_surface_extension session = function
+  | EList (EAtom name :: _) when registered_extension session name -> true
+  | EList forms -> List.exists (contains_surface_extension session) forms
   | _ -> false
 
 (* Execute a Boolean-valued expansion through the object-language evaluator.
@@ -115,7 +123,7 @@ let execute_object_boolean ~fuel result_type object_expansion =
    checks it against the host's known lowering. General result types still use
    that checked host term for execution; canonical Bool results have the
    object-language execution slice below. *)
-let expand_let ?(fuel = 1_000_000) ?expected_type:_ label syntax =
+let expand_let session ?(fuel = 1_000_000) ?expected_type:_ label syntax =
   let binder, annotation, rhs_syntax, body_syntax =
     match syntax with
     | EList [EAtom "let"; EList [EAtom binder; annotation; rhs]; body] ->
@@ -123,7 +131,7 @@ let expand_let ?(fuel = 1_000_000) ?expected_type:_ label syntax =
     | _ -> failwith (label ^ ": expected a let binding")
   in
   let a = Parser.ty annotation in
-  let rhs, rhs_ty, _ = compile_closed ~fuel ~expected_type:a label rhs_syntax in
+  let rhs, rhs_ty, _ = compile_closed session ~fuel ~expected_type:a label rhs_syntax in
   if not (Calculus.type_equal a rhs_ty) then
     failwith (label ^ ": annotation disagrees with rhs type");
   let check_host_application_body () =
@@ -138,7 +146,7 @@ let expand_let ?(fuel = 1_000_000) ?expected_type:_ label syntax =
     | EList [EAtom "app"; EAtom fn; arg_syntax] when fn = binder ->
         (match Calculus.normalize rhs_ty with
          | Arrow (arg_ty, result_ty) ->
-             let arg, arg_actual, _ = compile_closed ~fuel ~expected_type:arg_ty label arg_syntax in
+             let arg, arg_actual, _ = compile_closed session ~fuel ~expected_type:arg_ty label arg_syntax in
              if not (Calculus.type_equal arg_ty arg_actual) then
                failwith (label ^ ": let body argument has the wrong type");
              let arg_repr = quote_exp arg in
@@ -209,10 +217,10 @@ let supported_body binder = function
     when y = binder && body = y -> true
   | _ -> false
 
-let try_expand_let ?(fuel = 1_000_000) ?expected_type label syntax =
+let try_expand_let session ?(fuel = 1_000_000) ?expected_type label syntax =
   match syntax with
   | EList [EAtom "let"; EList [EAtom binder; _; _]; body]
-    when supported_body binder body -> Some (expand_let ~fuel ?expected_type label syntax)
+    when supported_body binder body -> Some (expand_let session ~fuel ?expected_type label syntax)
   | _ -> None
 
 let verified_result ?(fuel = 1_000_000) label form core_program result_type object_expansion =
@@ -228,13 +236,13 @@ let verified_result ?(fuel = 1_000_000) label form core_program result_type obje
     failwith (label ^ ": host lowering has an unexpected result type");
   { form; core_program; result_type; object_expansion }
 
-let expand_if ?(fuel = 1_000_000) ?expected_type label syntax =
+let expand_if session ?(fuel = 1_000_000) ?expected_type label syntax =
   let condition_syntax, yes_syntax, no_syntax = match syntax with
     | EList [EAtom "if"; condition; yes; no] -> condition, yes, no
     | _ -> failwith (label ^ ": expected an if form")
   in
-  let condition, condition_type, _ = compile_closed ~fuel label condition_syntax in
-  let compile_branch branch = compile_closed ~fuel ?expected_type label branch in
+  let condition, condition_type, _ = compile_closed session ~fuel label condition_syntax in
+  let compile_branch branch = compile_closed session ~fuel ?expected_type label branch in
   let yes, result_type, _ = compile_branch yes_syntax in
   let no, no_type, _ = compile_branch no_syntax in
   if not (Calculus.type_equal condition_type bool_ty) then
@@ -252,7 +260,7 @@ let expand_if ?(fuel = 1_000_000) ?expected_type label syntax =
 (* Compile the restricted open surface language recursively. Each source term
    variable is paired with its PExp callback value, so nested term binders and
    extension calls compose without closing over host AST nodes. *)
-let expand_open_surface_under_lambda ?(fuel = 1_000_000) ?expected_type label syntax =
+let expand_open_surface_under_lambda session ?(fuel = 1_000_000) ?expected_type label syntax =
   (match syntax with
    | EList (EAtom ("lam" | "tlam") :: _) -> ()
    | _ -> failwith (label ^ ": open surface expansion requires a binder"));
@@ -385,7 +393,7 @@ let expand_open_surface_under_lambda ?(fuel = 1_000_000) ?expected_type label sy
         Unfold (family, index, payload_core), mu_unfolded family index,
         make_unfold v family index payload_repr
     | _ ->
-        if contains_surface_extension syntax then
+        if contains_surface_extension session syntax then
           failwith (label ^ ": unsupported open surface form in binder context");
         let core =
           try Parser.term syntax with
@@ -404,19 +412,19 @@ let expand_open_surface_under_lambda ?(fuel = 1_000_000) ?expected_type label sy
   let object_expansion = TyLam ("OpenSurfaceV", kstarfun, root_repr) in
   verified_result ~fuel label "open-surface" root_core root_ty object_expansion
 
-let expand_if_under_lambda ?(fuel = 1_000_000) ?expected_type label syntax =
-  expand_open_surface_under_lambda ~fuel ?expected_type label syntax
+let expand_if_under_lambda session ?(fuel = 1_000_000) ?expected_type label syntax =
+  expand_open_surface_under_lambda session ~fuel ?expected_type label syntax
 
-let expand_when_under_lambda ?(fuel = 1_000_000) ?expected_type label syntax =
-  expand_open_surface_under_lambda ~fuel ?expected_type label syntax
+let expand_when_under_lambda session ?(fuel = 1_000_000) ?expected_type label syntax =
+  expand_open_surface_under_lambda session ~fuel ?expected_type label syntax
 
-let expand_when ?(fuel = 1_000_000) label syntax =
+let expand_when session ?(fuel = 1_000_000) label syntax =
   let condition_syntax, body_syntax = match syntax with
     | EList [EAtom "when"; condition; body] -> condition, body
     | _ -> failwith (label ^ ": expected a when form")
   in
-  let condition, condition_type, _ = compile_closed ~fuel label condition_syntax in
-  let body, body_type, _ = compile_closed ~fuel label body_syntax in
+  let condition, condition_type, _ = compile_closed session ~fuel label condition_syntax in
+  let body, body_type, _ = compile_closed session ~fuel label body_syntax in
   if not (Calculus.type_equal condition_type bool_ty) then
     failwith (label ^ ": when condition must have type Bool");
   if not (Calculus.type_equal body_type bool_ty) then
@@ -448,10 +456,10 @@ let check_expected_type label expected_type result =
       if not (Calculus.type_equal result.result_type expected) then
         failwith (label ^ ": extension result declares a type different from the expected type")
 
-let try_expand ?(fuel = 1_000_000) ?expected_type label syntax =
+let try_expand session ?(fuel = 1_000_000) ?expected_type label syntax =
   match syntax with
   | EList (EAtom name :: _) ->
-      (match List.assoc_opt name !extension_registry with
+      (match List.assoc_opt name session.extension_registry with
        | None -> None
        | Some handler ->
            Option.map (fun result ->
@@ -461,40 +469,40 @@ let try_expand ?(fuel = 1_000_000) ?expected_type label syntax =
            (handler ~fuel ~label ~expected_type syntax))
   | _ -> None
 
-let compile_closed_impl fuel label expected_type syntax =
-  match try_expand ~fuel ?expected_type label syntax with
+let compile_closed_impl session fuel label expected_type syntax =
+  match try_expand session ~fuel ?expected_type label syntax with
   | Some result -> result.core_program, result.result_type, true
   | None ->
       let term, had_nested_expansion = match syntax with
         | EList (EAtom ("lam" | "tlam") :: _ as forms)
-          when contains_surface_extension (EList forms) ->
-            let result = expand_open_surface_under_lambda
+          when contains_surface_extension session (EList forms) ->
+            let result = expand_open_surface_under_lambda session
                 ~fuel ?expected_type label syntax in
             result.core_program, true
         | EList [EAtom "app"; fn; arg] ->
-            let fn, fn_type, fn_expanded = compile_closed ~fuel label fn in
+            let fn, fn_type, fn_expanded = compile_closed session ~fuel label fn in
             let arg, _, arg_expanded = match Calculus.normalize fn_type with
               | Arrow (domain, _) ->
-                  (match try_expand ~fuel ~expected_type:domain label arg with
+                  (match try_expand session ~fuel ~expected_type:domain label arg with
                    | Some result -> result.core_program, result.result_type, true
-                   | None -> compile_closed ~fuel label arg)
-              | _ -> compile_closed ~fuel label arg
+                   | None -> compile_closed session ~fuel label arg)
+              | _ -> compile_closed session ~fuel label arg
             in
             App (fn, arg), fn_expanded || arg_expanded
         | EList [EAtom "tapp"; fn; arg] ->
-            let fn, _, expanded = compile_closed ~fuel label fn in
+            let fn, _, expanded = compile_closed session ~fuel label fn in
             TyApp (fn, Parser.ty arg), expanded
         | EList [EAtom "fold"; family; index; payload] ->
-            let payload, _, expanded = compile_closed ~fuel label payload in
+            let payload, _, expanded = compile_closed session ~fuel label payload in
             Fold (Parser.ty family, Parser.ty index, payload), expanded
         | EList [EAtom "unfold"; family; index; payload] ->
-            let payload, _, expanded = compile_closed ~fuel label payload in
+            let payload, _, expanded = compile_closed session ~fuel label payload in
             Unfold (Parser.ty family, Parser.ty index, payload), expanded
         | EList [EAtom "fix"; index; fn] ->
-            let fn, _, expanded = compile_closed ~fuel label fn in
+            let fn, _, expanded = compile_closed session ~fuel label fn in
             Parser.fix_term (Parser.ty index) fn, expanded
         | EList (EAtom ("lam" | "tlam") :: _ as forms)
-          when contains_surface_extension (EList forms) ->
+          when contains_surface_extension session (EList forms) ->
             failwith (label ^ ": nested surface expansion under a binder requires an open-context bridge")
         | _ -> Parser.term syntax, false
       in
@@ -506,13 +514,15 @@ let compile_closed_impl fuel label expected_type syntax =
             | Calculus.Error message -> failwith (label ^ ": " ^ message));
            term, expected, had_nested_expansion)
 
-let () =
-  register_extension "let"
+let create_session () =
+  let session = new_session () in
+  session.compile_closed_runner <- compile_closed_impl session;
+  register_extension session "let"
     (fun ~fuel ~label ~expected_type syntax ->
-      try_expand_let ~fuel ?expected_type label syntax);
-  register_extension "if"
+      try_expand_let session ~fuel ?expected_type label syntax);
+  register_extension session "if"
     (fun ~fuel ~label ~expected_type syntax ->
-      Some (expand_if ~fuel ?expected_type label syntax));
-  register_extension "when"
-    (fun ~fuel ~label ~expected_type:_ syntax -> Some (expand_when ~fuel label syntax));
-  compile_closed_runner := compile_closed_impl
+      Some (expand_if session ~fuel ?expected_type label syntax));
+  register_extension session "when"
+    (fun ~fuel ~label ~expected_type:_ syntax -> Some (expand_when session ~fuel label syntax));
+  session
