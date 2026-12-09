@@ -22,13 +22,16 @@ One narrow recursive shape is also accepted:
 
 ```lisp
 (data List ((A *)) (Nil) (Cons A (rec A)))
+(data Tree ((A *)) (Leaf A) (Node (rec A) (rec A)))
 ```
 
-`(rec A)` marks a field of the declared recursive type `List A`. The loader
-generates an iso-recursive `μ` alias, checked constructors, and a `caseList`
-one-layer eliminator. This requires exactly one `*` parameter and permits
-recursion only at that same parameter. The nil and cons demos exercise both
-branches; CI checks types, bounded evaluation, and rejection of `(rec B)`.
+`(rec A)` marks a field of the declared recursive type (`List A` or `Tree A`
+above). The loader generates an iso-recursive `μ` alias, checked constructors,
+and a `case<Name>` one-layer eliminator. This requires exactly one `*`
+parameter and permits any number of recursive fields only at that same
+parameter. The List demos exercise Nil and Cons; the Tree demo exercises a
+constructor with two recursive children. CI checks types, bounded evaluation,
+and rejection of `(rec B)`.
 
 Both forms are compiler-owned surface sugar in `module_system.ml`, not a
 user-defined macro or a library extension. They demonstrate checked lowering
@@ -44,4 +47,5 @@ Run the examples with:
 ./bootstrap --fuel 1000 examples/modules/data-maybe-none.fw
 ./bootstrap --weak-head --fuel 100000 examples/modules/data-list-nil.fw
 ./bootstrap --weak-head --fuel 100000 examples/modules/data-list-cons.fw
+./bootstrap --weak-head --fuel 100000 examples/modules/data-tree-node.fw
 ```
