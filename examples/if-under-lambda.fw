@@ -1,4 +1,4 @@
 (lam (x (forall (C *) (-> C (-> C C))))
   (if x
-    (tlam (C *) (lam (yes C) (lam (no C) yes)))
+    (app (lam (y (forall (C *) (-> C (-> C C)))) x) x)
     (tlam (C *) (lam (yes C) (lam (no C) no)))))
