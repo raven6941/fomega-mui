@@ -284,8 +284,9 @@ two-node identity term. `normalFormExp` recursively inspects all seven cases
 and rejects term, type-application, and fold/unfold redexes; CI checks
 representative terms including a redex under a binder. This predicate does
 not classify type-level redexes inside annotations or eta-normality. The
-milestone remains open for a derivation-by-derivation quoter audit and broader
-artifact validation. See
+normal-form suite also rejects a type-application redex beneath a type
+abstraction. The milestone remains open for a derivation-by-derivation quoter
+audit and broader artifact validation. See
 [`docs/object-language-size.md`](docs/object-language-size.md) and
 [`docs/object-language-normal-form.md`](docs/object-language-normal-form.md).
 

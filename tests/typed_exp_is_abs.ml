@@ -811,6 +811,10 @@ let () =
   in
   let redex_under_abs = Lam ("normal-outer", base,
       App (source_identity, Var "normal-outer")) in
+  let redex_under_tabs = TyLam ("NormalX", Star,
+      TyApp (TyLam ("NormalY", Star,
+        Lam ("normal-x", TVar "NormalY", Var "normal-x")),
+        TVar "NormalX")) in
   List.iter (fun (label, source, expected) ->
     check_normality label source expected
   ) ["identity", source_identity, true;
@@ -818,6 +822,7 @@ let () =
      "polymorphic identity", source_poly_identity, true;
      "type-application redex", source_type_application, false;
      "redex beneath abstraction", redex_under_abs, false;
+     "type-application redex beneath type abstraction", redex_under_tabs, false;
      "fold", source_fold, true;
      "unfold-of-fold redex", source_unfold, false];
   print_endline "matchExp, matchAbs, Exp size and normal-form analysis, typed application elaboration, library let/if/when, Church pair, iso-recursive Maybe/List, seven Exp cases, quotation, and isAbs checks passed."
