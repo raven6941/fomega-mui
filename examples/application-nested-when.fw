@@ -1,0 +1,6 @@
+(app
+  (lam (flag (forall (C *) (-> C (-> C C)))) flag)
+  (when
+    (tlam (C *) (lam (yes C) (lam (no C) yes)))
+    (tlam (C *) (lam (yes C) (lam (no C) no))))
+)

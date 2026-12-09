@@ -1,0 +1,12 @@
+(if
+  (tlam (C *) (lam (yes C) (lam (no C) yes)))
+  (if
+    (tlam (C *) (lam (yes C) (lam (no C) no)))
+    (tlam (C *) (lam (yes C) (lam (no C) no)))
+    (when
+      (tlam (C *) (lam (yes C) (lam (no C) yes)))
+      (tlam (C *) (lam (yes C) (lam (no C) yes)))))
+  (when
+    (tlam (C *) (lam (yes C) (lam (no C) yes)))
+    (tlam (C *) (lam (yes C) (lam (no C) no))))
+)

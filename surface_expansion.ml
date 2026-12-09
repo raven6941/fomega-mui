@@ -14,11 +14,16 @@ let eval_expansion fuel term =
   try Calculus.eval_with_fuel fuel term with
   | Calculus.Evaluation_fuel_exhausted -> raise Expansion_fuel_exhausted
 
+let compile_closed_runner : (int -> string -> expr -> term * ty * bool) ref =
+  ref (fun _ _ _ -> failwith "surface expansion compiler is not initialized")
+
+let compile_closed ?(fuel = 1_000_000) label syntax =
+  !compile_closed_runner fuel label syntax
+
 (* The object-language expander produces an Exp value. Until an object-language
    unquoter is available, this bootstrap bridge checks that value against the
    host's known let desugaring and returns that core term for execution. *)
 let expand_let ?(fuel = 1_000_000) label syntax =
-  let host_expansion = Parser.term syntax in
   let binder, annotation, rhs_syntax, body_syntax =
     match syntax with
     | EList [EAtom "let"; EList [EAtom binder; annotation; rhs]; body] ->
@@ -26,19 +31,22 @@ let expand_let ?(fuel = 1_000_000) label syntax =
     | _ -> failwith (label ^ ": expected a let binding")
   in
   let a = Parser.ty annotation in
-  let rhs = Parser.term rhs_syntax in
-  let rhs_ty = Calculus.type_of [] [] rhs in
+  let rhs, rhs_ty, _ = compile_closed ~fuel label rhs_syntax in
   if not (Calculus.type_equal a rhs_ty) then
     failwith (label ^ ": annotation disagrees with rhs type");
-  let b, continuation = match body_syntax with
+  let check_host_application_body () =
+    let body = Parser.term body_syntax in
+    ignore (Calculus.type_of [] [] (App (Lam (binder, a, body), rhs)))
+  in
+  let b, continuation, core_body = match body_syntax with
     | EAtom name when name = binder ->
         a, TyLam ("V", kstarfun,
-          Lam ("let-bound", pexp_ty (TVar "V") a, Var "let-bound"))
+          Lam ("let-bound", pexp_ty (TVar "V") a, Var "let-bound")),
+        Var binder
     | EList [EAtom "app"; EAtom fn; arg_syntax] when fn = binder ->
         (match Calculus.normalize rhs_ty with
          | Arrow (arg_ty, result_ty) ->
-             let arg = Parser.term arg_syntax in
-             let arg_actual = Calculus.type_of [] [] arg in
+             let arg, arg_actual, _ = compile_closed ~fuel label arg_syntax in
              if not (Calculus.type_equal arg_ty arg_actual) then
                failwith (label ^ ": let body argument has the wrong type");
              let arg_repr = quote_exp arg in
@@ -46,8 +54,9 @@ let expand_let ?(fuel = 1_000_000) label syntax =
              TyLam ("V", kstarfun,
                Lam ("let-function", pexp_ty (TVar "V") a,
                  make_app (TVar "V") arg_ty result_ty (Var "let-function")
-                   (TyApp (arg_repr, TVar "V"))))
-         | _ -> ignore (Calculus.type_of [] [] host_expansion);
+                   (TyApp (arg_repr, TVar "V")))),
+             App (Var binder, arg)
+         | _ -> check_host_application_body ();
              failwith (label ^ ": application body requires a function rhs"))
     | EList [EAtom "lam"; EList [EAtom y; y_annotation];
         EList [EAtom "app"; EAtom fn; EAtom argument]]
@@ -63,8 +72,9 @@ let expand_let ?(fuel = 1_000_000) label syntax =
                  make_abs (TVar "V") y_ty result_ty
                    (Lam (y, pexp_ty (TVar "V") y_ty,
                      make_app (TVar "V") arg_ty result_ty
-                       (Var "let-function") (Var y)))))
-         | _ -> ignore (Calculus.type_of [] [] host_expansion);
+                       (Var "let-function") (Var y))))),
+             Lam (y, y_ty, App (Var binder, Var y))
+         | _ -> check_host_application_body ();
              failwith (label ^ ": lambda application body requires a function rhs"))
     | EList [EAtom "lam"; EList [EAtom y; y_annotation]; EAtom body]
       when y = binder && body = y ->
@@ -73,9 +83,11 @@ let expand_let ?(fuel = 1_000_000) label syntax =
         TyLam ("V", kstarfun,
           Lam ("shadowed-let", pexp_ty (TVar "V") a,
             make_abs (TVar "V") y_ty y_ty
-              (Lam (y, pexp_ty (TVar "V") y_ty, Var y))))
+              (Lam (y, pexp_ty (TVar "V") y_ty, Var y)))),
+        Lam (y, y_ty, Var y)
     | _ -> failwith (label ^ ": unsupported let body in this bootstrap bridge")
   in
+  let host_expansion = App (Lam (binder, a, core_body), rhs) in
   let rhs_repr = quote_exp rhs in
   let object_syntax =
     apps (TyApp (TyApp (make_let_syntax, a), b)) [rhs_repr; continuation]
@@ -129,12 +141,12 @@ let expand_if ?(fuel = 1_000_000) label syntax =
     | EList [EAtom "if"; condition; yes; no] -> condition, yes, no
     | _ -> failwith (label ^ ": expected an if form")
   in
-  let condition = Parser.term condition_syntax in
-  let yes = Parser.term yes_syntax and no = Parser.term no_syntax in
-  if not (Calculus.type_equal (Calculus.type_of [] [] condition) bool_ty) then
+  let condition, condition_type, _ = compile_closed ~fuel label condition_syntax in
+  let yes, result_type, _ = compile_closed ~fuel label yes_syntax in
+  let no, no_type, _ = compile_closed ~fuel label no_syntax in
+  if not (Calculus.type_equal condition_type bool_ty) then
     failwith (label ^ ": if condition must have type Bool");
-  let result_type = Calculus.type_of [] [] yes in
-  if not (Calculus.type_equal result_type (Calculus.type_of [] [] no)) then
+  if not (Calculus.type_equal result_type no_type) then
     failwith (label ^ ": if branches must have the same type");
   let syntax_node =
     apps (TyApp (make_if_syntax, result_type))
@@ -149,10 +161,11 @@ let expand_when ?(fuel = 1_000_000) label syntax =
     | EList [EAtom "when"; condition; body] -> condition, body
     | _ -> failwith (label ^ ": expected a when form")
   in
-  let condition = Parser.term condition_syntax and body = Parser.term body_syntax in
-  if not (Calculus.type_equal (Calculus.type_of [] [] condition) bool_ty) then
+  let condition, condition_type, _ = compile_closed ~fuel label condition_syntax in
+  let body, body_type, _ = compile_closed ~fuel label body_syntax in
+  if not (Calculus.type_equal condition_type bool_ty) then
     failwith (label ^ ": when condition must have type Bool");
-  if not (Calculus.type_equal (Calculus.type_of [] [] body) bool_ty) then
+  if not (Calculus.type_equal body_type bool_ty) then
     failwith (label ^ ": when body must have type Bool");
   let object_expansion = apps when_expander [quote_exp condition; quote_exp body] in
   let core_program = App (App (TyApp (condition, bool_ty), body), bool_term false) in
@@ -164,3 +177,38 @@ let try_expand ?(fuel = 1_000_000) label syntax =
   | EList (EAtom "if" :: _) -> Some (expand_if ~fuel label syntax)
   | EList (EAtom "when" :: _) -> Some (expand_when ~fuel label syntax)
   | _ -> None
+
+let rec contains_surface_extension = function
+  | EList (EAtom ("let" | "if" | "when") :: _) -> true
+  | EList forms -> List.exists contains_surface_extension forms
+  | _ -> false
+
+let compile_closed_impl fuel label syntax =
+  match try_expand ~fuel label syntax with
+  | Some result -> result.core_program, result.result_type, true
+  | None ->
+      let term, had_nested_expansion = match syntax with
+        | EList [EAtom "app"; fn; arg] ->
+            let fn, _, fn_expanded = compile_closed ~fuel label fn in
+            let arg, _, arg_expanded = compile_closed ~fuel label arg in
+            App (fn, arg), fn_expanded || arg_expanded
+        | EList [EAtom "tapp"; fn; arg] ->
+            let fn, _, expanded = compile_closed ~fuel label fn in
+            TyApp (fn, Parser.ty arg), expanded
+        | EList [EAtom "fold"; family; index; payload] ->
+            let payload, _, expanded = compile_closed ~fuel label payload in
+            Fold (Parser.ty family, Parser.ty index, payload), expanded
+        | EList [EAtom "unfold"; family; index; payload] ->
+            let payload, _, expanded = compile_closed ~fuel label payload in
+            Unfold (Parser.ty family, Parser.ty index, payload), expanded
+        | EList [EAtom "fix"; index; fn] ->
+            let fn, _, expanded = compile_closed ~fuel label fn in
+            Parser.fix_term (Parser.ty index) fn, expanded
+        | EList (EAtom ("lam" | "tlam") :: _ as forms)
+          when contains_surface_extension (EList forms) ->
+            failwith (label ^ ": nested surface expansion under a binder requires an open-context bridge")
+        | _ -> Parser.term syntax, false
+      in
+      term, Calculus.type_of [] [] term, had_nested_expansion
+
+let () = compile_closed_runner := compile_closed_impl

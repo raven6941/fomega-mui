@@ -35,11 +35,13 @@ make
 ./bootstrap --trace-expansion --check examples/let-identity.fw
 ```
 
-For top-level `if`, `when`, and four `let` body shapes, the CLI runs the Fωμi
-expander and checks its `Exp` result against the trusted host lowering. The
-trace option reports that check. Execution still uses the host-lowered core
-term because an object-language unquoter has not been implemented yet; nested
-and module-local syntax expansion are not wired into this path.
+For `if`, `when`, and four `let` body shapes, the CLI runs the Fωμi expander
+and checks its `Exp` result against trusted host lowering. These forms can
+also appear in closed expression positions such as conditional branches,
+`let` right-hand sides, and application arguments. The trace option reports
+that check. Expansion under a binder and module-local syntax expansion are
+not wired into this path. Execution still uses the host-lowered core because
+an object-language unquoter has not been implemented yet.
 
 `--expansion-fuel STEPS FILE` bounds each object-language expansion evaluation
 used for checking the generated representation against the host lowering.
