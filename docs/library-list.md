@@ -30,3 +30,12 @@ values.
 This is library-level recursion and an observation demo, not source `data`
 syntax, a generated pattern matcher, or a claim that arbitrary recursive
 programs terminate.
+
+
+`examples/modules/list-filter-lib.fw` imports the shared fold library and defines
+`filter` as an ordinary term. Its step applies a predicate and uses the Church
+Boolean to choose between prepending the current element and retaining the
+accumulator unchanged. `list-filter-demo.fw` runs this over
+`[true; false; true]` with the identity predicate. CI typechecks the consumer and
+runs it using fuel-bounded weak-head evaluation. The demo currently returns the
+recursive list representation rather than printing host-language values.

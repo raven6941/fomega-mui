@@ -52,10 +52,10 @@ minimality or extensibility parity. Report those outcomes separately.
 | Criterion | Status | Current evidence |
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds full reduction, and `--weak-head --fuel` bounds the opt-in weak-head strategy. Rule correspondence and completeness against the artifact still need review. |
-| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, and recursive `List` encodings are library terms. Imported `Maybe`, `List.length`, `List.foldList`, and `List.map` modules run through the checked loader. General reader-defined forms and declaration syntax remain absent. |
+| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, and recursive `List` encodings are library terms. Imported `Maybe`, `List.length`, `List.foldList`, `List.map`, and `List.filter` modules run through the checked loader. General reader-defined forms and declaration syntax remain absent. |
 | Extensibility parity | Not demonstrated | OCaml test adapters recognize restricted `let`/`if` shapes and supply typed operands; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and Church-encoded `LetSyntax`/conditional expanders run as Fωμi terms; host adapters still recognize restricted forms, quote operands, create continuations, and invoke expanders. |
-| Compositionality | Early evidence | `list-map-lib.fw` imports `list-lib.fw`, defines `map` through `foldList`, and is imported transitively by consumers. This composes runtime term libraries through the host loader, not syntax extensions. |
+| Compositionality | Early evidence | `list-map-lib.fw` and `list-filter-lib.fw` import `list-lib.fw`, define operations through `foldList`, and are imported transitively by consumers. This composes runtime term libraries through the host loader, not syntax extensions. |
 | Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. Object-language `betaStep` and `weakHeadV` now cover the artifact's term-application, type-application, and unfold-of-fold weak-head cases. CI checks type indices, app-to-abstraction classification for term/type applications, and unfold-of-fold reduction. The branch-by-branch Figure 13 correspondence is now recorded in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
 comparison with executable coverage, not a semantic-equivalence proof.
@@ -415,7 +415,11 @@ states the reduction strategy and limits of that observation. Recursive list
 library function defined through `foldList` in the separate
 [`list-map-lib.fw`](examples/modules/list-map-lib.fw), which imports the List
 library. Consumers load that dependency transitively and inspect both mapped
-elements. This is runtime library composition, not syntax-extension composition.
+elements. `list-filter-lib.fw` now defines `filter` through `foldList`; its demo
+filters a three-element Boolean list using identity, typechecks the resulting
+`List Bool`, and executes under bounded weak-head evaluation. This is runtime
+library composition, not syntax-extension composition. GADT-like type refinement
+remains open.
 New module demos
 [`maybe-lib.fw`](examples/modules/maybe-lib.fw) and its `some`/`none` consumers
 define the recursive type operator, constructors, and eliminator as checked

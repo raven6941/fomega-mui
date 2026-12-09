@@ -45,6 +45,11 @@ grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/list-ma
 "$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/list-map-second.fw" >"$tmp/list-map-second.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/list-map-second.out"
 
+"$root/bootstrap" --check "$root/examples/modules/list-filter-demo.fw" >"$tmp/list-filter-check.out"
+grep -Fq ': (mu ' "$tmp/list-filter-check.out"
+"$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/list-filter-demo.fw" >"$tmp/list-filter.out"
+grep -Fq '[(forall C:*. (C -> (C -> C)))])' "$tmp/list-filter.out"
+
 if "$root/bootstrap" --check "$root/examples/unclosed-syntax.fw" >"$tmp/parse.out" 2>"$tmp/parse.err"; then
   echo 'unclosed syntax unexpectedly parsed' >&2
   exit 1

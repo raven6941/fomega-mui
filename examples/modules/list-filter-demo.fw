@@ -1,0 +1,10 @@
+(module
+  (import "list-filter-lib.fw")
+  (main
+    (app
+      (app (tapp filter Bool) (lam (value Bool) value))
+      (app
+        (app (tapp cons Bool) true)
+        (app
+          (app (tapp cons Bool) false)
+          (app (app (tapp cons Bool) true) (tapp nil Bool)))))))

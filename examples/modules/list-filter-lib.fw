@@ -1,0 +1,19 @@
+(module
+  (import "list-lib.fw")
+  (def filter
+    (forall (A *)
+      (-> (-> A Bool) (-> (tapp List A) (tapp List A))))
+    (tlam (A *)
+      (lam (keep (-> A Bool))
+        (lam (list (tapp List A))
+          (app
+            (app
+              (app (tapp (tapp foldList A) (tapp List A))
+                (lam (head A)
+                  (lam (tail (tapp List A))
+                    (app
+                      (app (tapp (app keep head) (tapp List A))
+                        (app (app (tapp cons A) head) tail))
+                      tail))))
+              (tapp nil A))
+            list))))))
