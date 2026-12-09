@@ -64,6 +64,7 @@ let () =
        Quotation.quote (bool_term false) then
     failwith "List eliminator failed to select the nil case";
   ignore (check "object-language matchTAbs" match_t_abs);
+  ignore (check "object-language Exp size fold" size_exp);
   ignore (check "object-language matchFold" match_fold);
   ignore (check "object-language recursive weak-head evaluator" weak_head);
   ignore (check "object-language eqApp" eq_app);
@@ -724,4 +725,80 @@ let () =
      "nested higher-kinded abstraction", source_nested_higher_kind_identity;
      "fold", source_fold;
      "unfold", source_unfold];
-  print_endline "matchExp, matchAbs, typed application elaboration, library let/if/when, Church pair, iso-recursive Maybe/List, seven Exp cases, quotation, and isAbs checks passed."
+  let bool_not = Lam ("size-not", bool_ty,
+      TyLam ("SizeBoolC", Star,
+        Lam ("size-not-yes", TVar "SizeBoolC",
+          Lam ("size-not-no", TVar "SizeBoolC",
+            apps (TyApp (Var "size-not", TVar "SizeBoolC"))
+              [Var "size-not-no"; Var "size-not-yes"])))) in
+  let measure_size source =
+    let source_ty = Calculus.type_of [] [] source in
+    App (TyApp (size_exp, source_ty), quote_exp source)
+  in
+  let observe_bool boolean =
+    let observed = apps (TyApp (boolean, bool_ty))
+        [bool_term true; bool_term false] in
+    Calculus.eval_weak_head_with_fuel 1_000_000 observed
+  in
+  let size_parity label source =
+    let measured = measure_size source in
+    let parity = apps (TyApp (measured, bool_ty))
+        [bool_not; bool_term false] in
+    try
+      observe_bool parity
+    with
+    | Calculus.Evaluation_fuel_exhausted ->
+        failwith ("object-language Exp size exhausted fuel for " ^ label)
+  in
+  let nested_constant = Lam ("size-outer", bool_ty,
+      Lam ("size-inner", bool_ty, Var "size-outer")) in
+  List.iter (fun (label, source, expected_odd) ->
+    let expected = bool_term expected_odd in
+    let actual = size_parity label source in
+    if actual <> expected then
+      failwith ("object-language Exp size parity failed for " ^ label
+        ^ ": " ^ string_of_term actual)
+  ) ["term abstraction and variable", source_identity, false;
+     "nested abstractions", nested_constant, true;
+     "term application", source_application, true;
+     "type abstraction", source_poly_identity, true;
+     "type application", source_type_application, false;
+     "fold", source_fold, true;
+     "unfold", source_unfold, false];
+  let nat_pair first second =
+    apps (tyapps pair_constructor [exp_nat_ty; exp_nat_ty]) [first; second]
+  in
+  let nat_second pair =
+    App (tyapps (pair_project false) [exp_nat_ty; exp_nat_ty], pair)
+  in
+  let nat_predecessor =
+    let pair_type = pair_ty exp_nat_ty exp_nat_ty in
+    let next = Lam ("nat-pair-state", pair_type,
+        let second = nat_second (Var "nat-pair-state") in
+        nat_pair second (App (exp_nat_succ, second))) in
+    let start = nat_pair exp_nat_zero exp_nat_zero in
+    Lam ("nat-number", exp_nat_ty,
+      let shifted = apps (TyApp (Var "nat-number", exp_nat_ty)) [next; start] in
+      App (tyapps (pair_project true) [exp_nat_ty; exp_nat_ty], shifted))
+  in
+  let nat_is_zero number =
+    apps (TyApp (number, bool_ty))
+      [Lam ("nat-zero-step", bool_ty, bool_term false); bool_term true]
+  in
+  let nat_subtract left right =
+    apps (TyApp (right, exp_nat_ty)) [nat_predecessor; left]
+  in
+  let bool_and left right =
+    apps (TyApp (left, bool_ty)) [right; bool_term false]
+  in
+  let exact_nat_equal left right =
+    bool_and (nat_is_zero (nat_subtract left right))
+      (nat_is_zero (nat_subtract right left))
+  in
+  let two = App (exp_nat_succ, App (exp_nat_succ, exp_nat_zero)) in
+  let exact_size_two = observe_bool (exact_nat_equal
+      (measure_size source_identity) two) in
+  if exact_size_two <> bool_term true then
+    failwith ("object-language Exp size did not count identity as two nodes: "
+      ^ string_of_term exact_size_two);
+  print_endline "matchExp, matchAbs, Exp size, typed application elaboration, library let/if/when, Church pair, iso-recursive Maybe/List, seven Exp cases, quotation, and isAbs checks passed."

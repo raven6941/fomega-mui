@@ -56,7 +56,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | Extensibility parity | Not demonstrated | [`docs/trusted-boundary.md`](docs/trusted-boundary.md) inventories the current kernel, host bridge, and module-loader responsibilities. The CLI/host bridge recognizes restricted `let`/`if`/`when` forms and supplies typed operands; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, Church-encoded `LetSyntax`/`IfSyntax`, and a `when` expander built by calling the `if` expander run as Fωμi terms; host bridge code still recognizes restricted forms, quotes operands, and invokes expanders. |
 | Compositionality | Early evidence | `when` composes the object-language `if` expander; `list-map-lib.fw` and `list-filter-lib.fw` build on `foldList`; and `query-lib.fw` composes filtering and mapping as an ordinary module-authored DSL. These are runtime library compositions, not independently authored syntax-extension modules or user/standard-library parity. |
-| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and recursive `Expr A` uses equality witnesses for Nat/Bool literals and addition. CI checks type preservation, addition parity, rejection of an integer literal at `Expr Bool`, and rejection of a Boolean child passed to `Add`. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. The branch-by-branch Figure 13 correspondence is now recorded in
+| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and recursive `Expr A` uses equality witnesses for Nat/Bool literals and addition. Object-language `sizeExp` folds over all seven represented term constructors. CI checks its parity across constructor examples and checks the exact size of identity; it also checks type preservation, addition parity, rejection of an integer literal at `Expr Bool`, and rejection of a Boolean child passed to `Add`. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. The branch-by-branch Figure 13 correspondence is now recorded in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
 comparison with executable coverage, not a semantic-equivalence proof. The
 meta-level quoter recursively generates `T_K` inhabitants and supports higher
@@ -277,8 +277,11 @@ the guard rejects it. The dissertation's §3.5 quoter is itself meta-level and
 derivation-guided; this traversal is an AST-guided analogue. It constructs
 `T_K` and quantifier witnesses for arbitrary kinds, tested at `*→*` and
 `(*→*)→(*→*)`. The evaluator portion is reproduced as a branch-corresponding
-weak-head fragment. The milestone remains open for a derivation-by-derivation
-quoter audit and broader artifact validation.
+weak-head fragment. The ordinary object-language `sizeExp` operation counts
+represented syntax nodes by folding over all seven constructors. CI checks
+parity for examples covering every constructor and the exact count for the
+two-node identity term. The milestone remains open for a derivation-by-
+derivation quoter audit and broader artifact validation.
 
 **Work**
 

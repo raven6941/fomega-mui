@@ -645,6 +645,114 @@ let match_exp =
           TyApp (Unfold (pexp_f (TVar "V"), TVar "A", representation),
             TVar "R")))))
 
+(* Church numerals are used as a library result type for structural syntax
+   measurements. *)
+let exp_nat_ty = Forall ("ExpNat", Star,
+    arrow (arrow (TVar "ExpNat") (TVar "ExpNat"))
+      (arrow (TVar "ExpNat") (TVar "ExpNat")))
+
+let exp_nat_zero = TyLam ("ExpNatN", Star,
+    Lam ("ExpNatSucc", arrow (TVar "ExpNatN") (TVar "ExpNatN"),
+      Lam ("ExpNatZero", TVar "ExpNatN", Var "ExpNatZero")))
+
+let exp_nat_succ = Lam ("ExpNatPred", exp_nat_ty,
+    TyLam ("ExpNatN", Star,
+      Lam ("ExpNatStep", arrow (TVar "ExpNatN") (TVar "ExpNatN"),
+        Lam ("ExpNatStart", TVar "ExpNatN",
+          App (Var "ExpNatStep",
+            apps (TyApp (Var "ExpNatPred", TVar "ExpNatN"))
+              [Var "ExpNatStep"; Var "ExpNatStart"])))))
+
+let exp_nat_add = Lam ("ExpNatLeft", exp_nat_ty,
+    Lam ("ExpNatRight", exp_nat_ty,
+      TyLam ("ExpNatN", Star,
+        Lam ("ExpNatStep", arrow (TVar "ExpNatN") (TVar "ExpNatN"),
+          Lam ("ExpNatStart", TVar "ExpNatN",
+            apps (TyApp (Var "ExpNatLeft", TVar "ExpNatN"))
+              [Var "ExpNatStep";
+               apps (TyApp (Var "ExpNatRight", TVar "ExpNatN"))
+                 [Var "ExpNatStep"; Var "ExpNatStart"]])))))
+
+let exp_size_v = constant_op exp_nat_ty
+
+(* Object-language size fold over PExp. Term abstractions are opened with a
+   dummy represented variable; type abstractions are mapped through UnderAll
+   and opened with their supplied StripAll witness. The input is a closed Exp
+   wrapper, so this counts its complete represented term. *)
+let size_exp_pexp =
+  let a = TVar "SizeA" and v = exp_size_v in
+  let size_type = Forall ("SizeA", Star,
+      arrow (pexp_ty v (TVar "SizeA")) exp_nat_ty) in
+  let self = Var "size-self" in
+  let size_at ty representation = App (TyApp (self, ty), representation) in
+  let add_one amount = App (exp_nat_succ, amount) in
+  let add_sizes left right = App (App (exp_nat_add, left), right) in
+  let on_var = Lam ("size-variable", TApp (v, a), add_one exp_nat_zero) in
+  let on_abs = TyLam ("SizeA1", Star,
+      TyLam ("SizeA2", Star,
+        Lam ("size-abs-equality",
+          eq_ty (arrow (TVar "SizeA1") (TVar "SizeA2")) a,
+          Lam ("size-abs-body",
+            arrow (pexp_ty v (TVar "SizeA1"))
+              (pexp_ty v (TVar "SizeA2")),
+            add_one
+              (size_at (TVar "SizeA2")
+                (App (Var "size-abs-body",
+                  make_var v (TVar "SizeA1") exp_nat_zero))))))) in
+  let on_app = TyLam ("SizeArg", Star,
+      Lam ("size-app-function", pexp_ty v (arrow (TVar "SizeArg") a),
+        Lam ("size-app-argument", pexp_ty v (TVar "SizeArg"),
+          add_one (add_sizes
+            (size_at (arrow (TVar "SizeArg") a) (Var "size-app-function"))
+            (size_at (TVar "SizeArg") (Var "size-app-argument")))))) in
+  let on_tabs = Lam ("size-tabs-isAll", is_all_ty a,
+      Lam ("size-tabs-strip", strip_all_ty a,
+        Lam ("size-tabs-under", under_all_ty a,
+          Lam ("size-tabs-body", all_ty id_op (pexp_family v) a,
+            let map_size = TyLam ("SizeMapX", Star,
+                Lam ("size-map-expression", pexp_ty v (TVar "SizeMapX"),
+                  size_at (TVar "SizeMapX") (Var "size-map-expression"))) in
+            let mapped_body = apps
+                (tyapps (Var "size-tabs-under")
+                  [pexp_family v; constant_op exp_nat_ty])
+                [map_size; Var "size-tabs-body"] in
+            let opened = App (TyApp (Var "size-tabs-strip", exp_nat_ty), mapped_body) in
+            add_one opened)))) in
+  let on_tapp = TyLam ("SizeTApp", Star,
+      Lam ("size-tapp-isAll", is_all_ty (TVar "SizeTApp"),
+        Lam ("size-tapp-inst", inst_ty (TVar "SizeTApp") a,
+          Lam ("size-tapp-body", pexp_ty v (TVar "SizeTApp"),
+            add_one (size_at (TVar "SizeTApp") (Var "size-tapp-body")))))) in
+  let on_fold = TyLam ("SizeFoldF", kmuop,
+      TyLam ("SizeFoldA", Star,
+        Lam ("size-fold-equality",
+          eq_ty (TMu (TVar "SizeFoldF", TVar "SizeFoldA")) a,
+          Lam ("size-fold-body",
+            pexp_ty v (mu_unfolded (TVar "SizeFoldF") (TVar "SizeFoldA")),
+            add_one (size_at
+              (mu_unfolded (TVar "SizeFoldF") (TVar "SizeFoldA"))
+              (Var "size-fold-body")))))) in
+  let on_unfold = TyLam ("SizeUnfoldF", kmuop,
+      TyLam ("SizeUnfoldA", Star,
+        Lam ("size-unfold-equality",
+          eq_ty (mu_unfolded (TVar "SizeUnfoldF") (TVar "SizeUnfoldA")) a,
+          Lam ("size-unfold-body",
+            pexp_ty v (TMu (TVar "SizeUnfoldF", TVar "SizeUnfoldA")),
+            add_one (size_at
+              (TMu (TVar "SizeUnfoldF", TVar "SizeUnfoldA"))
+              (Var "size-unfold-body")))))) in
+  let matcher = App (TyApp (TyApp (match_exp, v), a), Var "size-expression") in
+  let folded = apps (TyApp (matcher, exp_nat_ty))
+      [on_var; on_abs; on_app; on_tabs; on_tapp; on_fold; on_unfold] in
+  let function_body = Lam ("size-expression", pexp_ty v a, folded) in
+  Parser.fix_term size_type
+    (Lam ("size-self", size_type, TyLam ("SizeA", Star, function_body)))
+
+let size_exp = TyLam ("SizeA", Star,
+    Lam ("size-expression", exp_ty (TVar "SizeA"),
+      App (TyApp (size_exp_pexp, TVar "SizeA"),
+        TyApp (Var "size-expression", exp_size_v))))
+
 (* Artifact-style specialization of matchExp to the abstraction case. *)
 let match_abs =
   TyLam ("V", kstarfun,
