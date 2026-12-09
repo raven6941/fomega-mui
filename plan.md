@@ -52,11 +52,11 @@ minimality or extensibility parity. Report those outcomes separately.
 | Criterion | Status | Current evidence |
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds full reduction, and `--weak-head --fuel` bounds the opt-in weak-head strategy. Rule correspondence and completeness against the artifact still need review. |
-| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, and recursive `List` encodings are library terms. Imported `Maybe`, `List.length`, `List.foldList`, `List.map`, and `List.filter` modules run through the checked loader. General reader-defined forms and declaration syntax remain absent. |
+| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, recursive `List`, and indexed literal `Expr A` encodings are library terms. Imported `Maybe`, `List.length`, `List.foldList`, `List.map`, and `List.filter` modules run through the checked loader. General reader-defined forms and declaration syntax remain absent. |
 | Extensibility parity | Not demonstrated | OCaml test adapters recognize restricted `let`/`if` shapes and supply typed operands; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, Church-encoded `LetSyntax`/`IfSyntax`, and a `when` expander built by calling the `if` expander run as Fωμi terms; host test adapters still recognize restricted forms, quote operands, and invoke expanders. |
 | Compositionality | Early evidence | `when` composes the object-language `if` expander, and `list-map-lib.fw`/`list-filter-lib.fw` compose through `foldList`. These are small demonstrations, not independently authored syntax-extension modules or user/standard-library parity. |
-| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. Object-language `betaStep` and `weakHeadV` now cover the artifact's term-application, type-application, and unfold-of-fold weak-head cases. CI checks type indices, app-to-abstraction classification for term/type applications, and unfold-of-fold reduction. The branch-by-branch Figure 13 correspondence is now recorded in
+| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and the indexed `Expr A` literal eliminator uses equality transport. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. CI checks those reductions, application type indices, and rejection of an integer literal at `Expr Bool`. The branch-by-branch Figure 13 correspondence is now recorded in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
 comparison with executable coverage, not a semantic-equivalence proof.
 Object-language quotation remains outstanding. |
@@ -66,7 +66,8 @@ An imported `Maybe` library now defines a recursive type operator, `none` and
 modules execute each eliminator branch; [`docs/library-maybe.md`](docs/library-maybe.md)
 records the encoding and its limits. This demonstrates checked module-level
 library code over `μ`, `fold`, and `unfold`, but it does not implement generated
-data declarations, pattern-matching syntax, GADTs, or object-language macros.
+data declarations, pattern-matching syntax, recursive GADT-like constructors,
+or CLI-dispatched object-language macros.
 
 ## Design principles
 
@@ -414,17 +415,17 @@ eliminator on empty/nonempty values. These library encodings add no kernel
 forms, but do not provide source-level `data` declarations. A `fix`-defined
 `List.length` is exercised through bounded weak-head evaluation, with parity
 observed using Church Booleans; [`docs/library-list.md`](docs/library-list.md)
-states the reduction strategy and limits of that observation. Recursive list
-`fold` and GADT-like type refinement remain open; `List.map` is now a recursive
-library function defined through `foldList` in the separate
+states the reduction strategy and limits of that observation. `List.foldList`,
+`List.map`, and `List.filter` are defined as library terms over the recursive
+list encoding. `List.map` is a recursive library function defined through
+`foldList` in the separate
 [`list-map-lib.fw`](examples/modules/list-map-lib.fw), which imports the List
 library. Consumers load that dependency transitively and inspect both mapped
 elements. `list-filter-lib.fw` now defines `filter` through `foldList`; its demo
 filters a three-element Boolean list using identity, typechecks the resulting
-`List Bool`, and executes under bounded weak-head evaluation. A negative filter client with
-an ill-typed predicate is rejected by the checked module loader. This is runtime
-library composition, not syntax-extension composition. GADT-like type refinement
-remains open.
+`List Bool`, and executes under bounded weak-head evaluation. A negative filter
+client with an ill-typed predicate is rejected by the checked module loader.
+This is runtime library composition, not syntax-extension composition.
 New module demos
 [`maybe-lib.fw`](examples/modules/maybe-lib.fw) and its `some`/`none` consumers
 define the recursive type operator, constructors, and eliminator as checked
@@ -480,7 +481,12 @@ introductions against an expected type, while `type_of` remains the inference
 entry point. `tests/elaboration_test.ml` checks positive examples for all three
 introduction forms and rejects forged result types, incompatible lambda/type
 lambda bodies, and a malformed fold payload. This establishes a small checked
-boundary primitive. The object-language `typed_apply_exp` also builds an
+boundary primitive. The indexed `Expr` library experiment also defines
+`Expr Nat` and `Expr Bool` literal constructors using Leibniz equality
+witnesses; its eliminator transports values to the requested index. CI evaluates
+a Boolean literal and rejects an integer literal declared at `Expr Bool`. This
+is an initial GADT-like library encoding, but it has no recursive expression
+constructors or source `data` syntax. The object-language `typed_apply_exp` also builds an
 `Exp B` application from `Exp (A -> B)` and `Exp A`; CI checks its result index,
 compares its output to the quoted core application, and rejects an argument at
 the wrong type index. This is an initial type-directed extension, not yet a
@@ -528,7 +534,8 @@ terms, module scope, bound-name shadowing, duplicate type/term names, unknown
 names, missing imports, cycles, and a malformed imported module whose parse
 error retains the imported path and line/column. Type constructors, syntax
 declarations, macro scopes, and source spans for expanded terms remain
-unimplemented. A separate
+unimplemented. The small indexed `Expr A` literal library is documented in
+[`docs/library-indexed-expr.md`](docs/library-indexed-expr.md). A separate
 `list-map-lib.fw` module imports `list-lib.fw`, defines `map` through its
 `foldList`, and is imported transitively by two consumers. This demonstrates
 composition of ordinary term libraries through host substitution, not
