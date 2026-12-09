@@ -26,6 +26,7 @@ type loaded = {
   main : term option;
   main_syntax : expr option;
   main_origin : (string * Parser.span) option;
+  main_expansion_traces : string list;
 }
 
 exception Module_error of string
@@ -313,6 +314,7 @@ let expand_syntax path definitions source =
          | [] -> ")"
          | _ -> "; definitions: " ^ String.concat " -> " definitions ^ ")")
   in
+  let expansion_traces = ref [] in
   let spend trace name =
     decr fuel;
     if !fuel < 0 then fail path ("syntax expansion fuel exhausted near " ^ name ^
@@ -379,12 +381,18 @@ let expand_syntax path definitions source =
              if not (match_pattern bindings rule.syntax_pattern expression) then
                fail path ("syntax " ^ name ^ " does not match " ^ debug_expr expression ^
                  trace_suffix (trace @ [name]));
+             expansion_traces := !expansion_traces @ [trace @ [name]];
              expand (trace @ [name]) (instantiate trace rule !bindings)
          | None -> EList (List.map (expand trace) forms))
     | EList forms -> EList (List.map (expand trace) forms)
     | atom -> atom
   in
-  expand [] source
+  let expanded = expand [] source in
+  let trace_text trace =
+    let suffix = trace_suffix trace in
+    String.sub suffix 2 (String.length suffix - 3)
+  in
+  expanded, List.map trace_text !expansion_traces
 
 let expand_data_form path name parameter_forms constructor_forms =
   let parameters = List.map (function
@@ -571,6 +579,7 @@ let rec load_internal stack path =
   let main = ref None in
   let main_syntax = ref None in
   let main_origin = ref None in
+  let main_expansion_traces = ref [] in
   let current_main_origin = ref None in
   let current_form_span = ref None in
   let saw_main = ref false in
@@ -765,7 +774,7 @@ let rec load_internal stack path =
          | Some _ -> fail path ("duplicate object syntax declaration " ^ name)
          | None -> object_syntax_definitions := !object_syntax_definitions @ [source])
     | EList [EAtom "main"; expression] ->
-        let expression =
+        let expression, expansion_traces =
           try expand_syntax path !syntax_definitions expression with
           | (Failure message | Module_error message) ->
               let prefix = match !current_main_origin with
@@ -782,6 +791,7 @@ let rec load_internal stack path =
                 else message
               in failwith (prefix ^ message)
         in
+        main_expansion_traces := expansion_traces;
         let expression = List.fold_left
             (fun expression (name, value) ->
               substitute_surface_term name value expression)
@@ -831,7 +841,8 @@ let rec load_internal stack path =
   { definitions = !definitions; type_definitions = !type_definitions;
     syntax_definitions = !syntax_definitions;
     object_syntax_definitions = !object_syntax_definitions;
-    main = !main; main_syntax = !main_syntax; main_origin = !main_origin }
+    main = !main; main_syntax = !main_syntax; main_origin = !main_origin;
+    main_expansion_traces = !main_expansion_traces }
 
 let load_file path =
   let loaded = load_internal [] path in
@@ -846,4 +857,8 @@ let load_file path =
            | Some (source, span) -> Printf.sprintf "%s:%d:%d: " source
                span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column
            | None -> path ^ ": "
-         in raise (Module_error (location ^ "main: " ^ message)))
+         in
+         let traces = match loaded.main_expansion_traces with
+           | [] -> ""
+           | traces -> " (" ^ String.concat "; " traces ^ ")"
+         in raise (Module_error (location ^ "main: " ^ message ^ traces)))

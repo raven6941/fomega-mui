@@ -64,8 +64,10 @@ main. Module syntax-template failures now include the source span of the main
 call alongside the nested macro-name trace and the source locations of each
 participating syntax definition. The span attached to a module main is
 currently the whole expression; generated syntax nodes do not yet preserve
-per-node origins through typechecking. These diagnostics provide a trace for
-expansion failures, not complete provenance propagation.
+per-node origins through typechecking. When a successful macro expansion later
+fails module typechecking, the root call and participating definition trace
+are retained on the module main diagnostic. This remains a root-level trace,
+not complete provenance propagation for nested generated nodes.
 
 ## Compilation sessions
 

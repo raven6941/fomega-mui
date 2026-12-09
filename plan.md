@@ -83,7 +83,9 @@ origin records to each syntax node. The diagnostic increments now attach the
 module main call-site span and syntax-definition source locations to nested
 template failures while retaining their macro-name trace; they still report
 trace metadata only for failures rather than carrying per-node origins through
-generated syntax and typechecking.
+generated syntax and typechecking. A follow-on regression now also requires
+that this trace survive successful syntax expansion followed by a core
+typechecking failure.
 PR #75 moves the mutable surface registry into a fresh per-compilation session.
 PR #76 snapshots syntax definitions' visible term/type environments, resolves
 template helpers before inserting caller operands, and includes a macro-name
