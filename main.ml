@@ -1,22 +1,30 @@
 open Syntax
 
-let run ?fuel ?(weak_head = false) ~evaluate filename =
+let run ?fuel ?(weak_head = false) ?(trace_expansion = false) ~evaluate filename =
   let ic = open_in filename in
   let input = really_input_string ic (in_channel_length ic) in
   close_in ic;
   let syntax = Parser.parse input in
-  let t, ty = match syntax with
+  let t, ty, expanded_by_object_language = match syntax with
     | EList (EAtom "module" :: _) ->
         let loaded, ty = Module_system.load_file filename in
-        (match loaded.Module_system.main with
-         | Some main -> main, ty
-         | None -> failwith "module has no main expression")
+        let term = match loaded.Module_system.main with
+          | Some main -> main
+          | None -> failwith "module has no main expression"
+        in
+        term, ty, false
     | _ ->
-        let term = Parser.term syntax in
-        term, Calculus.type_of [] [] term
+        (match Surface_expansion.try_expand_let filename syntax with
+         | Some result -> result.Surface_expansion.core_program,
+             result.Surface_expansion.result_type, true
+         | None ->
+             let term = Parser.term syntax in
+             term, Calculus.type_of [] [] term, false)
   in
   let ty = Calculus.normalize ty in
   Printf.printf "%s : %s\n" (string_of_term t) (string_of_ty ty);
+  if trace_expansion && expanded_by_object_language then
+    print_endline "Fωμi let expander: verified typed Exp result against host lowering";
   if evaluate then
     let value = match weak_head, fuel with
       | true, Some budget -> Calculus.eval_weak_head_with_fuel budget t
@@ -60,9 +68,13 @@ let () =
         if fuel < 0 then failwith "evaluation fuel must be nonnegative";
         run ~fuel ~evaluate:true filename
     | [_; "--check"; filename] -> run ~evaluate:false filename
+    | [_; "--trace-expansion"; filename] ->
+        run ~trace_expansion:true ~evaluate:true filename
+    | [_; "--trace-expansion"; "--check"; filename] ->
+        run ~trace_expansion:true ~evaluate:false filename
     | [_; "--is-abstraction"; filename] -> run_is_abs filename
     | [_; "--quote-roundtrip"; filename] -> run_quote_roundtrip filename
-    | _ -> Printf.printf "typed calculus bootstrap (Fωμi core)\nusage: %s [--check|--is-abstraction|--quote-roundtrip|--fuel STEPS|--weak-head [--fuel STEPS]] FILE\n" Sys.argv.(0)
+    | _ -> Printf.printf "typed calculus bootstrap (Fωμi core)\nusage: %s [--check|--trace-expansion|--is-abstraction|--quote-roundtrip|--fuel STEPS|--weak-head [--fuel STEPS]] FILE\n" Sys.argv.(0)
   with
   | Parser.Parse_error message -> prerr_endline ("error: " ^ message); exit 1
   | Module_system.Module_error message -> prerr_endline ("error: " ^ message); exit 1

@@ -32,7 +32,14 @@ make
 ./bootstrap examples/identity.fw
 ./bootstrap examples/typecase.fw
 ./bootstrap --check examples/fixpoint.fw
+./bootstrap --trace-expansion --check examples/let-identity.fw
 ```
+
+For four top-level `let` body shapes, the CLI runs the Fωμi expander and checks
+its `Exp` result against the trusted host lowering. The trace option reports
+that check. Execution still uses the host-lowered core term because an
+object-language unquoter has not been implemented yet; nested and module-local
+`let` expansion are not wired into this path.
 
 Evaluation uses full β-reduction and therefore may not terminate for programs
 using `fix`. `--check` checks a program without evaluating it. Use

@@ -122,6 +122,8 @@ grep -Fq '=> (lambda (id : (forall B:*. (B -> B))) id)' "$tmp/fold-unfold.out"
 "$root/bootstrap" "$root/examples/let-identity.fw" >"$tmp/let-identity.out"
 grep -Fq ': (forall B:*. (B -> B))' "$tmp/let-identity.out"
 grep -Fq '=> (Λ(B : *). (lambda (x : B) x))' "$tmp/let-identity.out"
+"$root/bootstrap" --trace-expansion --check "$root/examples/let-identity.fw" >"$tmp/let-expansion-trace.out"
+grep -Fq 'Fωμi let expander: verified typed Exp result against host lowering' "$tmp/let-expansion-trace.out"
 
 "$root/bootstrap" "$root/examples/let-apply.fw" >"$tmp/let-apply.out"
 grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/let-apply.out"
