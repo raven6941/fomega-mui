@@ -1,0 +1,7 @@
+(module
+  (def identity
+    (forall (A *) (-> A A))
+    (tlam (A *) (lam (x A) x)))
+  (def choose-true
+    (forall (C *) (-> C (-> C C)))
+    (tlam (C *) (lam (yes C) (lam (no C) yes)))))

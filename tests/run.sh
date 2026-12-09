@@ -38,6 +38,32 @@ if "$root/bootstrap" --check "$root/examples/unexpected-close.fw" >"$tmp/parse.o
 fi
 grep -Fq 'line 1, column 1: unexpected )' "$tmp/parse.err"
 
+"$root/bootstrap" --fuel 1000 "$root/examples/modules/main.fw" >"$tmp/module.out"
+grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/module.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/module.out"
+"$root/bootstrap" --check "$root/examples/modules/main.fw" >"$tmp/module-check.out"
+if grep -Fq '=>' "$tmp/module-check.out"; then
+  echo 'module --check unexpectedly evaluated its main expression' >&2
+  exit 1
+fi
+"$root/bootstrap" --fuel 1000 "$root/examples/modules/shadowing.fw" >"$tmp/module-shadow.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/module-shadow.out"
+
+expect_module_failure() {
+  file=$1
+  expected=$2
+  if "$root/bootstrap" --check "$root/examples/modules/$file" >"$tmp/module-failure.out" 2>"$tmp/module-failure.err"; then
+    echo "$file unexpectedly loaded" >&2
+    exit 1
+  fi
+  grep -Fq "$expected" "$tmp/module-failure.err"
+}
+
+expect_module_failure duplicate.fw 'duplicate declaration flag'
+expect_module_failure unknown-name.fw 'unbound term variable missing'
+expect_module_failure missing-import.fw 'not-found.fw'
+expect_module_failure cycle-a.fw 'cyclic module import'
+
 "$root/bootstrap" "$root/examples/capture-term.fw" >"$tmp/capture-term.out"
 grep -Fq '=> (lambda (y : (forall A:*. A)) (lambda (y_0 : (forall A:*. A)) y))' "$tmp/capture-term.out"
 

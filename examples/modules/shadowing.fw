@@ -1,0 +1,9 @@
+(module
+  (import "prelude.fw")
+  (def local-identity
+    (-> (forall (C *) (-> C (-> C C)))
+        (forall (C *) (-> C (-> C C))))
+    (lam (x (forall (C *) (-> C (-> C C)))) x))
+  (main
+    (app local-identity
+      choose-true)))

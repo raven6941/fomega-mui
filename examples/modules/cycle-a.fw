@@ -1,0 +1,3 @@
+(module
+  (import "cycle-b.fw")
+  (main x))

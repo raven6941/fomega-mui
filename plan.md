@@ -91,9 +91,10 @@ Object-language quotation remains outstanding. |
 
 The repository currently has an OCaml implementation of Fωμi's core forms:
 Fω kinds and polymorphic terms, iso-recursive types, `fold`/`unfold`,
-`Typecase`, and derived `fix` syntax. It reads one S-expression term per file.
-`make test` exercises the identity, Typecase, and fixpoint examples, and GitHub
-Actions runs those checks on pushes and pull requests. The CLI offers opt-in
+`Typecase`, and derived `fix` syntax. The generic S-expression reader feeds
+single terms and a partial module loader. `make test` exercises the identity,
+Typecase, fixpoint, representation, extension, and module examples; GitHub
+Actions runs the suite on pushes and pull requests. The CLI offers opt-in
 fuel-bounded full evaluation (`--fuel STEPS`) and CI verifies that the
 diverging derived fixpoint reports exhaustion.
 
@@ -479,6 +480,16 @@ The project can state exactly which components are trusted and demonstrate that
 library extensions cannot make an ill-typed core program pass the checker.
 
 ### 5. Generalize into a surface and module system
+
+**Progress:** The CLI can load `(module ...)` files containing relative
+`import`s, ordered typed term `def`s, and one final `main`. It checks each
+declaration before adding it to scope, rejects duplicate/forward references,
+expands earlier values using capture-avoiding substitution, and supports
+acyclic imports. CI exercises imported definitions, module scope, a bound-name
+shadowing case, duplicate declarations, unknown names, missing imports, and
+import cycles. Type declarations, syntax declarations, macro scopes, source
+spans through imports, and reusable user-authored library extensions remain
+unimplemented; this is not yet the planned module or macro system.
 
 **Work**
 

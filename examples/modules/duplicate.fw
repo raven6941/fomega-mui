@@ -1,0 +1,6 @@
+(module
+  (def flag (forall (C *) (-> C (-> C C)))
+    (tlam (C *) (lam (yes C) (lam (no C) yes))))
+  (def flag (forall (C *) (-> C (-> C C)))
+    (tlam (C *) (lam (yes C) (lam (no C) no))))
+  (main flag))

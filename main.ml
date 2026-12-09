@@ -4,8 +4,18 @@ let run ?fuel ~evaluate filename =
   let ic = open_in filename in
   let input = really_input_string ic (in_channel_length ic) in
   close_in ic;
-  let t = Parser.term (Parser.parse input) in
-  let ty = Calculus.normalize (Calculus.type_of [] [] t) in
+  let syntax = Parser.parse input in
+  let t, ty = match syntax with
+    | EList (EAtom "module" :: _) ->
+        let loaded, ty = Module_system.load_file filename in
+        (match loaded.Module_system.main with
+         | Some main -> main, ty
+         | None -> failwith "module has no main expression")
+    | _ ->
+        let term = Parser.term syntax in
+        term, Calculus.type_of [] [] term
+  in
+  let ty = Calculus.normalize ty in
   Printf.printf "%s : %s\n" (string_of_term t) (string_of_ty ty);
   if evaluate then
     let value = match fuel with
@@ -43,6 +53,7 @@ let () =
     | _ -> Printf.printf "typed calculus bootstrap (Fωμi core)\nusage: %s [--check|--is-abstraction|--quote-roundtrip|--fuel STEPS] FILE\n" Sys.argv.(0)
   with
   | Parser.Parse_error message -> prerr_endline ("error: " ^ message); exit 1
+  | Module_system.Module_error message -> prerr_endline ("error: " ^ message); exit 1
   | Calculus.Evaluation_fuel_exhausted ->
       prerr_endline "error: evaluation fuel exhausted"; exit 1
   | Calculus.Error message | Failure message -> prerr_endline ("error: " ^ message); exit 1

@@ -1,0 +1,6 @@
+(module
+  (import "prelude.fw")
+  (main
+    (app
+      (tapp identity (forall (C *) (-> C (-> C C))))
+      choose-true)))
