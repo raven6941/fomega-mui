@@ -41,7 +41,9 @@ also appear in closed expression positions such as conditional branches,
 `let` right-hand sides, and application arguments. The trace option reports
 that check. Expansion under a binder and module-local syntax expansion are
 not wired into this path. Execution still uses the host-lowered core because
-an object-language unquoter has not been implemented yet.
+an object-language unquoter has not been implemented yet. CI additionally
+runs the object-language weak-head evaluator on a generated conditional and
+checks its typed `Exp` result against the host-evaluated program.
 
 `--expansion-fuel STEPS FILE` bounds each object-language expansion evaluation
 used for checking the generated representation against the host lowering.

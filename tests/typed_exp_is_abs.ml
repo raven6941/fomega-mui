@@ -183,12 +183,31 @@ let () =
       failwith (path ^ ": expansion result did not retain its Exp index");
     let expected = if path = "examples/if-true.fw" then
         bool_term true else bool_term false in
+    if path = "examples/if-true.fw" then
+      Surface_expansion.verify_object_evaluation ~fuel:1_000_000 path
+        result.Surface_expansion.core_program result.Surface_expansion.result_type
+        result.Surface_expansion.object_expansion;
     if not (Quotation.quote
         (Calculus.eval result.Surface_expansion.core_program) =
         Quotation.quote (Calculus.eval expected)) then
       failwith (path ^ ": explicit conditional core evaluates incorrectly")
   in
   run_surface_if "examples/if-true.fw";
+  let conditional_result =
+    Surface_expansion.expand_if "examples/if-true.fw"
+      (Parser.parse (read_file "examples/if-true.fw"))
+  in
+  let rejects_wrong_object_result =
+    try
+      Surface_expansion.verify_object_evaluation ~fuel:1_000_000
+        "wrong-object-result" conditional_result.Surface_expansion.core_program
+        conditional_result.Surface_expansion.result_type (quote_exp (bool_term false));
+      false
+    with Failure message ->
+      message = "wrong-object-result: object-language Exp evaluation disagrees with host weak-head evaluation"
+  in
+  if not rejects_wrong_object_result then
+    failwith "object-language Exp evaluator failed to reject a mismatched result";
   run_surface_if "examples/if-false.fw";
   let run_surface_when path =
     let syntax = Parser.parse (read_file path) in

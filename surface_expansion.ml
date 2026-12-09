@@ -20,6 +20,24 @@ let compile_closed_runner : (int -> string -> expr -> term * ty * bool) ref =
 let compile_closed ?(fuel = 1_000_000) label syntax =
   !compile_closed_runner fuel label syntax
 
+let verify_object_evaluation ~fuel label core_program result_type object_expansion =
+  let identity_type_operator = TLam ("Decoded", Star, TVar "Decoded") in
+  let object_evaluation =
+    TyApp (App (TyApp (weak_head, result_type), object_expansion),
+      identity_type_operator)
+    |> Calculus.eval_weak_head_with_fuel fuel
+    |> eval_expansion fuel
+  in
+  let host_evaluation =
+    try Calculus.eval_weak_head_with_fuel fuel core_program with
+    | Calculus.Evaluation_fuel_exhausted -> raise Expansion_fuel_exhausted
+  in
+  let expected = quote_exp host_evaluation
+      |> fun exp -> TyApp (exp, identity_type_operator)
+      |> eval_expansion fuel in
+  if not (quotation_alpha_equal object_evaluation expected) then
+    failwith (label ^ ": object-language Exp evaluation disagrees with host weak-head evaluation")
+
 (* The object-language expander produces an Exp value. Until an object-language
    unquoter is available, this bootstrap bridge checks that value against the
    host's known let desugaring and returns that core term for execution. *)

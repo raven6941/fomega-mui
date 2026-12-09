@@ -376,7 +376,11 @@ conditionals, a macro in a `let` rhs, and a macro in an application argument.
 The adapter rejects extension forms beneath `lam`/`tlam` and does not dispatch
 module-local syntax. The runtime still executes host-lowered core because an
 object-language unquoter is missing; direct execution of generated `Exp`
-remains open.
+remains open. A CI experiment runs the object-language weak-head evaluator on
+the generated `if` representation and checks the resulting `Exp` against the
+host weak-head result at the identity representation family. This exercises
+object-language evaluation of generated syntax, while leaving the runtime
+bridge host-owned.
 
 Before designing a general macro API, establish the smallest end-to-end path
 for an Fωμi program to participate in expansion. Keep the reader and trusted
