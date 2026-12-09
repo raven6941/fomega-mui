@@ -364,13 +364,17 @@ minimal mechanism experiment, not yet a complete hygienic macro system.
 ### 3. Implement language capabilities as libraries
 
 **Progress:** The typed `let` builder and expander are ordinary Fωμi terms in
-`tests/typed_exp_is_abs.ml`; the previous milestone records the narrow surface
-invocation adapter and its host-only boundaries. CI typechecks a Church pair
-and an iso-recursive `Maybe` encoding with `Just`, `Nothing`, and an
-object-language eliminator. It executes both pair projections and both Maybe
-branches, comparing nameless results. These are library encodings without
-kernel additions. They do not yet provide source-level `data` declarations,
-recursive `List`, or GADT-like type refinement.
+`tests/typed_exp_is_abs.ml`; the previous milestone records its restricted
+surface invocation adapter and host-only boundaries. A second Church-encoded
+`if` syntax node and expander accepts typed condition/branch `Exp` values and
+returns `Exp A`. CI typechecks both result forms and compares their expanded
+representations with explicit core conditionals. The reader does not yet parse
+`if`, and core evaluation tests the corresponding explicit programs. CI also
+typechecks a Church pair and an iso-recursive `Maybe` encoding with `Just`,
+`Nothing`, and an object-language eliminator, then executes both pair
+projections and both Maybe branches. These library encodings add no kernel
+forms, but do not provide source-level `data` declarations, recursive `List`,
+or GADT-like type refinement.
 
 **Work**
 

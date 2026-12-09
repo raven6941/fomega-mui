@@ -4,6 +4,26 @@ let arrow a b = Arrow (a, b)
 let apps f xs = List.fold_left (fun fn x -> App (fn, x)) f xs
 let tyapps f xs = List.fold_left (fun fn x -> TyApp (fn, x)) f xs
 
+let quotation_alpha_equal left right =
+  let same_ty env left right = Calculus.alpha_equal env left right in
+  let rec same_repr env left right = match left, right with
+    | Quotation.RBound x, Quotation.RBound y -> x = y
+    | Quotation.RFree x, Quotation.RFree y -> x = y
+    | Quotation.RLam (a, body), Quotation.RLam (b, other) ->
+        same_ty env a b && same_repr env body other
+    | Quotation.RApp (f, a), Quotation.RApp (g, b) ->
+        same_repr env f g && same_repr env a b
+    | Quotation.RTyLam (x, k, body), Quotation.RTyLam (y, l, other) ->
+        k = l && same_repr ((x, y) :: env) body other
+    | Quotation.RTyApp (f, a), Quotation.RTyApp (g, b) ->
+        same_repr env f g && same_ty env a b
+    | Quotation.RFold (f, a, body), Quotation.RFold (g, b, other)
+    | Quotation.RUnfold (f, a, body), Quotation.RUnfold (g, b, other) ->
+        same_ty env f g && same_ty env a b && same_repr env body other
+    | _ -> false
+  in
+  same_repr [] (Quotation.quote left) (Quotation.quote right)
+
 let bool_ty = Forall ("C", Star, arrow (TVar "C") (arrow (TVar "C") (TVar "C")))
 let kstarfun = KArrow (Star, Star)
 let kmuop = KArrow (kstarfun, KArrow (Star, Star))
@@ -990,6 +1010,53 @@ let expand_let_syntax =
             apps (TyApp (TyApp (let_exp, a), b)) [Var "rhs"; Var "body"])) in
         App (TyApp (Var "node", exp_ty b), on_let))))
 
+(* A second library-defined syntax node and expander. [if] stores typed Exp
+   operands; its expander instantiates the Church boolean and emits an Exp. *)
+let if_syntax_ty a =
+  Forall ("IfResult", Star,
+    arrow (arrow (exp_ty bool_ty)
+      (arrow (exp_ty a) (arrow (exp_ty a) (TVar "IfResult"))))
+      (TVar "IfResult"))
+
+let make_if_syntax =
+  TyLam ("IfA", Star,
+    Lam ("if-condition", exp_ty bool_ty,
+      Lam ("if-then", exp_ty (TVar "IfA"),
+        Lam ("if-else", exp_ty (TVar "IfA"),
+          TyLam ("IfResult", Star,
+            Lam ("on-if",
+              arrow (exp_ty bool_ty)
+                (arrow (exp_ty (TVar "IfA"))
+                  (arrow (exp_ty (TVar "IfA")) (TVar "IfResult"))),
+              apps (Var "on-if")
+                [Var "if-condition"; Var "if-then"; Var "if-else"]))))))
+
+let if_exp =
+  TyLam ("IfExpandA", Star,
+    Lam ("if-cond-exp", exp_ty bool_ty,
+      Lam ("if-then-exp", exp_ty (TVar "IfExpandA"),
+        Lam ("if-else-exp", exp_ty (TVar "IfExpandA"),
+          TyLam ("IfExpandV", kstarfun,
+            let a = TVar "IfExpandA" and v = TVar "IfExpandV" in
+            let cond = TyApp (Var "if-cond-exp", v) in
+            let then_branch = TyApp (Var "if-then-exp", v) in
+            let else_branch = TyApp (Var "if-else-exp", v) in
+            let choose = make_tapp v bool_ty (arrow a (arrow a a))
+                (is_all_term bool_ty) (inst_term bool_ty a) cond in
+            let choose_then = make_app v a (arrow a a) choose then_branch in
+            make_app v a a choose_then else_branch)))))
+
+let expand_if_syntax =
+  TyLam ("IfExpandSyntaxA", Star,
+    Lam ("if-syntax-node", if_syntax_ty (TVar "IfExpandSyntaxA"),
+      let a = TVar "IfExpandSyntaxA" in
+      let on_if = Lam ("if-cond", exp_ty bool_ty,
+        Lam ("if-then", exp_ty a,
+          Lam ("if-else", exp_ty a,
+            apps (tyapps if_exp [a])
+              [Var "if-cond"; Var "if-then"; Var "if-else"]))) in
+      App (TyApp (Var "if-syntax-node", exp_ty a), on_if)))
+
 let is_abs =
   let v = TLam ("X", Star, bool_ty) in
   let a = TVar "A" in
@@ -1112,6 +1179,9 @@ let () =
   ignore (check "object-language typed let" let_exp);
   ignore (check "object-language let syntax constructor" make_let_syntax);
   ignore (check "object-language let syntax expander" expand_let_syntax);
+  ignore (check "object-language conditional expander" if_exp);
+  ignore (check "object-language conditional syntax constructor" make_if_syntax);
+  ignore (check "object-language conditional syntax expander" expand_if_syntax);
   let read_file path =
     let channel = open_in path in
     let contents = really_input_string channel (in_channel_length channel) in
@@ -1195,6 +1265,50 @@ let () =
   run_surface_let "examples/let-apply.fw";
   run_surface_let "examples/let-lambda-call.fw";
   run_surface_let "examples/let-lambda-apply.fw";
+  let if_condition = quote_exp (bool_term true) in
+  let if_true_branch = quote_exp (bool_term true) in
+  let if_false_branch = quote_exp (bool_term false) in
+  let make_if_node condition yes no =
+    apps (TyApp (make_if_syntax, bool_ty)) [condition; yes; no]
+  in
+  let expand_if node = App (TyApp (expand_if_syntax, bool_ty), node) in
+  let true_node = make_if_node if_condition if_true_branch if_false_branch in
+  let false_node = make_if_node (quote_exp (bool_term false))
+      if_true_branch if_false_branch in
+  let expanded_true = expand_if true_node in
+  let expanded_false = expand_if false_node in
+  if not (Calculus.type_equal (check "expanded true conditional" expanded_true)
+      (exp_ty bool_ty)) ||
+     not (Calculus.type_equal (check "expanded false conditional" expanded_false)
+      (exp_ty bool_ty)) then
+    failwith "conditional expansion changed its Exp result index";
+  let explicit_if condition yes no =
+    App (App (TyApp (condition, bool_ty), yes), no)
+  in
+  let expected_true = quote_exp
+      (explicit_if (bool_term true) (bool_term true) (bool_term false)) in
+  let expected_false = quote_exp
+      (explicit_if (bool_term false) (bool_term true) (bool_term false)) in
+  let direct_true = apps (tyapps if_exp [bool_ty])
+      [if_condition; if_true_branch; if_false_branch] in
+  let direct_false = apps (tyapps if_exp [bool_ty])
+      [quote_exp (bool_term false); if_true_branch; if_false_branch] in
+  if not (quotation_alpha_equal (Calculus.eval expanded_true)
+      (Calculus.eval direct_true)) then
+    failwith "conditional syntax node did not invoke its object-language expander";
+  if not (quotation_alpha_equal (Calculus.eval direct_true)
+      (Calculus.eval expected_true)) then
+    failwith "object-language conditional expansion differs from explicit core";
+  if not (quotation_alpha_equal (Calculus.eval expanded_false)
+      (Calculus.eval direct_false)) ||
+     not (quotation_alpha_equal (Calculus.eval direct_false)
+      (Calculus.eval expected_false)) then
+    failwith "object-language conditional expansion differs from explicit core";
+  if Calculus.eval (explicit_if (bool_term true) (bool_term true) (bool_term false))
+       <> bool_term true ||
+     Calculus.eval (explicit_if (bool_term false) (bool_term true) (bool_term false))
+       <> bool_term false then
+    failwith "conditional explicit core did not evaluate both branches correctly";
   let rejected_bad_let =
     try
       run_surface_let "examples/bad-let-application.fw";
@@ -1554,4 +1668,4 @@ let () =
       failwith ("typed object-language isAbs failed on " ^ label)
   ) ["fold", recursive_type, folded_representation;
      "unfold", fn_type, unfolded_representation];
-  print_endline "matchExp, matchAbs, library let, Church pair, iso-recursive Maybe, seven Exp cases, quotation, and isAbs checks passed."
+  print_endline "matchExp, matchAbs, library let and if, Church pair, iso-recursive Maybe, seven Exp cases, quotation, and isAbs checks passed."
