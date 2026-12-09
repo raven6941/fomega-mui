@@ -1,0 +1,4 @@
+(module
+  (import "import-conflict-a.fw")
+  (import "import-conflict-b.fw")
+  (main true))

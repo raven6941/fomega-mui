@@ -1,7 +1,7 @@
 open Syntax
 
-type definition = { name : string; ty : ty; value : term }
-type type_definition = { type_name : string; kind : kind; body : ty }
+type definition = { name : string; ty : ty; value : term; definition_source_path : string }
+type type_definition = { type_name : string; kind : kind; body : ty; type_source_path : string }
 type loaded = {
   definitions : definition list;
   type_definitions : type_definition list;
@@ -162,55 +162,68 @@ let rec load_internal stack path =
   let runtime_values = ref [] in
   let main = ref None in
   let saw_main = ref false in
-  let add_type_definition definition =
-    if List.exists (fun existing -> existing.type_name = definition.type_name)
-        !type_definitions then
-      fail path ("duplicate type declaration " ^ definition.type_name);
-    if List.exists (fun existing -> existing.name = definition.type_name) !definitions then
-      fail path ("type and term declarations share the name " ^ definition.type_name);
-    (try
-       if Calculus.kind_of [] definition.body <> definition.kind then
-         fail path ("type declaration kind mismatch: " ^ definition.type_name)
-     with Calculus.Error message -> fail path ("type declaration " ^ definition.type_name ^ ": " ^ message));
-    type_definitions := !type_definitions @ [definition]
+  let add_type_definition ?(deduplicate_import = false) (definition : type_definition) =
+    match List.find_opt (fun existing -> existing.type_name = definition.type_name)
+        !type_definitions with
+    | Some (existing : type_definition)
+      when deduplicate_import && existing.type_source_path = definition.type_source_path
+        && existing.kind = definition.kind
+        && Calculus.type_equal existing.body definition.body -> ()
+    | Some _ -> fail path ("duplicate type declaration " ^ definition.type_name)
+    | None ->
+        if List.exists (fun existing -> existing.name = definition.type_name) !definitions then
+          fail path ("type and term declarations share the name " ^ definition.type_name);
+        (try
+           if Calculus.kind_of [] definition.body <> definition.kind then
+             fail path ("type declaration kind mismatch: " ^ definition.type_name)
+         with Calculus.Error message -> fail path ("type declaration " ^ definition.type_name ^ ": " ^ message));
+        type_definitions := !type_definitions @ [definition]
   in
-  let add_definition definition =
-    if List.exists (fun existing -> existing.name = definition.name) !definitions then
-      fail path ("duplicate declaration " ^ definition.name);
-    (try
-       if List.exists (fun existing -> existing.type_name = definition.name)
-           !type_definitions then
-         fail path ("type and term declarations share the name " ^ definition.name);
-       if Calculus.kind_of [] definition.ty <> Star then
-         fail path ("declaration type is not proper: " ^ definition.name);
-       Calculus.check [] !context definition.value definition.ty
-     with Calculus.Error message -> fail path ("declaration " ^ definition.name ^ ": " ^ message));
-    let expanded_value = List.fold_left
-        (fun term (name, value) -> Calculus.subst_term name value term)
-        definition.value !runtime_values in
-    let expanded = { definition with value = expanded_value } in
-    definitions := !definitions @ [expanded];
-    context := (definition.name, definition.ty) :: !context;
-    runtime_values := !runtime_values @ [definition.name, expanded_value]
+  let add_definition ?(deduplicate_import = false) (definition : definition) =
+    match List.find_opt (fun existing -> existing.name = definition.name) !definitions with
+    | Some (existing : definition)
+      when deduplicate_import && existing.definition_source_path = definition.definition_source_path
+        && Calculus.type_equal existing.ty definition.ty
+        && existing.value = definition.value -> ()
+    | Some _ -> fail path ("duplicate declaration " ^ definition.name)
+    | None ->
+        (try
+           if List.exists (fun existing -> existing.type_name = definition.name)
+               !type_definitions then
+             fail path ("type and term declarations share the name " ^ definition.name);
+           if Calculus.kind_of [] definition.ty <> Star then
+             fail path ("declaration type is not proper: " ^ definition.name);
+           Calculus.check [] !context definition.value definition.ty
+         with Calculus.Error message -> fail path ("declaration " ^ definition.name ^ ": " ^ message));
+        let expanded_value = List.fold_left
+            (fun term (name, value) -> Calculus.subst_term name value term)
+            definition.value !runtime_values in
+        let expanded = { definition with value = expanded_value } in
+        definitions := !definitions @ [expanded];
+        context := (definition.name, definition.ty) :: !context;
+        runtime_values := !runtime_values @ [definition.name, expanded_value]
   in
   let rec process_form form =
     if !saw_main then fail path "main must be the final module form";
     match form with
     | EList [EAtom "import"; EAtom child] ->
         let imported = load_internal (path :: stack) (imported_path path child) in
-        List.iter add_type_definition imported.type_definitions;
-        List.iter add_definition imported.definitions
+        List.iter (add_type_definition ~deduplicate_import:true) imported.type_definitions;
+        List.iter (add_definition ~deduplicate_import:true) imported.definitions
     | EList [EAtom "type"; EAtom name; declared_kind; expression] ->
         let kind = (try Parser.kind declared_kind with Failure message -> fail path message) in
         let body = (try Parser.ty expression with Failure message -> fail path message)
           |> expand_type !type_definitions in
-        add_type_definition { type_name = name; kind; body }
+        let definition : type_definition =
+          { type_name = name; kind; body; type_source_path = path } in
+        add_type_definition definition
     | EList [EAtom "def"; EAtom name; declared_type; expression] ->
         let ty = (try Parser.ty declared_type with Failure message -> fail path message)
           |> expand_type !type_definitions in
         let value = (try Parser.term expression with Failure message -> fail path message)
           |> expand_term_types !type_definitions in
-        add_definition { name; ty; value }
+        let definition : definition = { name; ty; value; definition_source_path = path } in
+        add_definition definition
     | EList [EAtom "main"; expression] ->
         let term = (try Parser.term expression with Failure message -> fail path message)
           |> expand_term_types !type_definitions in

@@ -1,0 +1,4 @@
+(module
+  (import "list-lib.fw")
+  (def shared Bool true)
+  (main true))
