@@ -1,0 +1,4 @@
+(module
+  (import "prelude.fw")
+  (def diamond-shared Bool choose-true)
+  (main diamond-shared))

@@ -1,0 +1,4 @@
+(module
+  (import "diamond-left.fw")
+  (import "diamond-right.fw")
+  (main diamond-shared))
