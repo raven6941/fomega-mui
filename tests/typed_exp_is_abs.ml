@@ -1103,6 +1103,17 @@ let expand_if_syntax =
               [Var "if-cond"; Var "if-then"; Var "if-else"]))) in
       App (TyApp (Var "if-syntax-node", exp_ty a), on_if)))
 
+(* A library-level [when] expander composed from the existing object-language
+   [if] syntax expander. The bootstrap supplies the quotation for its default
+   false branch; the composition itself runs as an Fωμi term. *)
+let when_expander =
+  let default_false = quote_exp (bool_term false) in
+  Lam ("when-condition", exp_ty bool_ty,
+    Lam ("when-body", exp_ty bool_ty,
+      let syntax = apps (TyApp (make_if_syntax, bool_ty))
+          [Var "when-condition"; Var "when-body"; default_false] in
+      App (TyApp (expand_if_syntax, bool_ty), syntax)))
+
 let is_abs =
   let v = TLam ("X", Star, bool_ty) in
   let a = TVar "A" in
@@ -1249,6 +1260,7 @@ let () =
   ignore (check "object-language conditional expander" if_exp);
   ignore (check "object-language conditional syntax constructor" make_if_syntax);
   ignore (check "object-language conditional syntax expander" expand_if_syntax);
+  ignore (check "object-language when expander composed from if" when_expander);
   let read_file path =
     let channel = open_in path in
     let contents = really_input_string channel (in_channel_length channel) in
@@ -1367,6 +1379,34 @@ let () =
   in
   run_surface_if "examples/if-true.fw";
   run_surface_if "examples/if-false.fw";
+  let run_surface_when path =
+    let syntax = Parser.parse (read_file path) in
+    let condition_syntax, body_syntax = match syntax with
+      | EList [EAtom "when"; condition; body] -> condition, body
+      | _ -> failwith (path ^ ": expected a when form")
+    in
+    let condition = Parser.term condition_syntax
+    and body = Parser.term body_syntax in
+    if not (Calculus.type_equal (Calculus.type_of [] [] condition) bool_ty) then
+      failwith (path ^ ": when condition must have type Bool");
+    if not (Calculus.type_equal (Calculus.type_of [] [] body) bool_ty) then
+      failwith (path ^ ": when body must have type Bool");
+    let expansion = apps when_expander [quote_exp condition; quote_exp body] in
+    if not (Calculus.type_equal (check (path ^ " object expansion") expansion)
+        (exp_ty bool_ty)) then
+      failwith (path ^ ": object-language when expansion changed the result type");
+    let explicit_core = App
+        (App (TyApp (condition, bool_ty), body), bool_term false) in
+    if not (quotation_alpha_equal (Calculus.eval expansion)
+        (Calculus.eval (quote_exp explicit_core))) then
+      failwith (path ^ ": when expansion differs from its if desugaring");
+    let expected = if path = "examples/when-true.fw" then body else bool_term false in
+    if not (quotation_alpha_equal (Calculus.eval explicit_core)
+        (Calculus.eval expected)) then
+      failwith (path ^ ": when desugaring evaluates incorrectly")
+  in
+  run_surface_when "examples/when-true.fw";
+  run_surface_when "examples/when-false.fw";
   let rejects_bad_if path expected =
     try run_surface_if path; false with Failure message -> message = path ^ expected
   in
