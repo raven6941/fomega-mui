@@ -513,6 +513,12 @@ let make_fold v f a body =
 let make_unfold v f a body =
   apps (tyapps unfold_constructor [v; f; a]) [body]
 
+let ensure_exp_index source_ty represented =
+  let represented_ty = Calculus.type_of [] [] represented in
+  let expected_ty = exp_ty source_ty in
+  if not (Calculus.type_equal represented_ty expected_ty) then
+    failwith "quotation produced an Exp value at the wrong type index"
+
 (* A checked bootstrap quotation from core terms to object-language Exp A.
    The generated constructors and witnesses are Fωμi terms; this traversal is
    still host-side bootstrap code, not an object-language quote procedure. *)
@@ -587,10 +593,7 @@ let quote_exp term =
   let represented =
     TyLam ("V", kstarfun, quote_p (TVar "V") [] [] [] 0 term)
   in
-  let represented_ty = Calculus.type_of [] [] represented in
-  let expected_ty = exp_ty source_ty in
-  if not (Calculus.type_equal represented_ty expected_ty) then
-    failwith "quotation produced an Exp value at the wrong type index";
+  ensure_exp_index source_ty represented;
   represented
 
 let identity_repr v a =
@@ -1287,6 +1290,15 @@ let () =
   ignore (check "object-language when expander composed from if" when_expander);
   let source_identity = Lam ("apply-source-x", bool_ty, Var "apply-source-x") in
   let source_true = bool_term true in
+  let forged_quote_index_rejected =
+    try
+      ensure_exp_index bool_ty (quote_exp source_identity);
+      false
+    with Failure message ->
+      message = "quotation produced an Exp value at the wrong type index"
+  in
+  if not forged_quote_index_rejected then
+    failwith "quotation index guard accepted a representation at the wrong index";
   let typed_application = apps (tyapps typed_apply_exp [bool_ty; bool_ty])
       [quote_exp source_identity; quote_exp source_true] in
   if not (Calculus.type_equal (check "typed application expansion" typed_application)
