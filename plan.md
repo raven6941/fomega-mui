@@ -417,7 +417,8 @@ library function defined through `foldList` in the separate
 library. Consumers load that dependency transitively and inspect both mapped
 elements. `list-filter-lib.fw` now defines `filter` through `foldList`; its demo
 filters a three-element Boolean list using identity, typechecks the resulting
-`List Bool`, and executes under bounded weak-head evaluation. This is runtime
+`List Bool`, and executes under bounded weak-head evaluation. A negative filter client with
+an ill-typed predicate is rejected by the checked module loader. This is runtime
 library composition, not syntax-extension composition. GADT-like type refinement
 remains open.
 New module demos
