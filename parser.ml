@@ -82,6 +82,68 @@ let parse input = parse_located input |> erase_locations
 let atom = function EAtom x -> x | _ -> failwith "expected atom"
 let list = function EList xs -> xs | _ -> failwith "expected list"
 
+(* Resolve lexical binders to unique internal names before lowering the
+   surface tree to the name-based kernel AST. Globals keep their source name;
+   term and type namespaces are resolved independently. *)
+let resolve_lexical_ids expression =
+  let reserved = ref [] in
+  let rec collect = function
+    | EAtom name | EVar name -> reserved := name :: !reserved
+    | EList forms -> List.iter collect forms
+  in
+  collect expression;
+  let next = ref 0 in
+  let fresh namespace hint =
+    let rec choose () =
+      let name = Printf.sprintf "%s_%d" hint !next in
+      incr next;
+      if List.mem name !reserved then choose ()
+      else (reserved := name :: !reserved; ignore namespace; name)
+    in
+    choose ()
+  in
+  let lookup name environment = Option.value (List.assoc_opt name environment) ~default:name in
+  let binder_identity namespace name environment =
+    if List.mem_assoc name environment then fresh namespace name else name
+  in
+  let rec resolve_ty types = function
+    | EAtom name -> EAtom (lookup name types)
+    | EVar name -> EVar (lookup name types)
+    | EList [EAtom ("forall" | "tlam" as form); EList [EAtom name; kind]; body] ->
+        let identity = binder_identity "type" name types in
+        EList [EAtom form; EList [EAtom identity; kind];
+          resolve_ty ((name, identity) :: types) body]
+    | EList forms -> EList (List.map (resolve_ty types) forms)
+  in
+  let rec resolve_term terms types = function
+    | EAtom name -> EAtom (lookup name terms)
+    | EVar name -> EVar (lookup name terms)
+    | EList [EAtom "lam"; EList [EAtom name; annotation]; body] ->
+        let identity = binder_identity "term" name terms in
+        EList [EAtom "lam"; EList [EAtom identity; resolve_ty types annotation];
+          resolve_term ((name, identity) :: terms) types body]
+    | EList [EAtom "let"; EList [EAtom name; annotation; rhs]; body] ->
+        let identity = binder_identity "term" name terms in
+        EList [EAtom "let"; EList [EAtom identity; resolve_ty types annotation;
+          resolve_term terms types rhs];
+          resolve_term ((name, identity) :: terms) types body]
+    | EList [EAtom "tlam"; EList [EAtom name; kind]; body] ->
+        let identity = binder_identity "type" name types in
+        EList [EAtom "tlam"; EList [EAtom identity; kind];
+          resolve_term terms ((name, identity) :: types) body]
+    | EList [EAtom "tapp"; fn; annotation] ->
+        EList [EAtom "tapp"; resolve_term terms types fn; resolve_ty types annotation]
+    | EList [EAtom ("fold" | "unfold" as form); family; index; payload] ->
+        EList [EAtom form; resolve_ty types family; resolve_ty types index;
+          resolve_term terms types payload]
+    | EList [EAtom "fix"; annotation; fn] ->
+        EList [EAtom "fix"; resolve_ty types annotation; resolve_term terms types fn]
+    | EList (head :: operands) ->
+        EList (head :: List.map (resolve_term terms types) operands)
+    | EList [] -> EList []
+  in
+  resolve_term [] [] expression
+
 let rec kind = function
   | EAtom "*" -> Star
   | EList [a; EAtom "->"; b] -> KArrow (kind a, kind b)

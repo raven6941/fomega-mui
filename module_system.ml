@@ -685,6 +685,7 @@ let rec load_internal stack path =
     | EList [EAtom "def"; EAtom name; declared_type; expression] ->
         let ty = (try Parser.ty declared_type with Failure message -> fail path message)
           |> expand_type !type_definitions in
+        let expression = Parser.resolve_lexical_ids expression in
         let value = (try Parser.term expression with Failure message -> fail path (message ^ " in " ^ debug_expr expression))
           |> expand_term_types !type_definitions in
         let definition : definition = { name; ty; value; definition_source_path = path } in
@@ -752,20 +753,8 @@ let rec load_internal stack path =
             (fun expression (name, value) ->
               substitute_surface_term name value expression)
             expression !runtime_values in
+        let expression = Parser.resolve_lexical_ids expression in
         main_syntax := Some expression;
-        (match located.Parser.node with
-         | Parser.LList (_ :: located_forms) ->
-             let rec find_main = function
-               | [] -> ()
-               | form :: rest ->
-                   (match form.Parser.node with
-                    | Parser.LList [head; body]
-                      when Parser.erase_locations head = EAtom "main"
-                           && Parser.erase_locations body = expression ->
-                        main_origin := Some (path, body.Parser.span)
-                    | _ -> find_main rest)
-             in find_main located_forms
-         | _ -> ());
         (match try Some (Parser.term expression) with Failure _ -> None with
          | None -> ()
          | Some term ->
@@ -793,6 +782,10 @@ let rec load_internal stack path =
     | _ -> []
   in
   List.iter2 (fun form located_form ->
+    (match form, located_form.Parser.node with
+     | EList [EAtom "main"; _], Parser.LList [_head; body] ->
+         main_origin := Some (path, body.Parser.span)
+     | _ -> ());
     try process_form form with
     | Module_error message ->
         let span = located_form.Parser.span in
