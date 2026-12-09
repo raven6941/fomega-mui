@@ -803,12 +803,16 @@ chain is reproducible from a documented seed.
    index and closedness. This bounded regression suite is not a proof of
    Theorem 3.5.1; an independent derivation representation and stronger
    completeness evidence remain open.
-3. **Partial.** The CLI invokes Fωμi `let`/`if`/`when` expanders through
-   form-specific host adapters. CI runs the object-language evaluator on a
-   generated conditional `Exp` and checks its result against host evaluation.
-   Add an unquoter or checked decoder so the generated `Exp` becomes the
-   executed program, then generalize dispatch into a protocol that does not
-   require compiler-owned form matching.
+3. **Partial; #66 design spike selects an execution route.** The design
+   comparison records why general host reification is blocked by higher-order
+   abstraction bodies and why `Quotation.unquote` is not an `Exp` inverse.
+   Keep generated `Exp` values as typed runtime artifacts and compose
+   object-language consumers. The test suite now applies a represented Church
+   pair to its ordinary first-projection consumer via `typed_apply_exp`, then
+   evaluates the resulting `Exp Bool`. This is the spike, not CLI integration:
+   contextual elaboration, generated results beneath enclosing forms, recursive
+   List consumers, and precise fuel/divergence reporting remain open. See
+   [`docs/generated-execution-design.md`](docs/generated-execution-design.md).
 4. **Partial.** The module-authored recursive `Maybe` remains hand-written.
    Host-owned `(data ...)` lowering now generates checked Church encodings
    for non-recursive parameterized sums and restricted recursive data using

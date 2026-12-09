@@ -27,3 +27,8 @@ applies that generated `Exp (Bool -> Bool)` with the object-language
 that a generated higher-type representation can be consumed by another typed
 object-language operation, even though the CLI still cannot unquote arbitrary
 result types.
+
+The follow-up design spike compares a checked reifier with a representation-
+preserving typed-consumer API and chooses the latter for general generated
+execution. It includes a Church-pair projection composed through
+`typed_apply_exp`; see [`generated-execution-design.md`](generated-execution-design.md).
