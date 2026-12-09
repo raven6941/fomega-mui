@@ -102,6 +102,33 @@ that a neutral application remains an application. The wrapper
 quantifies the variable family `V` and applies `evalV` to the instantiation of
 `Exp A`, matching the artifact's `eval` wrapper.
 
+## Quoter correspondence audit (§3.5)
+
+The dissertation defines pre-quotation by induction on a typing derivation
+`Γ ⊢ e : T`. The bootstrap's `quote_exp_in_context` first obtains `T` from the
+OCaml checker (`Calculus.type_of`), then follows the same term constructors.
+This is a code-level correspondence audit, not an implementation of the paper's
+derivation object or a proof of its theorem.
+
+| Derivation case in §3.5 | Bootstrap case | Evidence and boundary |
+| --- | --- | --- |
+| Variable | `Var x` resolves `x` through `repr_env`; a free variable becomes `make_var` applied to its supplied `V T` argument. | CI checks an open function context and typechecks the resulting `∀V. V A₁ → … → PExp V B`. Context entries are restricted to kind `*`, as required for term variables. |
+| Term abstraction | `Lam` gets its domain and codomain from the checked arrow type, recursively quotes under the extended context, and calls `make_abs`. | CI quotes identity, constant, and nested abstractions; output indices are checked by the representation checker. Fresh names avoid source and context term variables. |
+| Term application | `App` obtains the checked arrow type of its function, quotes both children, and calls `make_app`. | CI checks represented identity application and object-language beta reduction; malformed host terms are rejected by `Calculus.type_of`. |
+| Type abstraction | `TyLam` checks the result is a universal at the annotation kind, recurses under the kind context, and calls `make_tabs` with generated `IsAll`, `StripAll`, and `UnderAll` witnesses. | CI covers `*`, `*→*`, and `(*→*)→(*→*)` quantifiers. `kind_inhabitant` supplies the higher-kind witnesses. |
+| Type application | `TyApp` gets the universal function type, computes the substituted result type, and calls `make_tapp` with generated `IsAll` and `Inst` witnesses. | CI checks ordinary and higher-kinded type applications and their output indices. |
+| Fold / unfold | `Fold` and `Unfold` recursively quote their payload and call the corresponding constructor with the indexed recursive family and type. | CI checks quotations for both constructors and validates their representation indices. |
+| Type conversion | The AST walker has no separate conversion node; its result is checked against the source type returned by the checker using alpha-aware type equality. | This models the conversion rule at the host boundary, but does not produce or inspect an explicit derivation tree. |
+
+The final representation abstracts over `V` and, for open terms, over one
+`V Aᵢ` argument per source variable. `ensure_exp_index` checks the complete
+result type after construction. Consequently current tests establish checked
+examples of each constructor case, including higher kinds and an open term;
+they do not establish completeness for every derivation, uniqueness of
+representations, or the dissertation's theorem for all closed well-typed
+terms. The OCaml checker, kind-inhabitant generator, and witness constructors
+remain trusted parts of this bridge.
+
 The bootstrap differs at its boundary: OCaml builds and checks the Fωμi term
 and invokes it using `Calculus.eval_weak_head`; source parsing and quotation
 are not yet object-language programs. The bootstrap has no declaration
