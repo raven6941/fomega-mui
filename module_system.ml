@@ -10,6 +10,7 @@ type syntax_definition = {
   syntax_type_environment : type_definition list;
   syntax_source_path : string;
   syntax_source_span : Parser.span;
+  syntax_template_span : Parser.span;
 }
 type object_syntax_definition = {
   object_syntax_name : string;
@@ -167,7 +168,7 @@ let substitute_surface_term name value =
   in
   substitute
 
-let expand_syntax path definitions source =
+let expand_syntax ?source_span path definitions source =
   let fuel = ref 10_000 in
   let next_fresh = ref 0 in
   let reserved = ref [] in
@@ -300,7 +301,7 @@ let expand_syntax path definitions source =
   let trace_suffix trace = match trace with
     | [] -> ""
     | _ ->
-        let definitions = List.filter_map (fun name ->
+        let definition_sites = List.filter_map (fun name ->
           match List.find_opt (fun rule -> rule.syntax_name = name) definitions with
           | None -> None
           | Some rule ->
@@ -309,10 +310,32 @@ let expand_syntax path definitions source =
                 rule.syntax_source_path span.Parser.start_pos.Parser.line
                 span.Parser.start_pos.Parser.column)
         ) trace in
+        let use_sites = List.filter_map (fun (index, name) ->
+          match List.find_opt (fun rule -> rule.syntax_name = name) definitions with
+          | None -> None
+          | Some _rule ->
+              let use_path, use_span =
+                if index = 0 then path, source_span
+                else
+                  let parent_name = List.nth trace (index - 1) in
+                  match List.find_opt (fun parent -> parent.syntax_name = parent_name)
+                      definitions with
+                  | Some parent -> parent.syntax_source_path,
+                      Some parent.syntax_template_span
+                  | None -> path, source_span
+              in
+              Option.map (fun use_span ->
+                Printf.sprintf "%s used at %s:%d:%d" name use_path
+                  use_span.Parser.start_pos.Parser.line use_span.Parser.start_pos.Parser.column
+              ) use_span
+        ) (List.mapi (fun index name -> index, name) trace) in
         " (expansion trace: " ^ String.concat " -> " trace ^
-        (match definitions with
+        (match definition_sites with
          | [] -> ")"
-         | _ -> "; definitions: " ^ String.concat " -> " definitions ^ ")")
+         | _ -> "; definitions: " ^ String.concat " -> " definition_sites ^
+             (match use_sites with
+              | [] -> ")"
+              | _ -> "; use sites: " ^ String.concat " -> " use_sites ^ ")"))
   in
   let expansion_traces = ref [] in
   let spend trace name =
@@ -582,6 +605,7 @@ let rec load_internal stack path =
   let main_expansion_traces = ref [] in
   let current_main_origin = ref None in
   let current_form_span = ref None in
+  let current_form_located = ref None in
   let saw_main = ref false in
   let add_type_definition ?(deduplicate_import = false) (definition : type_definition) =
     match List.find_opt (fun existing -> existing.type_name = definition.type_name)
@@ -726,13 +750,19 @@ let rec load_internal stack path =
             !syntax_definitions with
          | Some _ -> fail path ("duplicate syntax declaration " ^ name)
          | None ->
+             let template_span = match !current_form_located with
+               | Some { Parser.node = Parser.LList [_head; _name; _pattern; template]; _ } ->
+                   template.Parser.span
+               | _ -> Option.value !current_form_span ~default:located.Parser.span
+             in
              syntax_definitions := !syntax_definitions @
                [{ syntax_name = name; syntax_pattern = pattern;
                   syntax_template = template;
                   syntax_term_environment = !runtime_values;
                   syntax_type_environment = !type_definitions;
                   syntax_source_path = path;
-                  syntax_source_span = Option.value !current_form_span ~default:located.Parser.span }])
+                  syntax_source_span = Option.value !current_form_span ~default:located.Parser.span;
+                  syntax_template_span = template_span }])
     | EList [EAtom "syntax-object"; EAtom name; pattern;
         EAtom handler_name; reference] ->
         if List.exists (fun existing -> existing.syntax_name = name)
@@ -775,7 +805,8 @@ let rec load_internal stack path =
          | None -> object_syntax_definitions := !object_syntax_definitions @ [source])
     | EList [EAtom "main"; expression] ->
         let expression, expansion_traces =
-          try expand_syntax path !syntax_definitions expression with
+          let source_span = Option.map snd !current_main_origin in
+          try expand_syntax ?source_span path !syntax_definitions expression with
           | (Failure message | Module_error message) ->
               let prefix = match !current_main_origin with
                 | Some (source, span) -> Printf.sprintf "%s:%d:%d: " source
@@ -826,6 +857,7 @@ let rec load_internal stack path =
   in
   List.iter2 (fun form located_form ->
     current_form_span := Some located_form.Parser.span;
+    current_form_located := Some located_form;
     (match form, located_form.Parser.node with
      | EList [EAtom "main"; _], Parser.LList [_head; body] ->
          let origin = Some (path, body.Parser.span) in

@@ -62,12 +62,14 @@ The current loader reports macro names in nested expansion-shape errors and
 the CLI reports a source location for a failing root expression or module
 main. Module syntax-template failures now include the source span of the main
 call alongside the nested macro-name trace and the source locations of each
-participating syntax definition. The span attached to a module main is
-currently the whole expression; generated syntax nodes do not yet preserve
-per-node origins through typechecking. When a successful macro expansion later
-fails module typechecking, the root call and participating definition trace
-are retained on the module main diagnostic. This remains a root-level trace,
-not complete provenance propagation for nested generated nodes.
+participating syntax definition, plus the template use site for nested
+generated macro calls. The span attached to a module main is currently the
+whole expression; generated syntax nodes do not yet preserve per-node origins
+through typechecking. When a successful macro expansion later fails module
+typechecking, the root call and participating definition/use-site trace are
+retained on the module main diagnostic. This remains root-level trace metadata,
+not complete provenance propagation for nested generated nodes or arbitrary
+source operands.
 
 ## Compilation sessions
 
