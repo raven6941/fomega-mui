@@ -123,7 +123,10 @@ derivation object or a proof of its theorem.
 The final representation abstracts over `V` and, for open terms, over one
 `V Aᵢ` argument per source variable. `ensure_exp_index` checks the complete
 result type after construction. Consequently current tests establish checked
-examples of each constructor case, including higher kinds and an open term;
+examples of each constructor case, including higher kinds and an open term. A
+table-driven CI check covers closed examples for all seven term constructors
+and higher-kinded abstractions/applications, checking both the `Exp T` index
+and closedness of each result;
 they do not establish completeness for every derivation, uniqueness of
 representations, or the dissertation's theorem for all closed well-typed
 terms. The OCaml checker, kind-inhabitant generator, and witness constructors

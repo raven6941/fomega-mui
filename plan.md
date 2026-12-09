@@ -673,9 +673,11 @@ chain is reproducible from a documented seed.
    of a non-redex application.
 2. The §3.5 constructor correspondence is audited in
    `docs/artifact-comparison.md`, including the conversion case and the
-   host-checker boundary. Next broaden executable coverage for Theorem 3.5.1's
-   typed representation property and investigate an independent derivation
-   representation; the current bridge is not a proof of completeness.
+   host-checker boundary. CI now checks closed quotations across all seven term
+   constructors and higher-kinded abstractions/applications for the `Exp T`
+   index and closedness. This bounded regression suite is not a proof of
+   Theorem 3.5.1; an independent derivation representation and stronger
+   completeness evidence remain open.
 3. Generalize the existing narrow typed `let` invocation into a minimal
    expansion protocol whose extension body is an ordinary Fωμi program.
 4. Extend the module-authored `Maybe` example toward generated ordinary `data`
