@@ -580,6 +580,12 @@ unimplemented. The small indexed `Expr A` literal library is documented in
 `foldList`, and is imported transitively by two consumers. This demonstrates
 composition of ordinary term libraries through host substitution, not
 user-defined syntax extensions or the planned full module/macro system.
+Import merging now deduplicates identical declarations when separately
+imported modules share the same source dependency, while same-name declarations
+from different source modules remain errors. `query-lib.fw` imports both map
+and filter libraries, which share `list-lib.fw`, and composes them in an
+ordinary typed query function. CI checks that diamond import and rejects a
+conflicting declaration from a different source file.
 
 **Work**
 
