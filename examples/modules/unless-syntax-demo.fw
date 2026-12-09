@@ -1,0 +1,5 @@
+(module
+  (import "unless-syntax-lib.fw")
+  (def no Bool (tlam (C *) (lam (yes C) (lam (no C) no))))
+  (main (unless no choose-true))
+)

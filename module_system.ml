@@ -2,9 +2,16 @@ open Syntax
 
 type definition = { name : string; ty : ty; value : term; definition_source_path : string }
 type type_definition = { type_name : string; kind : kind; body : ty; type_source_path : string }
+type syntax_definition = {
+  syntax_name : string;
+  syntax_pattern : expr;
+  syntax_template : expr;
+  syntax_source_path : string;
+}
 type loaded = {
   definitions : definition list;
   type_definitions : type_definition list;
+  syntax_definitions : syntax_definition list;
   main : term option;
   main_syntax : expr option;
 }
@@ -114,6 +121,51 @@ let substitute_surface_term name value =
          | _ -> EList (List.map substitute forms))
   in
   substitute
+
+let expand_syntax path definitions source =
+  let fuel = ref 10_000 in
+  let spend name =
+    decr fuel;
+    if !fuel < 0 then fail path ("syntax expansion fuel exhausted near " ^ name)
+  in
+  let rec match_pattern bindings pattern input =
+    match pattern with
+    | EAtom variable when String.length variable > 1 && variable.[0] = '$' ->
+        (match List.assoc_opt variable !bindings with
+         | Some previous when previous <> input -> false
+         | Some _ -> true
+         | None -> bindings := (variable, input) :: !bindings; true)
+    | EAtom _ -> pattern = input
+    | EVar _ -> pattern = input
+    | EList patterns ->
+        (match input with
+         | EList inputs when List.length patterns = List.length inputs ->
+             List.for_all2 (match_pattern bindings) patterns inputs
+         | _ -> false)
+  in
+  let rec instantiate path name bindings = function
+    | EAtom variable when String.length variable > 1 && variable.[0] = '$' ->
+        (match List.assoc_opt variable bindings with
+         | Some value -> value
+         | None -> fail path ("syntax " ^ name ^ " template uses unbound " ^ variable))
+    | EList forms -> EList (List.map (instantiate path name bindings) forms)
+    | expression -> expression
+  in
+  let rec expand expression =
+    match expression with
+    | EList (EAtom name :: _ as forms) ->
+        (match List.find_opt (fun rule -> rule.syntax_name = name) definitions with
+         | Some rule ->
+             spend name;
+             let bindings = ref [] in
+             if not (match_pattern bindings rule.syntax_pattern expression) then
+               fail path ("syntax " ^ name ^ " does not match " ^ debug_expr expression);
+             expand (instantiate path name !bindings rule.syntax_template)
+         | None -> EList (List.map expand forms))
+    | EList forms -> EList (List.map expand forms)
+    | atom -> atom
+  in
+  expand source
 
 let expand_data_form path name parameter_forms constructor_forms =
   let parameters = List.map (function
@@ -291,6 +343,7 @@ let rec load_internal stack path =
   in
   let definitions = ref [] in
   let type_definitions = ref [] in
+  let syntax_definitions = ref [] in
   let context = ref [] in
   let runtime_values = ref [] in
   let main = ref None in
@@ -343,7 +396,16 @@ let rec load_internal stack path =
     | EList [EAtom "import"; EAtom child] ->
         let imported = load_internal (path :: stack) (imported_path path child) in
         List.iter (add_type_definition ~deduplicate_import:true) imported.type_definitions;
-        List.iter (add_definition ~deduplicate_import:true) imported.definitions
+        List.iter (add_definition ~deduplicate_import:true) imported.definitions;
+        List.iter (fun syntax ->
+          match List.find_opt (fun existing -> existing.syntax_name = syntax.syntax_name)
+              !syntax_definitions with
+          | Some existing when existing.syntax_source_path = syntax.syntax_source_path
+            && existing.syntax_pattern = syntax.syntax_pattern
+            && existing.syntax_template = syntax.syntax_template -> ()
+          | Some _ -> fail path ("duplicate syntax declaration " ^ syntax.syntax_name)
+          | None -> syntax_definitions := !syntax_definitions @ [syntax]
+        ) imported.syntax_definitions
     | EList [EAtom "type"; EAtom name; declared_kind; expression] ->
         let kind = (try Parser.kind declared_kind with Failure message -> fail path message) in
         let body = (try Parser.ty expression with Failure message -> fail path message)
@@ -358,7 +420,19 @@ let rec load_internal stack path =
           |> expand_term_types !type_definitions in
         let definition : definition = { name; ty; value; definition_source_path = path } in
         add_definition definition
+    | EList [EAtom "syntax"; EAtom name; pattern; template] ->
+        (match pattern with
+         | EList (EAtom head :: _) when head = name -> ()
+         | _ -> fail path ("syntax " ^ name ^ " pattern must begin with its name"));
+        (match List.find_opt (fun existing -> existing.syntax_name = name)
+            !syntax_definitions with
+         | Some _ -> fail path ("duplicate syntax declaration " ^ name)
+         | None ->
+             syntax_definitions := !syntax_definitions @
+               [{ syntax_name = name; syntax_pattern = pattern;
+                  syntax_template = template; syntax_source_path = path }])
     | EList [EAtom "main"; expression] ->
+        let expression = expand_syntax path !syntax_definitions expression in
         let expression = List.fold_left
             (fun expression (name, value) ->
               substitute_surface_term name value expression)
@@ -383,10 +457,11 @@ let rec load_internal stack path =
           then expand_recursive_data_form path name parameters constructors
           else expand_data_form path name parameters constructors in
         List.iter process_form generated
-    | _ -> fail path "expected import, type, data, def, or final main form"
+    | _ -> fail path "expected import, type, data, def, syntax, or final main form"
   in
   List.iter process_form forms;
   { definitions = !definitions; type_definitions = !type_definitions;
+    syntax_definitions = !syntax_definitions;
     main = !main; main_syntax = !main_syntax }
 
 let load_file path =

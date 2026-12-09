@@ -53,7 +53,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds full reduction, and `--weak-head --fuel` bounds the opt-in weak-head strategy. Unit tests directly check Typecase arrow, universal-with-capture-avoidance, recursive, and unmatched cases. Rule correspondence and completeness against the artifact still need review. |
 | Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, recursive `List`, indexed `Expr A`, and a filter/map query pipeline are library terms. Host lowering supports non-recursive parameterized sums and restricted one-parameter recursive data with same-parameter recursion, checked μ aliases, constructors, and one-layer eliminators. CI exercises List and branching Tree with two recursive fields. Indexed data syntax and user-defined declaration forms remain absent. |
-| Extensibility parity | Not demonstrated | [`docs/trusted-boundary.md`](docs/trusted-boundary.md) inventories the current kernel, host bridge, and module-loader responsibilities. The CLI/host bridge recognizes restricted `let`/`if`/`when` forms and supplies typed operands; there is no public extension API or user/standard-library parity test. |
+| Extensibility parity | Not demonstrated | [`docs/trusted-boundary.md`](docs/trusted-boundary.md) inventories the current kernel, host bridge, and module-loader responsibilities. Modules can now import first-order syntax templates, but their matching and substitution are host-owned and they have no hygienic object-language expander API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, `sizeExp`, `normalFormExp`, Church-encoded `LetSyntax`/`IfSyntax`, and a `when` expander built by calling the `if` expander run as Fωμi terms; host bridge code still recognizes restricted forms, quotes operands, and invokes expanders. |
 | Compositionality | Early evidence | `when` composes the object-language `if` expander; `list-map-lib.fw` and `list-filter-lib.fw` build on `foldList`; and `query-lib.fw` composes filtering and mapping as an ordinary module-authored DSL. These are runtime library compositions, not independently authored syntax-extension modules or user/standard-library parity. |
 | Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and recursive `Expr A` uses equality witnesses for Nat/Bool literals and addition. Object-language `sizeExp` folds over all seven represented term constructors; `normalFormExp` checks redexes at the root and recursively beneath binders. CI checks size parity across constructors, exact identity size, normal forms and nested redexes, type preservation, addition parity, rejection of an integer literal at `Expr Bool`, and rejection of a Boolean child passed to `Add`. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. The branch-by-branch Figure 13 correspondence is now recorded in
@@ -634,7 +634,12 @@ imported modules share the same source dependency, while same-name declarations
 from different source modules remain errors. `query-lib.fw` imports both map
 and filter libraries, which share `list-lib.fw`, and composes them in an
 ordinary typed query function. CI checks that diamond import and rejects a
-conflicting declaration from a different source file.
+conflicting declaration from a different source file. Modules can also declare
+and import one-rule first-order syntax templates; CI checks an imported
+`unless` rewrite that invokes the object-language `if` expander, plus a bad
+arity diagnostic. Template matching and substitution remain host-side, have no
+hygiene or source maps, and do not meet the module-extension exit criteria; see
+[`docs/module-syntax-templates.md`](docs/module-syntax-templates.md).
 
 **Work**
 
@@ -775,8 +780,12 @@ chain is reproducible from a documented seed.
    pattern syntax, exhaustiveness errors, and a broader constructor system
    through the extension protocol rather than treating this experiment as a
    complete GADT facility.
-6. Generalize to modules and public extension APIs only after the experiments
-   expose concrete needs.
+6. **Partial.** Modules can import bounded, first-order syntax templates, and
+   an imported `unless` rule lowers to `if` and passes through the checked
+   object-language expander. The rule engine is host-side, lacks hygiene and
+   source spans, and cannot yet run arbitrary extension code in Fωμi. Replace
+   this bootstrap template mechanism with an object-language authoring path,
+   then test parity, scoping, and diagnostics.
 7. **Partial.** `query-lib.fw` and `query-demo.fw` compose filtering and mapping
    as an independently authored runtime DSL over the list libraries. This
    demonstrates ordinary library composition, not macro composition. Revisit
