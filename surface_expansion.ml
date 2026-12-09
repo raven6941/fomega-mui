@@ -14,11 +14,11 @@ let eval_expansion fuel term =
   try Calculus.eval_with_fuel fuel term with
   | Calculus.Evaluation_fuel_exhausted -> raise Expansion_fuel_exhausted
 
-let compile_closed_runner : (int -> string -> expr -> term * ty * bool) ref =
-  ref (fun _ _ _ -> failwith "surface expansion compiler is not initialized")
+let compile_closed_runner : (int -> string -> ty option -> expr -> term * ty * bool) ref =
+  ref (fun _ _ _ _ -> failwith "surface expansion compiler is not initialized")
 
-let compile_closed ?(fuel = 1_000_000) label syntax =
-  !compile_closed_runner fuel label syntax
+let compile_closed ?(fuel = 1_000_000) ?expected_type label syntax =
+  !compile_closed_runner fuel label expected_type syntax
 
 let verify_object_evaluation ~fuel label core_program result_type object_expansion =
   let identity_type_operator = TLam ("Decoded", Star, TVar "Decoded") in
@@ -214,7 +214,8 @@ let expand_when ?(fuel = 1_000_000) label syntax =
   let core_program = App (App (TyApp (condition, bool_ty), body), bool_term false) in
   verified_result ~fuel label "when" core_program bool_ty object_expansion
 
-type extension_handler = fuel:int -> label:string -> expr -> verified_expansion option
+type extension_handler =
+  fuel:int -> label:string -> expected_type:ty option -> expr -> verified_expansion option
 
 let extension_registry : (string * extension_handler) list ref = ref []
 
@@ -238,14 +239,27 @@ let validate_extension_output ~fuel label result =
     failwith (label ^ ": extension Exp disagrees with its checked core program");
   result
 
-let try_expand ?(fuel = 1_000_000) label syntax =
+let check_expected_type label expected_type result =
+  match expected_type with
+  | None -> ()
+  | Some expected ->
+      (try Calculus.check [] [] result.core_program expected with
+       | Calculus.Error message ->
+           failwith (label ^ ": extension result does not satisfy expected type: " ^ message));
+      if not (Calculus.type_equal result.result_type expected) then
+        failwith (label ^ ": extension result declares a type different from the expected type")
+
+let try_expand ?(fuel = 1_000_000) ?expected_type label syntax =
   match syntax with
   | EList (EAtom name :: _) ->
       (match List.assoc_opt name !extension_registry with
        | None -> None
        | Some handler ->
-           Option.map (validate_extension_output ~fuel label)
-             (handler ~fuel ~label syntax))
+           Option.map (fun result ->
+             let result = validate_extension_output ~fuel label result in
+             check_expected_type label expected_type result;
+             result)
+             (handler ~fuel ~label ~expected_type syntax))
   | _ -> None
 
 let rec contains_surface_extension = function
@@ -253,8 +267,8 @@ let rec contains_surface_extension = function
   | EList forms -> List.exists contains_surface_extension forms
   | _ -> false
 
-let compile_closed_impl fuel label syntax =
-  match try_expand ~fuel label syntax with
+let compile_closed_impl fuel label expected_type syntax =
+  match try_expand ~fuel ?expected_type label syntax with
   | Some result -> result.core_program, result.result_type, true
   | None ->
       let term, had_nested_expansion = match syntax with
@@ -279,13 +293,19 @@ let compile_closed_impl fuel label syntax =
             failwith (label ^ ": nested surface expansion under a binder requires an open-context bridge")
         | _ -> Parser.term syntax, false
       in
-      term, Calculus.type_of [] [] term, had_nested_expansion
+      let inferred = Calculus.type_of [] [] term in
+      (match expected_type with
+       | None -> term, inferred, had_nested_expansion
+       | Some expected ->
+           (try Calculus.check [] [] term expected with
+            | Calculus.Error message -> failwith (label ^ ": " ^ message));
+           term, expected, had_nested_expansion)
 
 let () =
   register_extension "let"
-    (fun ~fuel ~label syntax -> try_expand_let ~fuel label syntax);
+    (fun ~fuel ~label ~expected_type:_ syntax -> try_expand_let ~fuel label syntax);
   register_extension "if"
-    (fun ~fuel ~label syntax -> Some (expand_if ~fuel label syntax));
+    (fun ~fuel ~label ~expected_type:_ syntax -> Some (expand_if ~fuel label syntax));
   register_extension "when"
-    (fun ~fuel ~label syntax -> Some (expand_when ~fuel label syntax));
+    (fun ~fuel ~label ~expected_type:_ syntax -> Some (expand_when ~fuel label syntax));
   compile_closed_runner := compile_closed_impl

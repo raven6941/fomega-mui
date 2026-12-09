@@ -533,7 +533,13 @@ introductions against an expected type, while `type_of` remains the inference
 entry point. `tests/elaboration_test.ml` checks positive examples for all three
 introduction forms and rejects forged result types, incompatible lambda/type
 lambda bodies, and a malformed fold payload. This establishes a small checked
-boundary primitive. The indexed `Expr` library experiment also defines
+boundary primitive. Registered surface-extension callbacks now receive an
+optional expected result type; `compile_closed ~expected_type` checks expanded
+and ordinary core terms with the trusted checker, and CI rejects a `choose`
+expansion when given an incompatible expected type. This is root-result
+checking only; expected-type propagation into nested operands, existential
+packaging, and user-authored elaborators remain open. The indexed `Expr`
+library experiment also defines
 `Expr Nat` and `Expr Bool` constructors using Leibniz equality witnesses; its
 eliminator transports values to the requested index. Its recursive `Add` case
 accepts two `Expr Nat` children and carries evidence that the enclosing index is
