@@ -95,6 +95,7 @@ expect_module_failure type-term-name-collision.fw 'type and term declarations sh
 expect_module_failure bad-alias-kind.fw 'type declaration kind mismatch: Identity'
 expect_module_failure unknown-alias.fw 'unbound type variable UnknownType'
 expect_module_failure unknown-name.fw 'unbound term variable missing'
+expect_module_failure list-filter-bad-predicate.fw 'application expects a function'
 expect_module_failure missing-import.fw 'not-found.fw'
 expect_module_failure cycle-a.fw 'cyclic module import'
 

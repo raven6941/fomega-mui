@@ -37,5 +37,7 @@ programs terminate.
 Boolean to choose between prepending the current element and retaining the
 accumulator unchanged. `list-filter-demo.fw` runs this over
 `[true; false; true]` with the identity predicate. CI typechecks the consumer and
-runs it using fuel-bounded weak-head evaluation. The demo currently returns the
-recursive list representation rather than printing host-language values.
+runs it using fuel-bounded weak-head evaluation. A negative module supplies an
+ill-typed predicate and CI confirms the checked loader rejects it. The demo
+currently returns the recursive list representation rather than printing
+host-language values.
