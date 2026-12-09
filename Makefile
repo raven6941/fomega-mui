@@ -30,6 +30,7 @@ test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests 
 	./quotation-tests
 	./typed-exp-tests
 	./elaboration-tests
+	./binding-tests
 	./binding-reference-tests
 	./parser-spans-tests
 
