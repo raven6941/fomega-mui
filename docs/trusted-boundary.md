@@ -40,8 +40,10 @@ compilations. Syntax templates also resolve definition-site helpers before
 operand insertion, freshen introduced term/type binders, and support an
 explicit `(bind $name)` caller-binding descriptor. These remain OCaml-owned
 string-name rewrites rather than first-class scope identities. Per-node source
-origins and expansion traces in typechecking errors remain open under issue
-#64.
+origins and precise nested-node traces in typechecking errors remain open under
+issue #64. Module-main type errors now retain the root call location and the
+macro names/definition locations recorded during successful syntax expansion;
+this is a root-level trace, not a source map for each generated node.
 
 The current core has two kind constructors, nine type AST constructors, and
 seven term AST constructors. This is a syntax inventory, not a measure of

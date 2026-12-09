@@ -47,8 +47,10 @@ checks this behavior. Errors in recursively generated syntax include the
 macro call chain; `nested-syntax-origin.fw` checks `outer -> inner` reporting.
 These are definition-environment snapshots and diagnostic traces, not yet
 per-identifier scope identities or source-span origin records. Matched operands
-still retain their written names, and nested typechecking diagnostics do not
-yet report an expansion chain.
+still retain their written names. A module-main typechecking failure also
+reports the successful macro expansion chain and macro definition locations;
+the trace is attached to the root expression and does not identify the exact
+nested generated node that failed.
 
 Rule matching and template substitution are currently implemented in the
 OCaml module loader. A fixed 10,000-step expansion budget rejects recursively
