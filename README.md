@@ -65,9 +65,10 @@ action and runs the same suite on pull requests and pushes.
 
 The current executable is the OCaml seed, not yet the complete language vision.
 It includes the typed self-representation and a weak-head evaluator slice.
-Remaining milestones include object-language quotation, a public extension
-interface, recursive and GADT-like declarations, modules, richer diagnostics,
-and self-hosted expansion/elaboration. Open syntax, dynamic packaging of
+Remaining milestones include full Figure 3.12 quoter correspondence and
+higher-kind witness generation, a public extension interface, recursive and
+GADT-like declarations, modules, richer diagnostics, and self-hosted
+expansion/elaboration. Open syntax, dynamic packaging of
 inferred types, and the boundary between type-preserving transforms and
 meaning-preserving transforms remain research questions.
 

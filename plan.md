@@ -59,7 +59,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and recursive `Expr A` uses equality witnesses for Nat/Bool literals and addition. CI checks type preservation, addition parity, rejection of an integer literal at `Expr Bool`, and rejection of a Boolean child passed to `Add`. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. The branch-by-branch Figure 13 correspondence is now recorded in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
 comparison with executable coverage, not a semantic-equivalence proof.
-Object-language quotation remains outstanding. |
+Quotation coverage is partial: §3.5's quoter is meta-level and derivation-guided, not an object-language function. The OCaml bridge covers kind-`*` quantifiers but not all arbitrary-kind witness generation. |
 
 An imported `Maybe` library now defines a recursive type operator, `none` and
 `some`, and `caseMaybe` as ordinary typed declarations. Separate consumer
@@ -121,7 +121,10 @@ unfold-of-fold redexes, and the branch structure has been compared with Figure
 into `Exp A` and open terms under explicit term contexts into
 `∀V. V A₁ -> ... -> PExp V B`. An object-language `isAbs` specialization
 classifies such an open representation after it receives a typed variable
-value. Object-language quotation remains future work.
+value. The dissertation's §3.5 quoter is a meta-level transformation guided
+by typing derivations, not an object-language operation. The bridge implements
+closed and explicit-context cases for kind-`*` quantifiers; arbitrary-kind
+witness generation and a derivation-by-derivation correspondence audit remain.
 
 ## Architecture to investigate
 
@@ -266,10 +269,12 @@ typechecks and executes in CI. A host-side checked quotation bridge emits
 representations for open terms. It checks each emitted value with the trusted
 checker against its source type index. A negative regression passes a
 valid representation with a deliberately wrong claimed index and checks that
-the guard rejects it. This is not the paper's
-object-language quotation. The evaluator portion is now reproduced as a branch-corresponding weak-head
-fragment; the milestone remains open for object-language quotation and broader
-artifact validation.
+the guard rejects it. The dissertation's §3.5 quoter is itself meta-level and
+derivation-guided; this traversal is an AST-guided analogue, not yet a
+rule-by-rule reproduction. The evaluator portion is reproduced as a
+branch-corresponding weak-head fragment. The milestone remains open for
+arbitrary-kind witness generation, quoter correspondence, and broader artifact
+validation.
 
 **Work**
 
@@ -660,8 +665,9 @@ chain is reproducible from a documented seed.
 
 1. Compare each `weakHeadV` branch and reduction strategy against
    `WeakHeadNormalForm.fw`; add missing branch and non-redex regressions.
-2. Port object-language quotation over `Exp A` and state its representation
-   correctness property.
+2. Compare `quote_exp_in_context` with the derivation-guided quoter in §3.5;
+   cover arbitrary-kind quantifiers and test Theorem 3.5.1's typed
+   representation property.
 3. Generalize the existing narrow typed `let` invocation into a minimal
    expansion protocol whose extension body is an ordinary Fωμi program.
 4. Extend the module-authored `Maybe` example toward generated ordinary `data`

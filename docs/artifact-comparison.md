@@ -39,8 +39,9 @@ typechecks each result and evaluates `isAbs` on it. The OCaml test is an AST
 builder and quotation bridge; the represented values and `isAbs` run in the
 object calculus. The object-language operations now include structural
 elimination (`matchExp`), classification (`isAbs`), one represented beta step,
-and weak-head evaluation over all seven representation cases. Object-language
-quotation remains future work. A typed
+and weak-head evaluation over all seven representation cases. The remaining
+quotation work is a derivation-by-derivation comparison with the paper's
+meta-level quoter and arbitrary-kind witness generation. A typed
 object-language `let` builder also lowers a quoted rhs and continuation to
 `app (abs body) rhs`, and its output is typechecked at the expected `Exp B`
 index. The CI demos parse `let x = rhs in x`, `let f = rhs in
@@ -67,15 +68,18 @@ The seven Brown `Exp A` constructors are represented. A host-side checked
 quotation bridge covers closed terms at type kind `*`; `quote_exp_in_context`
 represents open terms as `∀V. V A₁ -> ... -> PExp V B` using the variable
 constructor; CI supplies a typed variable value and runs object-language
-`isAbs` on the result. Context types must be closed and have kind `*`. This does not port the
-paper's object-language quotation operation. The full
+`isAbs` on the result. Context types must be closed and have kind `*`. The
+dissertation's §3.5 quoter is a meta-level, typing-derivation-guided
+transformation, not an object-language quote function. The bridge is an
+AST-guided analogue; it does not yet reproduce the derivation rules or
+arbitrary-kind witness generation. The full
 `Repr.fw` library is not a drop-in input: it uses named declarations, `load`,
 equality helpers, quantified-type witnesses, and object-language fold/unfold
 constructors, while this bootstrap accepts one S-expression term. The
 object-language operations include structural elimination (`matchExp`),
 classification (`isAbs`), represented beta reduction, and recursive weak-head
-evaluation over the completed representation. Object-language quotation
-remains future work.
+evaluation over the completed representation. Quoter correspondence and
+arbitrary-kind witness generation remain future work.
 
 ## Evaluator port: branch comparison
 
@@ -164,4 +168,4 @@ term application, type application, and unfold-of-fold examples under the host
 classification. The old host `Calculus.eval` normalizes under lambdas and does
 not terminate on the recursive evaluator before its argument arrives; the
 weak-head driver avoids forcing that body. This is a substantial port of
-`WeakHeadNormalForm.fw`; object-language quotation remains open.
+`WeakHeadNormalForm.fw`; derivation-guided quoter correspondence remains open.
