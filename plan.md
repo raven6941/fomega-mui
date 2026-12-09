@@ -52,7 +52,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | Criterion | Status | Current evidence |
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds full reduction, and `--weak-head --fuel` bounds the opt-in weak-head strategy. Rule correspondence and completeness against the artifact still need review. |
-| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, recursive `List`, and indexed `Expr A` encodings are library terms. Imported `Maybe`, `List.length`, `List.foldList`, `List.map`, and `List.filter` modules run through the checked loader. General reader-defined forms and declaration syntax remain absent. |
+| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, recursive `List`, and indexed `Expr A` encodings are library terms. A restricted parameterized sum `data` declaration lowers through the host module loader to checked Church aliases and constructors. Imported `Maybe`, `List.length`, `List.foldList`, `List.map`, and `List.filter` modules run through the checked loader. Recursive/indexed data syntax and user-defined declaration forms remain absent. |
 | Extensibility parity | Not demonstrated | The CLI/host bridge recognizes restricted top-level `let`/`if`/`when` forms and supplies typed operands; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, Church-encoded `LetSyntax`/`IfSyntax`, and a `when` expander built by calling the `if` expander run as Fωμi terms; host bridge code still recognizes restricted forms, quotes operands, and invokes expanders. |
 | Compositionality | Early evidence | `when` composes the object-language `if` expander, and `list-map-lib.fw`/`list-filter-lib.fw` compose through `foldList`. These are small demonstrations, not independently authored syntax-extension modules or user/standard-library parity. |
@@ -448,8 +448,18 @@ New module demos
 [`maybe-lib.fw`](examples/modules/maybe-lib.fw) and its `some`/`none` consumers
 define the recursive type operator, constructors, and eliminator as checked
 declarations and execute each branch through imports. `make test` asserts the
-result type and Boolean value. This still uses the host module loader's import
-substitution and is not generated `data` syntax or a macro extension.
+result type and Boolean value. This recursive example still uses the host
+module loader's import substitution and is separate from the generated
+non-recursive `data` form described below; neither is a user-defined macro.
+The module reader now also accepts `(data Name ((A *)) (Ctor field-type ...) ...)`
+for non-recursive parameterized sums and emits a Church-encoded type alias plus
+polymorphic constructors. `Color` and parameterized `Maybe` demos exercise
+each branch; CI rejects an empty declaration and an unknown field type. This
+form is implemented by host code in `module_system.ml`, so it is evidence for
+checked lowering, not user/standard-library extensibility parity. Recursive
+data, GADT indices, named fields, pattern matching, and generated
+exhaustiveness checks remain open. See
+[`docs/library-data-syntax.md`](docs/library-data-syntax.md).
 
 **Work**
 
@@ -506,8 +516,10 @@ accepts two `Expr Nat` children and carries evidence that the enclosing index is
 `Nat`. CI evaluates Boolean literals and checks odd/even addition parity, while
 rejecting an integer literal declared at `Expr Bool` and a Boolean child passed
 to `Add`. This is a useful
-GADT-like library encoding, but it has no source `data` syntax, general
-constructor declaration mechanism, or pattern matching form. The object-language
+GADT-like library encoding, but it has no indexed `data` syntax, general
+constructor declaration mechanism, or pattern matching form. A restricted
+non-recursive parameterized `data` sugar generates checked Church aliases and
+constructors in the host loader; it is not library syntax or a GADT. The object-language
 `typed_apply_exp` also builds an
 `Exp B` application from `Exp (A -> B)` and `Exp A`; CI checks its result index,
 compares its output to the quoted core application, and rejects an argument at

@@ -1,0 +1,8 @@
+(module
+  (import "data-maybe-lib.fw")
+  (main
+    (app
+      (app
+        (tapp (tapp Nothing Bool) Bool)
+        false)
+      (lam (payload Bool) true))))

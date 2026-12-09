@@ -46,6 +46,105 @@ let rec expand_term_types aliases = function
   | Unfold (f, a, body) -> Unfold (expand_type aliases f, expand_type aliases a,
       expand_term_types aliases body)
 
+let rec expr_of_kind = function
+  | Star -> EAtom "*"
+  | KArrow (domain, codomain) ->
+      EList [expr_of_kind domain; EAtom "->"; expr_of_kind codomain]
+
+let rec expr_of_ty = function
+  | TVar name -> EAtom name
+  | Arrow (domain, codomain) -> EList [EAtom "->"; expr_of_ty domain; expr_of_ty codomain]
+  | Forall (name, kind, body) ->
+      EList [EAtom "forall"; EList [EAtom name; expr_of_kind kind]; expr_of_ty body]
+  | TLam (name, kind, body) ->
+      EList [EAtom "tlam"; EList [EAtom name; expr_of_kind kind]; expr_of_ty body]
+  | TApp (fn, arg) -> EList [EAtom "tapp"; expr_of_ty fn; expr_of_ty arg]
+  | TMu (family, index) -> EList [EAtom "mu"; expr_of_ty family; expr_of_ty index]
+  | Typecase (arr, out, inside, rec_case, target) ->
+      EList (EAtom "Typecase" :: List.map expr_of_ty [arr; out; inside; rec_case; target])
+  | TMuOp -> EAtom "mu"
+  | TTypecase -> EAtom "Typecase"
+
+let rec expr_of_term = function
+  | Var name -> EAtom name
+  | Lam (name, annotation, body) ->
+      EList [EAtom "lam"; EList [EAtom name; expr_of_ty annotation]; expr_of_term body]
+  | App (fn, arg) -> EList [EAtom "app"; expr_of_term fn; expr_of_term arg]
+  | TyLam (name, kind, body) ->
+      EList [EAtom "tlam"; EList [EAtom name; expr_of_kind kind]; expr_of_term body]
+  | TyApp (fn, arg) -> EList [EAtom "tapp"; expr_of_term fn; expr_of_ty arg]
+  | Fold (family, index, body) ->
+      EList [EAtom "fold"; expr_of_ty family; expr_of_ty index; expr_of_term body]
+  | Unfold (family, index, body) ->
+      EList [EAtom "unfold"; expr_of_ty family; expr_of_ty index; expr_of_term body]
+
+let expand_data_form path name parameter_forms constructor_forms =
+  let parameters = List.map (function
+    | EList [EAtom parameter; declared_kind] ->
+        let kind = (try Parser.kind declared_kind with Failure message -> fail path message) in
+        if kind <> Star then fail path "data parameters currently must have kind *";
+        parameter, kind
+    | _ -> fail path "data parameters must have the form (name kind)") parameter_forms in
+  let parameter_names = List.map fst parameters in
+  if List.length (List.sort_uniq String.compare parameter_names) <> List.length parameter_names then
+    fail path "duplicate data parameter";
+  if List.mem name parameter_names then
+    fail path "data parameter cannot shadow its type constructor";
+  let constructors = List.map (function
+    | EList (EAtom constructor :: field_forms) ->
+        let fields = List.map (fun field ->
+          try Parser.ty field with Failure message -> fail path message) field_forms in
+        constructor, fields
+    | _ -> fail path "constructors must be (Name field-type ...)") constructor_forms in
+  if constructors = [] then fail path "data declaration must have at least one constructor";
+  let parameters_ty = List.map (fun (parameter, _) -> TVar parameter) parameters in
+  let result_ty = List.fold_left (fun applied parameter -> TApp (applied, parameter))
+      (TVar name) parameters_ty in
+  let forbidden_type_names = (name :: parameter_names) @
+      List.concat_map (fun (_, fields) -> List.concat_map Calculus.free_ty_vars fields)
+        constructors in
+  let rec fresh_type_name index =
+    let candidate = "__data_result" ^ if index = 0 then "" else string_of_int index in
+    if List.mem candidate forbidden_type_names then fresh_type_name (index + 1)
+    else candidate
+  in
+  let result_name = fresh_type_name 0 in
+  let result = TVar result_name in
+  let handler_ty fields = List.fold_right (fun field rest -> Arrow (field, rest)) fields result in
+  let body = Forall (result_name, Star,
+      List.fold_right (fun (_, fields) rest -> Arrow (handler_ty fields, rest))
+        constructors result) in
+  let body = List.fold_right (fun (parameter, kind) body -> TLam (parameter, kind, body))
+      parameters body in
+  let generated_type = EList [EAtom "type"; EAtom name;
+      expr_of_kind (List.fold_right (fun (_, kind) rest -> KArrow (kind, rest)) parameters Star);
+      expr_of_ty body] in
+  let generated_definitions = List.map (fun (constructor, fields) ->
+    let field_names = List.mapi (fun index _ -> "__data_field" ^ string_of_int index) fields in
+    let handlers = List.mapi (fun index _ -> "__data_handler" ^ string_of_int index) constructors in
+    let selected_handler = List.nth handlers
+        (let rec find index = function
+          | [] -> failwith "internal data constructor lookup failed"
+          | (candidate, _) :: rest -> if candidate = constructor then index else find (index + 1) rest
+         in find 0 constructors) in
+    let value = List.fold_left (fun fn field -> App (fn, Var field))
+        (Var selected_handler) field_names in
+    let value = List.fold_right (fun (handler, (_, handler_fields)) body ->
+        let handler_type = List.fold_right (fun field rest -> Arrow (field, rest))
+            handler_fields result in
+        Lam (handler, handler_type, body)) (List.combine handlers constructors) value in
+    let value = TyLam (result_name, Star, value) in
+    let value = List.fold_right (fun (field, field_ty) body -> Lam (field, field_ty, body))
+        (List.combine field_names fields) value in
+    let value = List.fold_right (fun (parameter, kind) body -> TyLam (parameter, kind, body))
+        parameters value in
+    let constructor_type = List.fold_right (fun field rest -> Arrow (field, rest)) fields result_ty
+      |> fun ty -> List.fold_right (fun (parameter, kind) rest -> Forall (parameter, kind, rest))
+          parameters ty in
+    EList [EAtom "def"; EAtom constructor; expr_of_ty constructor_type; expr_of_term value]
+  ) constructors in
+  generated_type :: generated_definitions
+
 let rec load_internal stack path =
   if List.mem path stack then fail path "cyclic module import";
   let syntax =
@@ -94,7 +193,7 @@ let rec load_internal stack path =
     context := (definition.name, definition.ty) :: !context;
     runtime_values := !runtime_values @ [definition.name, expanded_value]
   in
-  List.iter (fun form ->
+  let rec process_form form =
     if !saw_main then fail path "main must be the final module form";
     match form with
     | EList [EAtom "import"; EAtom child] ->
@@ -120,8 +219,11 @@ let rec load_internal stack path =
             term !runtime_values in
         main := Some term;
         saw_main := true
-    | _ -> fail path "expected import, type, def, or final main form"
-  ) forms;
+    | EList (EAtom "data" :: EAtom name :: EList parameters :: constructors) ->
+        List.iter process_form (expand_data_form path name parameters constructors)
+    | _ -> fail path "expected import, type, data, def, or final main form"
+  in
+  List.iter process_form forms;
   { definitions = !definitions; type_definitions = !type_definitions; main = !main }
 
 let load_file path =

@@ -1,0 +1,3 @@
+(module
+  (data Bad () (Bad Unknown))
+  (main Bad))

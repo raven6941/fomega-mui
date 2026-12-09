@@ -1,0 +1,3 @@
+(module
+  (import "data-color-lib.fw")
+  (main (app (app (tapp Blue Bool) true) false)))

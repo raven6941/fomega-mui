@@ -87,6 +87,16 @@ grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/module
 grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/module-maybe-none.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/module-maybe-none.out"
 
+"$root/bootstrap" --fuel 1000 "$root/examples/modules/data-color-red.fw" >"$tmp/module-data-color-red.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/module-data-color-red.out"
+"$root/bootstrap" --fuel 1000 "$root/examples/modules/data-color-blue.fw" >"$tmp/module-data-color-blue.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/module-data-color-blue.out"
+"$root/bootstrap" --fuel 1000 "$root/examples/modules/data-maybe-some.fw" >"$tmp/module-data-maybe-some.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/module-data-maybe-some.out"
+"$root/bootstrap" --fuel 1000 "$root/examples/modules/data-maybe-none.fw" >"$tmp/module-data-maybe-none.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/module-data-maybe-none.out"
+"$root/bootstrap" --check "$root/examples/modules/data-binder-capture.fw" >"$tmp/module-data-binder-capture.out"
+
 expect_module_failure() {
   file=$1
   expected=$2
@@ -101,6 +111,8 @@ expect_module_failure duplicate.fw 'duplicate declaration flag'
 expect_module_failure duplicate-type.fw 'duplicate type declaration Flag'
 expect_module_failure type-term-name-collision.fw 'type and term declarations share the name Flag'
 expect_module_failure bad-alias-kind.fw 'type declaration kind mismatch: Identity'
+expect_module_failure data-empty.fw 'data declaration must have at least one constructor'
+expect_module_failure data-unknown-field.fw 'type declaration Bad: unbound type variable Unknown'
 expect_module_failure unknown-alias.fw 'unbound type variable UnknownType'
 expect_module_failure unknown-name.fw 'unbound term variable missing'
 expect_module_failure list-filter-bad-predicate.fw 'application expects a function'
