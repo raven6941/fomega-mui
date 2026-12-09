@@ -34,6 +34,41 @@ let pair_project first =
             Lam ("project-second", TVar "ProjectB",
               Var (if first then "project-first" else "project-second")))
         in App (TyApp (Var "pair-value", TVar (if first then "ProjectA" else "ProjectB")), handler))))
+
+(* Iso-recursive Maybe encoded as a polymorphic sum at its unfolded layer. *)
+let maybe_f =
+  TLam ("MaybeRec", kstarfun,
+    TLam ("MaybeA", Star,
+      Forall ("MaybeResult", Star,
+        arrow (arrow (TVar "MaybeA") (TVar "MaybeResult"))
+          (arrow (TVar "MaybeResult") (TVar "MaybeResult")))))
+
+let maybe_ty a = TMu (maybe_f, a)
+
+let maybe_just =
+  TyLam ("MaybeJustA", Star,
+    Lam ("maybe-just-value", TVar "MaybeJustA",
+      Fold (maybe_f, TVar "MaybeJustA",
+        TyLam ("MaybeJustResult", Star,
+          Lam ("on-just", arrow (TVar "MaybeJustA") (TVar "MaybeJustResult"),
+            Lam ("on-nothing", TVar "MaybeJustResult",
+              App (Var "on-just", Var "maybe-just-value")))))))
+
+let maybe_nothing =
+  TyLam ("MaybeNothingA", Star,
+    Fold (maybe_f, TVar "MaybeNothingA",
+      TyLam ("MaybeNothingResult", Star,
+        Lam ("on-just", arrow (TVar "MaybeNothingA") (TVar "MaybeNothingResult"),
+          Lam ("on-nothing", TVar "MaybeNothingResult", Var "on-nothing")))))
+
+let maybe_case =
+  TyLam ("MaybeCaseA", Star,
+    TyLam ("MaybeCaseResult", Star,
+      Lam ("maybe-value", maybe_ty (TVar "MaybeCaseA"),
+        Lam ("on-just", arrow (TVar "MaybeCaseA") (TVar "MaybeCaseResult"),
+          Lam ("on-nothing", TVar "MaybeCaseResult",
+            apps (TyApp (Unfold (maybe_f, TVar "MaybeCaseA", Var "maybe-value"),
+              TVar "MaybeCaseResult")) [Var "on-just"; Var "on-nothing"])))))
 let id_op = TLam ("IdX", Star, TVar "IdX")
 let constant_op value = TLam ("ConstX", Star, value)
 let eq_ty left right =
@@ -1021,6 +1056,22 @@ let () =
     failwith "Church pair first projection returned the wrong component";
   if Quotation.quote (Calculus.eval second_value) <> Quotation.quote (bool_term false) then
     failwith "Church pair second projection returned the wrong component";
+  ignore (check "iso-recursive Maybe constructor" maybe_just);
+  ignore (check "iso-recursive Maybe empty constructor" maybe_nothing);
+  ignore (check "iso-recursive Maybe eliminator" maybe_case);
+  let some_true = App (TyApp (maybe_just, base), bool_term true) in
+  let no_bool = TyApp (maybe_nothing, base) in
+  if not (Calculus.type_equal (check "Maybe Just type" some_true) (maybe_ty base)) ||
+     not (Calculus.type_equal (check "Maybe Nothing type" no_bool) (maybe_ty base)) then
+    failwith "Maybe constructor has the wrong recursive type";
+  let inspect_some = apps (tyapps maybe_case [base; bool_ty])
+      [some_true; Lam ("some-payload", base, Var "some-payload"); bool_term false] in
+  let inspect_none = apps (tyapps maybe_case [base; bool_ty])
+      [no_bool; Lam ("none-payload", base, bool_term true); bool_term false] in
+  if Quotation.quote (Calculus.eval inspect_some) <> Quotation.quote (bool_term true) then
+    failwith "Maybe eliminator failed to select the Just branch";
+  if Quotation.quote (Calculus.eval inspect_none) <> Quotation.quote (bool_term false) then
+    failwith "Maybe eliminator failed to select the Nothing branch";
   ignore (check "object-language matchTAbs" match_t_abs);
   ignore (check "object-language matchFold" match_fold);
   ignore (check "object-language recursive weak-head evaluator" weak_head);
@@ -1503,4 +1554,4 @@ let () =
       failwith ("typed object-language isAbs failed on " ^ label)
   ) ["fold", recursive_type, folded_representation;
      "unfold", fn_type, unfolded_representation];
-  print_endline "matchExp, matchAbs, library let and Church pair, seven Exp cases, quotation, and isAbs checks passed."
+  print_endline "matchExp, matchAbs, library let, Church pair, iso-recursive Maybe, seven Exp cases, quotation, and isAbs checks passed."

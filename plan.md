@@ -365,11 +365,12 @@ minimal mechanism experiment, not yet a complete hygienic macro system.
 
 **Progress:** The typed `let` builder and expander are ordinary Fωμi terms in
 `tests/typed_exp_is_abs.ml`; the previous milestone records the narrow surface
-invocation adapter and its host-only boundaries. CI also typechecks a
-Church-encoded polymorphic pair constructor and its two projections, then
-executes them on `true` and `false` and compares nameless results. This is a
-library encoding of data and elimination without kernel additions. It does not
-yet provide `data` declarations, recursive `Maybe`/`List`, or GADT-like typing.
+invocation adapter and its host-only boundaries. CI typechecks a Church pair
+and an iso-recursive `Maybe` encoding with `Just`, `Nothing`, and an
+object-language eliminator. It executes both pair projections and both Maybe
+branches, comparing nameless results. These are library encodings without
+kernel additions. They do not yet provide source-level `data` declarations,
+recursive `List`, or GADT-like type refinement.
 
 **Work**
 
