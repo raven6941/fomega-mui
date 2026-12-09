@@ -69,4 +69,12 @@ let () =
       identity_type, recursive_handler, TVar "Unmatched") in
   expect_type "Typecase nonmatching fallback" unmatched_typecase
     unmatched_typecase;
-  print_endline "Expected-type checking and Typecase arrow/universal/recursive reductions passed."
+  let shared_budget = Calculus.make_evaluation_budget 2 in
+  ignore (Calculus.eval_with_budget shared_budget (Var "first"));
+  ignore (Calculus.eval_with_budget shared_budget (Var "second"));
+  if shared_budget.Calculus.remaining <> 0 then
+    failwith "shared evaluation budget did not retain consumption across calls";
+  (match Calculus.eval_with_budget shared_budget (Var "third") with
+   | _ -> failwith "shared evaluation budget allowed a later call to reset fuel"
+   | exception Calculus.Evaluation_fuel_exhausted -> ());
+  print_endline "Expected-type checking, Typecase reductions, and shared evaluation budgets passed."

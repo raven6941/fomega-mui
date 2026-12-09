@@ -50,6 +50,26 @@ grep -Fq 'verified typed Exp result against host lowering' "$tmp/when-under-lamb
 
 "$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-if.fw" >"$tmp/nested-open-if.out"
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-if.out"
+"$root/bootstrap" --expansion-fuel 5000 --trace-expansion --check \
+  "$root/examples/nested-open-if.fw" >"$tmp/shared-expansion-fuel-ok.out"
+grep -Fq 'verified typed Exp result against host lowering' \
+  "$tmp/shared-expansion-fuel-ok.out"
+if "$root/bootstrap" --expansion-fuel 3000 --trace-expansion --check \
+    "$root/examples/nested-open-if.fw" >"$tmp/shared-expansion-fuel.out" \
+    2>"$tmp/shared-expansion-fuel.err"; then
+  echo 'nested object-language expansions unexpectedly reset the compilation budget' >&2
+  exit 1
+fi
+grep -Fq 'expansion fuel exhausted after 3000/3000 term-node visits' \
+  "$tmp/shared-expansion-fuel.err"
+if "$root/bootstrap" --expansion-fuel 20000 --trace-expansion --check \
+    "$root/examples/modules/object-unless-true.fw" >"$tmp/imported-expansion-fuel.out" \
+    2>"$tmp/imported-expansion-fuel.err"; then
+  echo 'imported object-language extension unexpectedly reset the compilation budget' >&2
+  exit 1
+fi
+grep -Fq 'expansion fuel exhausted after 20000/20000 term-node visits' \
+  "$tmp/imported-expansion-fuel.err"
 "$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-when.fw" >"$tmp/nested-open-when.out"
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-when.out"
 "$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-let.fw" >"$tmp/nested-open-let.out"

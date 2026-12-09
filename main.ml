@@ -1,15 +1,16 @@
 open Syntax
 
 let compile_surface session ~fuel filename syntax =
-  match Surface_expansion.try_expand session ~fuel filename syntax with
-  | Some result -> result.Surface_expansion.core_program,
-      result.Surface_expansion.result_type, Some result.Surface_expansion.form,
-      Some result.Surface_expansion.object_expansion
-  | None ->
-      let term, result_type, nested_expansion =
-        Surface_expansion.compile_closed session ~fuel filename syntax in
-      term, result_type,
-      (if nested_expansion then Some "nested" else None), None
+  Surface_expansion.with_expansion_budget session fuel (fun () ->
+    match Surface_expansion.try_expand session ~fuel filename syntax with
+    | Some result -> result.Surface_expansion.core_program,
+        result.Surface_expansion.result_type, Some result.Surface_expansion.form,
+        Some result.Surface_expansion.object_expansion
+    | None ->
+        let term, result_type, nested_expansion =
+          Surface_expansion.compile_closed session ~fuel filename syntax in
+        term, result_type,
+        (if nested_expansion then Some "nested" else None), None)
 
 let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~evaluate filename =
   let expansion_session = Surface_expansion.create_session () in
@@ -27,8 +28,9 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
         ~fuel:(Option.value expansion_fuel ~default:1_000_000) label syntax
     with
     | Calculus.Error message | Failure message -> failwith (label ^ ": " ^ message)
-    | Surface_expansion.Expansion_fuel_exhausted ->
-        failwith (label ^ ": expansion fuel exhausted")
+    | Surface_expansion.Expansion_fuel_exhausted { limit; consumed } ->
+        failwith (Printf.sprintf "%s: expansion fuel exhausted after %d/%d term-node visits"
+          label consumed limit)
   in
   let t, ty, expansion_form, object_expansion = match syntax with
     | EList (EAtom "module" :: _) ->
@@ -145,6 +147,8 @@ let () =
   | Module_system.Module_error message -> prerr_endline ("error: " ^ message); exit 1
   | Calculus.Evaluation_fuel_exhausted ->
       prerr_endline "error: evaluation fuel exhausted"; exit 1
-  | Surface_expansion.Expansion_fuel_exhausted ->
-      prerr_endline "error: expansion fuel exhausted"; exit 1
+  | Surface_expansion.Expansion_fuel_exhausted { limit; consumed } ->
+      prerr_endline (Printf.sprintf
+        "error: expansion fuel exhausted after %d/%d term-node visits" consumed limit);
+      exit 1
   | Calculus.Error message | Failure message -> prerr_endline ("error: " ^ message); exit 1

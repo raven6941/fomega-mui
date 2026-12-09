@@ -60,13 +60,14 @@ types still use host-lowered core; a general `Exp` unquoter and module object
 syntax under binders are not implemented. See
 [`docs/object-language-syntax-modules.md`](docs/object-language-syntax-modules.md).
 
-`--expansion-fuel STEPS FILE` bounds each object-language expansion evaluation
-used for checking the generated representation against the host lowering.
+`--expansion-fuel STEPS FILE` bounds object-language `Exp` evaluation across
+the compilation session, including nested built-in and module-authored
+expansions. The diagnostic reports consumed/allowed term-node visits.
 Expansion and runtime fuel are separate budgets; parsing and type checking do
-not yet use this budget. This currently limits the fixed `let`/`if`/`when`
-expanders; arbitrary recursive object-language macro evaluation is not
-available yet. First-order syntax templates have a separate fixed
-10,000-step expansion budget.
+not yet use this budget. First-order syntax templates still have a separate
+fixed 10,000-step rewrite budget. See
+[`docs/resource-accounting.md`](docs/resource-accounting.md) for the measured
+scope and current limits.
 
 Evaluation uses full β-reduction and therefore may not terminate for programs
 using `fix`. `--check` checks a program without evaluating it. Use
