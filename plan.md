@@ -52,11 +52,11 @@ minimality or extensibility parity. Report those outcomes separately.
 | Criterion | Status | Current evidence |
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds full reduction, and `--weak-head --fuel` bounds the opt-in weak-head strategy. Rule correspondence and completeness against the artifact still need review. |
-| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, recursive `List`, and indexed literal `Expr A` encodings are library terms. Imported `Maybe`, `List.length`, `List.foldList`, `List.map`, and `List.filter` modules run through the checked loader. General reader-defined forms and declaration syntax remain absent. |
+| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, recursive `List`, and indexed `Expr A` encodings are library terms. Imported `Maybe`, `List.length`, `List.foldList`, `List.map`, and `List.filter` modules run through the checked loader. General reader-defined forms and declaration syntax remain absent. |
 | Extensibility parity | Not demonstrated | OCaml test adapters recognize restricted `let`/`if` shapes and supply typed operands; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, Church-encoded `LetSyntax`/`IfSyntax`, and a `when` expander built by calling the `if` expander run as Fωμi terms; host test adapters still recognize restricted forms, quote operands, and invoke expanders. |
 | Compositionality | Early evidence | `when` composes the object-language `if` expander, and `list-map-lib.fw`/`list-filter-lib.fw` compose through `foldList`. These are small demonstrations, not independently authored syntax-extension modules or user/standard-library parity. |
-| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and the indexed `Expr A` literal eliminator uses equality transport. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. CI checks those reductions, application type indices, and rejection of an integer literal at `Expr Bool`. The branch-by-branch Figure 13 correspondence is now recorded in
+| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and recursive `Expr A` uses equality witnesses for Nat/Bool literals and addition. CI checks type preservation, addition parity, and rejection of an integer literal at `Expr Bool`. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. The branch-by-branch Figure 13 correspondence is now recorded in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
 comparison with executable coverage, not a semantic-equivalence proof.
 Object-language quotation remains outstanding. |
@@ -65,9 +65,10 @@ An imported `Maybe` library now defines a recursive type operator, `none` and
 `some`, and `caseMaybe` as ordinary typed declarations. Separate consumer
 modules execute each eliminator branch; [`docs/library-maybe.md`](docs/library-maybe.md)
 records the encoding and its limits. This demonstrates checked module-level
-library code over `μ`, `fold`, and `unfold`, but it does not implement generated
-data declarations, pattern-matching syntax, recursive GADT-like constructors,
-or CLI-dispatched object-language macros.
+library code over `μ`, `fold`, and `unfold`, but it does not implement generated `data` declarations, pattern-matching syntax, or CLI-dispatched
+object-language macros. The indexed `Expr A` library has one recursive addition
+constructor and equality-based index refinement; it is not a general GADT
+facility.
 
 ## Design principles
 
@@ -482,11 +483,14 @@ entry point. `tests/elaboration_test.ml` checks positive examples for all three
 introduction forms and rejects forged result types, incompatible lambda/type
 lambda bodies, and a malformed fold payload. This establishes a small checked
 boundary primitive. The indexed `Expr` library experiment also defines
-`Expr Nat` and `Expr Bool` literal constructors using Leibniz equality
-witnesses; its eliminator transports values to the requested index. CI evaluates
-a Boolean literal and rejects an integer literal declared at `Expr Bool`. This
-is an initial GADT-like library encoding, but it has no recursive expression
-constructors or source `data` syntax. The object-language `typed_apply_exp` also builds an
+`Expr Nat` and `Expr Bool` constructors using Leibniz equality witnesses; its
+eliminator transports values to the requested index. Its recursive `Add` case
+accepts two `Expr Nat` children and carries evidence that the enclosing index is
+`Nat`. CI evaluates Boolean literals and checks odd/even addition parity, while
+rejecting an integer literal declared at `Expr Bool`. This is a useful
+GADT-like library encoding, but it has no source `data` syntax, general
+constructor declaration mechanism, or pattern matching form. The object-language
+`typed_apply_exp` also builds an
 `Exp B` application from `Exp (A -> B)` and `Exp A`; CI checks its result index,
 compares its output to the quoted core application, and rejects an argument at
 the wrong type index. This is an initial type-directed extension, not yet a
@@ -654,8 +658,9 @@ chain is reproducible from a documented seed.
    expansion protocol whose extension body is an ordinary Fωμi program.
 4. Extend the module-authored `Maybe` example toward generated ordinary `data`
    syntax and record which declaration and import operations remain host-owned.
-5. Implement a GADT-like typed expression form and compare its type-index and
-   equality-evidence requirements with the object-language `Exp A` encoding.
+5. Compare the indexed `Expr A` library's equality evidence and eliminator with
+   the representation witnesses in the artifact; test whether pattern matching
+   can be added as a library without new compiler hooks.
 6. Generalize to modules and public extension APIs only after the experiments
    expose concrete needs.
 7. Revisit the top-level question after an independently authored DSL composes
