@@ -214,15 +214,42 @@ let expand_when ?(fuel = 1_000_000) label syntax =
   let core_program = App (App (TyApp (condition, bool_ty), body), bool_term false) in
   verified_result ~fuel label "when" core_program bool_ty object_expansion
 
+type extension_handler = fuel:int -> label:string -> expr -> verified_expansion option
+
+let extension_registry : (string * extension_handler) list ref = ref []
+
+let register_extension name handler =
+  if List.mem_assoc name !extension_registry then
+    invalid_arg ("surface extension already registered: " ^ name);
+  extension_registry := !extension_registry @ [name, handler]
+
+let registered_extension name = List.mem_assoc name !extension_registry
+
+let validate_extension_output ~fuel label result =
+  let object_type = Calculus.type_of [] [] result.object_expansion in
+  if not (Calculus.type_equal object_type (exp_ty result.result_type)) then
+    failwith (label ^ ": extension result is not an Exp at its declared type");
+  let core_type = Calculus.type_of [] [] result.core_program in
+  if not (Calculus.type_equal core_type result.result_type) then
+    failwith (label ^ ": extension core program does not have its declared type");
+  let expected = quote_exp result.core_program in
+  if not (quotation_alpha_equal (eval_expansion fuel result.object_expansion)
+      (eval_expansion fuel expected)) then
+    failwith (label ^ ": extension Exp disagrees with its checked core program");
+  result
+
 let try_expand ?(fuel = 1_000_000) label syntax =
   match syntax with
-  | EList (EAtom "let" :: _) -> try_expand_let ~fuel label syntax
-  | EList (EAtom "if" :: _) -> Some (expand_if ~fuel label syntax)
-  | EList (EAtom "when" :: _) -> Some (expand_when ~fuel label syntax)
+  | EList (EAtom name :: _) ->
+      (match List.assoc_opt name !extension_registry with
+       | None -> None
+       | Some handler ->
+           Option.map (validate_extension_output ~fuel label)
+             (handler ~fuel ~label syntax))
   | _ -> None
 
 let rec contains_surface_extension = function
-  | EList (EAtom ("let" | "if" | "when") :: _) -> true
+  | EList (EAtom name :: _) when registered_extension name -> true
   | EList forms -> List.exists contains_surface_extension forms
   | _ -> false
 
@@ -254,4 +281,11 @@ let compile_closed_impl fuel label syntax =
       in
       term, Calculus.type_of [] [] term, had_nested_expansion
 
-let () = compile_closed_runner := compile_closed_impl
+let () =
+  register_extension "let"
+    (fun ~fuel ~label syntax -> try_expand_let ~fuel label syntax);
+  register_extension "if"
+    (fun ~fuel ~label syntax -> Some (expand_if ~fuel label syntax));
+  register_extension "when"
+    (fun ~fuel ~label syntax -> Some (expand_when ~fuel label syntax));
+  compile_closed_runner := compile_closed_impl

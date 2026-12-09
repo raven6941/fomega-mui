@@ -391,6 +391,12 @@ branches of `if` and `when`. This is a first execution slice: non-Boolean
 results still use host lowering, the printed program form is the host lowering,
 and the checked decoder is not a general `Exp` unquoter. See
 [`docs/object-expansion-evaluation.md`](docs/object-expansion-evaluation.md).
+The generic dispatcher now uses an extension registry rather than matching
+only the three built-in names. A registered OCaml `choose` callback delegates
+to the object-language `if` expander in CI; ill-matched object/core outputs are
+rejected at the validation boundary. This is still compiler-trusted OCaml
+registration, not an extension API users can author in Fωμi. See
+[`docs/surface-extension-registry.md`](docs/surface-extension-registry.md).
 
 Before designing a general macro API, establish the smallest end-to-end path
 for an Fωμi program to participate in expansion. Keep the reader and trusted
@@ -434,7 +440,7 @@ minimal mechanism experiment, not yet a complete hygienic macro system.
 
 ### 3. Implement language capabilities as libraries
 
-**Progress:** The typed `let` builder and expander are ordinary Fωμi terms in `typed_exp.ml`; `surface_expansion.ml` provides a restricted host invocation bridge. The CLI invokes it for top-level `let`, `if`, and `when` forms. `if` expands through a Church-encoded `IfSyntax A`; `when` calls that expander with a quoted false default, providing evidence that object-language extensions compose. CI checks generated indices and parity with explicit core, and exercises CLI results. This is not yet a public syntax module API: runtime execution still uses host-lowered core, and nested syntax expansion and module-local dispatch remain open. CI also
+**Progress:** The typed `let` builder and expander are ordinary Fωμi terms in `typed_exp.ml`; `surface_expansion.ml` provides a restricted host invocation bridge. The CLI invokes it for top-level `let`, `if`, and `when` forms. `if` expands through a Church-encoded `IfSyntax A`; `when` calls that expander with a quoted false default, providing evidence that object-language extensions compose. The dispatcher now accepts host-registered extension callbacks and validates their core/object results; CI registers `choose` as an alias that calls the object-language `if` expander and rejects an inconsistent result. For Boolean-valued top-level `if`/`when`, CLI execution now consumes the object evaluator's result through a checked Church-Boolean decoder. This remains a host-only API, not a public syntax module API: other runtime types use host-lowered core, and nested expansion under binders and module-local dispatch remain open. CI also
 typechecks a Church pair and an iso-recursive `Maybe` encoding with `Just`,
 `Nothing`, and an object-language eliminator, then executes both pair
 projections and both Maybe branches. A recursive `List A` is also encoded with

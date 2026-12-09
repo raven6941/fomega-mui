@@ -1,0 +1,23 @@
+# Surface extension registry
+
+The generic surface dispatcher now looks up an expression's head name in a
+registry rather than matching the built-in names itself. The `let`, `if`, and
+`when` adapters register through the same mechanism. A registered callback can
+turn its input into a form consumed by an object-language expander; the CI-only
+`choose` extension delegates to the existing Fωμi `if` expander as a concrete
+example.
+
+Every callback result crosses the same validation boundary. The checker
+requires the callback's core program to have its declared type, requires its
+object result to have type `Exp A` for that type, and compares the evaluated
+object result with the checked quotation of the core program under fuel.
+Duplicate extension names are rejected. This validates typing and agreement
+with the supplied core term; it does not prove that the callback's core term
+matches the intended source semantics.
+
+This is a host-OCaml registration API, not yet a user/library syntax API.
+Extensions still supply their own parsing/shape handling in the callback,
+there is no syntax-object hygiene or source-span mapping, and callbacks are
+compiler-trusted OCaml code. The registry removes built-in name matching from
+the generic dispatcher but does not yet satisfy standard-library/user
+extensibility parity.
