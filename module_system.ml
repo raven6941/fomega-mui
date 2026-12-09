@@ -11,6 +11,10 @@ type loaded = {
 exception Module_error of string
 
 let fail path message = raise (Module_error (path ^ ": " ^ message))
+let rec debug_expr = function
+  | EAtom atom -> atom
+  | EVar variable -> variable
+  | EList forms -> "(" ^ String.concat " " (List.map debug_expr forms) ^ ")"
 
 let read_file path =
   try
@@ -145,6 +149,102 @@ let expand_data_form path name parameter_forms constructor_forms =
   ) constructors in
   generated_type :: generated_definitions
 
+(* A first recursive-data experiment.  It intentionally supports only the
+   common one-parameter shape and an explicit (rec A) field marker. *)
+let expand_recursive_data_form path name parameter_forms constructor_forms =
+  let parameter = match parameter_forms with
+    | [EList [EAtom parameter; declared_kind]] ->
+        let kind = (try Parser.kind declared_kind with Failure message -> fail path message) in
+        if kind <> Star then fail path "recursive data parameter must have kind *";
+        parameter
+    | _ -> fail path "recursive data currently requires exactly one parameter (A *)"
+  in
+  if parameter = name then fail path "data parameter cannot shadow its type constructor";
+  let result_ty = TApp (TVar name, TVar parameter) in
+  let rec fresh_internal base index =
+    let candidate = base ^ if index = 0 then "" else string_of_int index in
+    if candidate = parameter || candidate = name then fresh_internal base (index + 1)
+    else candidate
+  in
+  let result_name = fresh_internal "__data_result" 0 in
+  let recursive_name = fresh_internal "__ListRec" 0 in
+  let constructors = List.map (function
+    | EList (EAtom constructor :: field_forms) ->
+        let fields = List.map (function
+          | EList [EAtom "rec"; EAtom recursive_parameter]
+            when recursive_parameter = parameter -> `Recursive
+          | EList [EAtom "rec"; _] -> fail path "recursive field must be written (rec A) using the declared parameter"
+          | expression -> `Ordinary (try Parser.ty expression with Failure message -> fail path message)
+        ) field_forms in
+        constructor, fields
+    | _ -> fail path "constructors must be (Name field-type ...)"
+  ) constructor_forms in
+  if constructors = [] then fail path "data declaration must have at least one constructor";
+  let recursive_type = TApp (TVar name, TVar parameter) in
+  (* Recursive occurrences in the layer are abstracted over a type operator;
+     constructors below instantiate that operator with the generated μ type. *)
+  let family = TLam (recursive_name, KArrow (Star, Star),
+      TLam (parameter, Star,
+        Forall (result_name, Star,
+          List.fold_right (fun (_, fields) rest ->
+            let mapped = List.map (function
+              | `Recursive -> TApp (TVar recursive_name, TVar parameter)
+              | `Ordinary ty -> ty) fields in
+            Arrow (List.fold_right (fun field_ty rest -> Arrow (field_ty, rest)) mapped
+              (TVar result_name), rest)) constructors (TVar result_name)))) in
+  let generated_type = EList [EAtom "type"; EAtom name;
+      EList [EAtom "*"; EAtom "->"; EAtom "*"];
+      expr_of_ty (TLam (parameter, Star, TMu (family, TVar parameter)))] in
+  let generated_constructors = List.map (fun (constructor, fields) ->
+    let field_names = List.mapi (fun i _ -> "__data_field" ^ string_of_int i) fields in
+    let field_tys = List.map (function `Recursive -> recursive_type | `Ordinary ty -> ty) fields in
+    let handlers = List.mapi (fun i _ -> "__data_handler" ^ string_of_int i) constructors in
+    let selected = List.nth handlers (let rec find i = function
+      | [] -> failwith "internal recursive constructor lookup failed"
+      | (candidate, _) :: rest -> if candidate = constructor then i else find (i + 1) rest
+    in find 0 constructors) in
+    let payload = List.fold_left (fun fn field -> App (fn, Var field)) (Var selected) field_names in
+    let payload = List.fold_right (fun (handler, (_ctor, ctor_fields)) body ->
+      let handler_fields = List.map (function
+        | `Recursive -> recursive_type
+        | `Ordinary ty -> ty) ctor_fields in
+      let handler_ty = List.fold_right (fun ty rest -> Arrow (ty, rest)) handler_fields
+          (TVar result_name) in
+      Lam (handler, handler_ty, body)
+    ) (List.combine handlers constructors) payload in
+    let payload = TyLam (result_name, Star, payload) in
+    let value = Fold (family, TVar parameter, payload) in
+    let value = List.fold_right (fun (field, ty) body -> Lam (field, ty, body))
+        (List.combine field_names field_tys) value in
+    let value = TyLam (parameter, Star, value) in
+    let constructor_ty = List.fold_right (fun ty rest -> Arrow (ty, rest)) field_tys result_ty
+        |> fun ty -> Forall (parameter, Star, ty) in
+    EList [EAtom "def"; EAtom constructor; expr_of_ty constructor_ty; expr_of_term value]
+  ) constructors in
+  let handlers_ty = List.fold_right (fun (_, fields) rest ->
+    let field_tys = List.map (function `Recursive -> recursive_type | `Ordinary ty -> ty) fields in
+    Arrow (List.fold_right (fun ty rest -> Arrow (ty, rest)) field_tys (TVar result_name), rest)
+  ) constructors (TVar result_name) in
+  let case_name = "case" ^ name in
+  let case_ty = Forall (parameter, Star, Forall (result_name, Star,
+      Arrow (result_ty, handlers_ty))) in
+  let list_var = "__data_value" in
+  let handler_vars = List.mapi (fun i _ -> "__data_case" ^ string_of_int i) constructors in
+  let unfolded = Unfold (family, TVar parameter, Var list_var) in
+  let applied = List.fold_left (fun fn handler -> App (fn, Var handler))
+      (TyApp (unfolded, TVar result_name)) handler_vars in
+  let case_body = List.fold_right (fun (handler, (_, fields)) body ->
+    let field_tys = List.map (function `Recursive -> recursive_type | `Ordinary ty -> ty) fields in
+    let handler_ty = List.fold_right (fun ty rest -> Arrow (ty, rest)) field_tys
+        (TVar result_name) in
+    Lam (handler, handler_ty, body)
+  ) (List.combine handler_vars constructors) applied in
+  let case_body = Lam (list_var, result_ty, case_body) in
+  let case_body = TyLam (result_name, Star, case_body) |> fun body -> TyLam (parameter, Star, body) in
+  let generated_case = EList [EAtom "def"; EAtom case_name; expr_of_ty case_ty;
+      expr_of_term case_body] in
+  generated_type :: generated_constructors @ [generated_case]
+
 let rec load_internal stack path =
   if List.mem path stack then fail path "cyclic module import";
   let syntax =
@@ -220,12 +320,12 @@ let rec load_internal stack path =
     | EList [EAtom "def"; EAtom name; declared_type; expression] ->
         let ty = (try Parser.ty declared_type with Failure message -> fail path message)
           |> expand_type !type_definitions in
-        let value = (try Parser.term expression with Failure message -> fail path message)
+        let value = (try Parser.term expression with Failure message -> fail path (message ^ " in " ^ debug_expr expression))
           |> expand_term_types !type_definitions in
         let definition : definition = { name; ty; value; definition_source_path = path } in
         add_definition definition
     | EList [EAtom "main"; expression] ->
-        let term = (try Parser.term expression with Failure message -> fail path message)
+        let term = (try Parser.term expression with Failure message -> fail path (message ^ " in " ^ debug_expr expression))
           |> expand_term_types !type_definitions in
         let term = List.fold_left
             (fun term (name, value) -> Calculus.subst_term name value term)
@@ -233,7 +333,15 @@ let rec load_internal stack path =
         main := Some term;
         saw_main := true
     | EList (EAtom "data" :: EAtom name :: EList parameters :: constructors) ->
-        List.iter process_form (expand_data_form path name parameters constructors)
+        let recursive = List.exists (function
+          | EList (_ :: fields) -> List.exists (function
+              | EList (EAtom "rec" :: _) -> true
+              | _ -> false) fields
+          | _ -> false) constructors in
+        let generated = if recursive
+          then expand_recursive_data_form path name parameters constructors
+          else expand_data_form path name parameters constructors in
+        List.iter process_form generated
     | _ -> fail path "expected import, type, data, def, or final main form"
   in
   List.iter process_form forms;

@@ -102,6 +102,16 @@ grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/module-
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/module-data-maybe-some.out"
 "$root/bootstrap" --fuel 1000 "$root/examples/modules/data-maybe-none.fw" >"$tmp/module-data-maybe-none.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/module-data-maybe-none.out"
+"$root/bootstrap" --check "$root/examples/modules/data-list-nil.fw" >"$tmp/module-data-list-nil-check.out"
+grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/module-data-list-nil-check.out"
+"$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/data-list-nil.fw" >"$tmp/module-data-list-nil.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/module-data-list-nil.out"
+"$root/bootstrap" --check "$root/examples/modules/data-list-cons.fw" >"$tmp/module-data-list-cons-check.out"
+grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/module-data-list-cons-check.out"
+"$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/data-list-cons.fw" >"$tmp/module-data-list-cons.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/module-data-list-cons.out"
+"$root/bootstrap" --check "$root/examples/modules/data-recursive-binder-name.fw" >"$tmp/module-data-recursive-binder-name.out"
+grep -Fq ': (mu ' "$tmp/module-data-recursive-binder-name.out"
 "$root/bootstrap" --check "$root/examples/modules/data-binder-capture.fw" >"$tmp/module-data-binder-capture.out"
 
 expect_module_failure() {
@@ -121,6 +131,7 @@ expect_module_failure type-term-name-collision.fw 'type and term declarations sh
 expect_module_failure bad-alias-kind.fw 'type declaration kind mismatch: Identity'
 expect_module_failure data-empty.fw 'data declaration must have at least one constructor'
 expect_module_failure data-unknown-field.fw 'type declaration Bad: unbound type variable Unknown'
+expect_module_failure data-recursive-wrong-parameter.fw 'recursive field must be written (rec A)'
 expect_module_failure unknown-alias.fw 'unbound type variable UnknownType'
 expect_module_failure unknown-name.fw 'unbound term variable missing'
 expect_module_failure list-filter-bad-predicate.fw 'application expects a function'

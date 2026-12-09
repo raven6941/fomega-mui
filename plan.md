@@ -52,7 +52,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | Criterion | Status | Current evidence |
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds full reduction, and `--weak-head --fuel` bounds the opt-in weak-head strategy. Rule correspondence and completeness against the artifact still need review. |
-| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, recursive `List`, indexed `Expr A`, and a filter/map query pipeline are library terms. A restricted parameterized sum `data` declaration lowers through the host module loader to checked Church aliases and constructors. Recursive/indexed data syntax and user-defined declaration forms remain absent. |
+| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, recursive `List`, indexed `Expr A`, and a filter/map query pipeline are library terms. Host lowering supports non-recursive parameterized sums and a restricted one-parameter recursive `List` shape with checked μ aliases, constructors, and one-layer eliminators. Indexed data syntax and user-defined declaration forms remain absent. |
 | Extensibility parity | Not demonstrated | The CLI/host bridge recognizes restricted top-level `let`/`if`/`when` forms and supplies typed operands; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, Church-encoded `LetSyntax`/`IfSyntax`, and a `when` expander built by calling the `if` expander run as Fωμi terms; host bridge code still recognizes restricted forms, quotes operands, and invokes expanders. |
 | Compositionality | Early evidence | `when` composes the object-language `if` expander; `list-map-lib.fw` and `list-filter-lib.fw` build on `foldList`; and `query-lib.fw` composes filtering and mapping as an ordinary module-authored DSL. These are runtime library compositions, not independently authored syntax-extension modules or user/standard-library parity. |
@@ -457,14 +457,15 @@ declarations and execute each branch through imports. `make test` asserts the
 result type and Boolean value. This recursive example still uses the host
 module loader's import substitution and is separate from the generated
 non-recursive `data` form described below; neither is a user-defined macro.
-The module reader now also accepts `(data Name ((A *)) (Ctor field-type ...) ...)`
-for non-recursive parameterized sums and emits a Church-encoded type alias plus
-polymorphic constructors. `Color` and parameterized `Maybe` demos exercise
-each branch; CI rejects an empty declaration and an unknown field type. This
-form is implemented by host code in `module_system.ml`, so it is evidence for
-checked lowering, not user/standard-library extensibility parity. Recursive
-data, GADT indices, named fields, pattern matching, and generated
-exhaustiveness checks remain open. See
+The module reader accepts `(data Name ((A *)) (Ctor field-type ...) ...)` for
+non-recursive parameterized sums, plus the restricted recursive shape
+`(data List ((A *)) (Nil) (Cons A (rec A)))`. It emits checked Church aliases
+for sums and a checked μ alias, constructors, and one-layer `caseList` for the
+recursive declaration. CI exercises the Nil and Cons branches and rejects a
+recursive marker that names another parameter. This remains host code in
+`module_system.ml`, not user/standard-library extensibility parity. General
+recursive declarations, GADT indices, named fields, source pattern matching,
+and exhaustiveness checks remain open. See
 [`docs/library-data-syntax.md`](docs/library-data-syntax.md).
 
 **Work**
@@ -710,10 +711,12 @@ chain is reproducible from a documented seed.
    executed program, then generalize dispatch into a protocol that does not
    require compiler-owned form matching.
 4. **Partial.** The module-authored recursive `Maybe` remains hand-written.
-   A host-owned `(data ...)` lowering now generates checked Church encodings
-   for non-recursive parameterized sums. Generalize it to recursive and
-   indexed declarations through library-visible mechanisms, and keep the
-   declaration/import host boundary explicit.
+   Host-owned `(data ...)` lowering now generates checked Church encodings
+   for non-recursive parameterized sums and a restricted recursive `List A`
+   using `(rec A)`, with a checked μ alias, constructors, and `caseList`.
+   Generalize declarations through library-visible mechanisms, investigate
+   indexed declarations, and keep the declaration/import host boundary
+   explicit.
 5. **Partial.** `Expr A` uses Leibniz equality `forall P. P A -> P B` and a
    library-defined `caseExpr` eliminator; its evaluator transports results
    with `subst`. CI exercises all three branches, rejects ill-indexed

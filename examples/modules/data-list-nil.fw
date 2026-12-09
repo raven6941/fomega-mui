@@ -1,0 +1,11 @@
+(module
+  (import "data-list-lib.fw")
+  (type Bool * (forall (C *) (-> C (-> C C))))
+  (def true Bool (tlam (C *) (lam (yes C) (lam (no C) yes))))
+  (def false Bool (tlam (C *) (lam (yes C) (lam (no C) no))))
+  (main
+    (app
+      (app
+        (app (tapp (tapp caseList Bool) Bool) (tapp Nil Bool))
+        false)
+      (lam (head Bool) (lam (tail (tapp List Bool)) head)))))
