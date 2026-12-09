@@ -33,6 +33,8 @@ grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-if.
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-when.out"
 "$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-let.fw" >"$tmp/nested-open-let.out"
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-let.out"
+"$root/bootstrap" --trace-expansion --check "$root/examples/type-binder-open-if.fw" >"$tmp/type-binder-open-if.out"
+grep -Fq 'verified typed Exp result against host lowering' "$tmp/type-binder-open-if.out"
 
 "$root/bootstrap" --fuel 1000 "$root/examples/identity.fw" >"$tmp/fuel-identity.out"
 grep -Fq '=> (lambda (x : (forall X:*. X)) x)' "$tmp/fuel-identity.out"
@@ -213,7 +215,7 @@ if "$root/bootstrap" --check "$root/examples/nested-expansion-under-binder.fw" >
   echo 'nested expansion under a binder unexpectedly completed' >&2
   exit 1
 fi
-grep -Fq 'under a binder requires an open-context bridge' "$tmp/nested-binder.err"
+grep -Fq 'unsupported open surface form in binder context' "$tmp/nested-binder.err"
 
 "$root/bootstrap" "$root/examples/let-apply.fw" >"$tmp/let-apply.out"
 grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/let-apply.out"
