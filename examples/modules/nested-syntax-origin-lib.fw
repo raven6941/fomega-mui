@@ -1,0 +1,3 @@
+(module
+  (syntax inner (inner) missing-imported)
+  (syntax outer (outer) (inner)))

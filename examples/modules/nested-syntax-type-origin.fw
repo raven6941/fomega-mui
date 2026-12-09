@@ -1,0 +1,4 @@
+(module
+  (syntax inner (inner) missing-inner)
+  (syntax outer (outer) (inner))
+  (main (outer)))

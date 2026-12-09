@@ -23,10 +23,12 @@ validation. These checks strengthen the seed but are not a formal proof of
 type safety; resolved source identities and macro scope remain open work.
 
 `Parser.parse_located` provides a parallel surface tree with a span for each
-atom and list. Existing compiler consumers still call `Parser.parse`, which
-erases locations. No end-to-end source map or macro-origin chain is claimed
-yet; the chosen resolution and provenance contract is in
-[`scoping-and-origins.md`](scoping-and-origins.md).
+atom and list. The CLI and module loader use a compilation-local origin map
+through resolution, lowering, imports, expansion, and typechecking; the
+compatibility `Parser.parse` API still erases locations. The origin map is
+per-node diagnostic metadata, not first-class lexical identity or a proof of
+semantic preservation. See [`scoping-and-origins.md`](scoping-and-origins.md)
+and [`source-origins.md`](source-origins.md).
 
 Module syntax definitions snapshot the term values and type aliases visible at
 their definition site. Expansion resolves those helpers before inserting

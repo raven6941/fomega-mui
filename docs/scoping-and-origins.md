@@ -1,11 +1,13 @@
 # Source spans, binding identity, and macro origins
 
 This document records the scoping contract being implemented for issue #64.
-`Parser.parse_located` retains a source span on every atom and list. The CLI
-now uses it to report the source location for compilation failures, and module
-loading retains the main expression's path and span through typechecking and
-surface compilation. `Parser.parse` remains a compatibility API that erases
-spans. Nested generated nodes still lose their own spans before elaboration.
+`Parser.parse_located` retains a source span on every atom and list. During
+surface compilation, a compilation-local origin map follows parsed nodes
+through lexical resolution, core lowering, module loading, and macro
+instantiation. Typechecking can therefore report the originating node and its
+macro expansion chain. The coverage and limits of this increment are recorded
+in [`source-origins.md`](source-origins.md). `Parser.parse` remains a
+compatibility API that erases spans.
 
 ## Identifier identity
 
@@ -58,18 +60,13 @@ points to the token span; an elaboration/type error points to the original
 call site and includes the expansion chain. Generated internal identifiers
 are for resolution only; diagnostics use the retained surface spelling.
 
-The current loader reports macro names in nested expansion-shape errors and
-the CLI reports a source location for a failing root expression or module
-main. Module syntax-template failures now include the source span of the main
-call alongside the nested macro-name trace and the source locations of each
-participating syntax definition, plus the template use site for nested
-generated macro calls. The span attached to a module main is currently the
-whole expression; generated syntax nodes do not yet preserve per-node origins
-through typechecking. When a successful macro expansion later fails module
-typechecking, the root call and participating definition/use-site trace are
-retained on the module main diagnostic. This remains root-level trace metadata,
-not complete provenance propagation for nested generated nodes or arbitrary
-source operands.
+The loader and CLI format the most specific available node origin, followed by
+the macro expansion chain. Template-introduced nodes point to template source;
+inserted caller operands retain caller source; nested macro calls accumulate
+frames across definitions and use sites. Some generated wrapper nodes have no
+direct source span and use a descendant or enclosing origin as a fallback.
+See [`source-origins.md`](source-origins.md) for executable evidence and
+limitations.
 
 ## Compilation sessions
 
@@ -79,6 +76,7 @@ No session mutates a process-global extension registry. Imported declarations
 are keyed by canonical module identity, which also makes diamond imports and
 cycle detection agree on the same file.
 
-The current parser-location API and this contract are groundwork, not the
-issue's exit criteria: expansion output does not yet carry these identities or
-origin chains end-to-end.
+Origin maps are compilation-session-local, like expansion and fresh-name state.
+This provenance work does not change the string-based internal identity scheme
+described above. The remaining issue #64 criteria are tracked in GitHub;
+completing this slice alone does not close that issue.

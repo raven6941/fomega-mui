@@ -9,12 +9,31 @@ type token = { text : string; token_span : span }
 type located_expr = { node : located_node; span : span }
 and located_node = LAtom of string | LList of located_expr list
 
-let erase_locations located =
+let erase_locations ?origin_map ?source located =
   let rec erase expression = match expression.node with
     | LAtom atom -> EAtom atom
     | LList forms -> EList (List.map erase forms)
   in
-  erase located
+  let rec erase_and_record expression =
+    let node = match expression.node with
+      | LAtom atom -> EAtom atom
+      | LList forms -> EList (List.map erase_and_record forms)
+    in
+    Option.iter (fun origin_map ->
+      let source = Option.value source ~default:"<input>" in
+      let location = Source_origin.make_location ~source
+          ~start_line:expression.span.start_pos.line
+          ~start_column:expression.span.start_pos.column
+          ~end_line:expression.span.end_pos.line
+          ~end_column:expression.span.end_pos.column in
+      Source_origin.set_expr origin_map node
+        { Source_origin.location; expansions = [] }
+    ) origin_map;
+    node
+  in
+  match origin_map with
+  | None -> erase located
+  | Some _ -> erase_and_record located
 
 let tokenize input =
   let length = String.length input in
@@ -85,7 +104,7 @@ let list = function EList xs -> xs | _ -> failwith "expected list"
 (* Resolve lexical binders to unique internal names before lowering the
    surface tree to the name-based kernel AST. Globals keep their source name;
    term and type namespaces are resolved independently. *)
-let resolve_lexical_ids expression =
+let resolve_lexical_ids ?origin_map expression =
   let reserved = ref [] in
   let rec collect = function
     | EAtom name | EVar name -> reserved := name :: !reserved
@@ -106,41 +125,52 @@ let resolve_lexical_ids expression =
   let binder_identity namespace name environment =
     if List.mem_assoc name environment then fresh namespace name else name
   in
-  let rec resolve_ty types = function
-    | EAtom name -> EAtom (lookup name types)
-    | EVar name -> EVar (lookup name types)
-    | EList [EAtom ("forall" | "tlam" as form); EList [EAtom name; kind]; body] ->
-        let identity = binder_identity "type" name types in
-        EList [EAtom form; EList [EAtom identity; kind];
-          resolve_ty ((name, identity) :: types) body]
-    | EList forms -> EList (List.map (resolve_ty types) forms)
+  let record_expr_origin original rewritten =
+    Option.iter (fun map -> ignore (Source_origin.inherit_expr map original rewritten))
+      origin_map;
+    rewritten
   in
-  let rec resolve_term terms types = function
-    | EAtom name -> EAtom (lookup name terms)
-    | EVar name -> EVar (lookup name terms)
-    | EList [EAtom "lam"; EList [EAtom name; annotation]; body] ->
-        let identity = binder_identity "term" name terms in
-        EList [EAtom "lam"; EList [EAtom identity; resolve_ty types annotation];
-          resolve_term ((name, identity) :: terms) types body]
-    | EList [EAtom "let"; EList [EAtom name; annotation; rhs]; body] ->
-        let identity = binder_identity "term" name terms in
-        EList [EAtom "let"; EList [EAtom identity; resolve_ty types annotation;
-          resolve_term terms types rhs];
-          resolve_term ((name, identity) :: terms) types body]
-    | EList [EAtom "tlam"; EList [EAtom name; kind]; body] ->
-        let identity = binder_identity "type" name types in
-        EList [EAtom "tlam"; EList [EAtom identity; kind];
-          resolve_term terms ((name, identity) :: types) body]
-    | EList [EAtom "tapp"; fn; annotation] ->
-        EList [EAtom "tapp"; resolve_term terms types fn; resolve_ty types annotation]
-    | EList [EAtom ("fold" | "unfold" as form); family; index; payload] ->
-        EList [EAtom form; resolve_ty types family; resolve_ty types index;
-          resolve_term terms types payload]
-    | EList [EAtom "fix"; annotation; fn] ->
-        EList [EAtom "fix"; resolve_ty types annotation; resolve_term terms types fn]
-    | EList (head :: operands) ->
-        EList (head :: List.map (resolve_term terms types) operands)
-    | EList [] -> EList []
+  let rec resolve_ty types expression =
+    let rewritten = match expression with
+      | EAtom name -> EAtom (lookup name types)
+      | EVar name -> EVar (lookup name types)
+      | EList [EAtom ("forall" | "tlam" as form); EList [EAtom name; kind]; body] ->
+          let identity = binder_identity "type" name types in
+          EList [EAtom form; EList [EAtom identity; kind];
+            resolve_ty ((name, identity) :: types) body]
+      | EList forms -> EList (List.map (resolve_ty types) forms)
+    in
+    record_expr_origin expression rewritten
+  in
+  let rec resolve_term terms types expression =
+    let rewritten = match expression with
+      | EAtom name -> EAtom (lookup name terms)
+      | EVar name -> EVar (lookup name terms)
+      | EList [EAtom "lam"; EList [EAtom name; annotation]; body] ->
+          let identity = binder_identity "term" name terms in
+          EList [EAtom "lam"; EList [EAtom identity; resolve_ty types annotation];
+            resolve_term ((name, identity) :: terms) types body]
+      | EList [EAtom "let"; EList [EAtom name; annotation; rhs]; body] ->
+          let identity = binder_identity "term" name terms in
+          EList [EAtom "let"; EList [EAtom identity; resolve_ty types annotation;
+            resolve_term terms types rhs];
+            resolve_term ((name, identity) :: terms) types body]
+      | EList [EAtom "tlam"; EList [EAtom name; kind]; body] ->
+          let identity = binder_identity "type" name types in
+          EList [EAtom "tlam"; EList [EAtom identity; kind];
+            resolve_term terms ((name, identity) :: types) body]
+      | EList [EAtom "tapp"; fn; annotation] ->
+          EList [EAtom "tapp"; resolve_term terms types fn; resolve_ty types annotation]
+      | EList [EAtom ("fold" | "unfold" as form); family; index; payload] ->
+          EList [EAtom form; resolve_ty types family; resolve_ty types index;
+            resolve_term terms types payload]
+      | EList [EAtom "fix"; annotation; fn] ->
+          EList [EAtom "fix"; resolve_ty types annotation; resolve_term terms types fn]
+      | EList (head :: operands) ->
+          EList (head :: List.map (resolve_term terms types) operands)
+      | EList [] -> EList []
+    in
+    record_expr_origin expression rewritten
   in
   resolve_term [] [] expression
 
@@ -196,3 +226,28 @@ and fix_term a f =
   let recursive_body = Lam (x,d,App (f,self_call)) in
   let rolled = Fold (rec_op,a,recursive_body) in
   App (Unfold (rec_op,a,rolled),rolled)
+
+let term_with_origins origin_map expression =
+  let rec convert expression =
+    let term = match expression with
+      | EAtom name -> Var name
+      | EList [EAtom "lam"; EList [EAtom name; annotation]; body] ->
+          Lam (name, ty annotation, convert body)
+      | EList [EAtom "app"; fn; argument] -> App (convert fn, convert argument)
+      | EList [EAtom "let"; EList [EAtom name; annotation; rhs]; body] ->
+          App (Lam (name, ty annotation, convert body), convert rhs)
+      | EList [EAtom "tlam"; EList [EAtom name; declared_kind]; body] ->
+          TyLam (name, kind declared_kind, convert body)
+      | EList [EAtom "tapp"; fn; argument] -> TyApp (convert fn, ty argument)
+      | EList [EAtom "fold"; family; index; body] ->
+          Fold (ty family, ty index, convert body)
+      | EList [EAtom "unfold"; family; index; body] ->
+          Unfold (ty family, ty index, convert body)
+      | EList [EAtom "fix"; annotation; fn] -> fix_term (ty annotation) (convert fn)
+      | _ -> failwith "invalid term form"
+    in
+    Option.iter (Source_origin.set_term origin_map term)
+      (Source_origin.find_expr origin_map expression);
+    term
+  in
+  convert expression

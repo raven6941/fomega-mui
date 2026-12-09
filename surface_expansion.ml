@@ -16,13 +16,15 @@ type extension_handler =
 type session = {
   mutable extension_registry : (string * extension_handler) list;
   mutable expansion_budget : Calculus.evaluation_budget option;
+  mutable source_origins : Source_origin.t option;
   mutable compile_closed_runner :
     int -> string -> ty option -> expr -> term * ty * bool;
 }
 
-let new_session () = {
+let new_session ?source_origins () = {
   extension_registry = [];
   expansion_budget = None;
+  source_origins;
   compile_closed_runner = (fun _ _ _ _ ->
     failwith "surface expansion compiler is not initialized");
 }
@@ -108,6 +110,11 @@ let verify_object_evaluation ~fuel label core_program result_type object_expansi
   if not (quotation_alpha_equal object_evaluation expected) then
     failwith (label ^ ": object-language Exp evaluation disagrees with host weak-head evaluation")
 
+let parse_term session syntax =
+  match session.source_origins with
+  | Some origins -> Parser.term_with_origins origins syntax
+  | None -> Parser.term syntax
+
 let rec contains_surface_extension session = function
   | EList (EAtom name :: _) when registered_extension session name -> true
   | EList forms -> List.exists (contains_surface_extension session) forms
@@ -153,8 +160,9 @@ let expand_let session ?(fuel = 1_000_000) ?expected_type:_ label syntax =
   if not (Calculus.type_equal a rhs_ty) then
     failwith (label ^ ": annotation disagrees with rhs type");
   let check_host_application_body () =
-    let body = Parser.term body_syntax in
-    ignore (Calculus.type_of [] [] (App (Lam (binder, a, body), rhs)))
+    let body = parse_term session body_syntax in
+    ignore (Calculus.type_of ?origin_map:session.source_origins [] []
+      (App (Lam (binder, a, body), rhs)))
   in
   let b, continuation, core_body = match body_syntax with
     | EAtom name when name = binder ->
@@ -213,7 +221,7 @@ let expand_let session ?(fuel = 1_000_000) ?expected_type:_ label syntax =
   let object_expansion =
     App (TyApp (TyApp (expand_let_syntax, a), b), object_syntax)
   in
-  let object_type = Calculus.type_of [] [] object_expansion in
+  let object_type = Calculus.type_of ?origin_map:session.source_origins [] [] object_expansion in
   if not (Calculus.type_equal object_type (exp_ty b)) then
     failwith (label ^ ": object-language macro changed the result type");
   let expected_repr = quote_exp host_expansion in
@@ -221,7 +229,7 @@ let expand_let session ?(fuel = 1_000_000) ?expected_type:_ label syntax =
       (eval_expansion ?budget:session.expansion_budget fuel object_expansion)
       (eval_expansion ?budget:session.expansion_budget fuel expected_repr)) then
     failwith (label ^ ": object-language expansion disagrees with host desugaring");
-  let actual_type = Calculus.type_of [] [] host_expansion in
+  let actual_type = Calculus.type_of ?origin_map:session.source_origins [] [] host_expansion in
   if not (Calculus.type_equal actual_type b) then
     failwith (label ^ ": host lowering has an unexpected result type");
   { form = "let"; core_program = host_expansion; result_type = b; object_expansion }
@@ -243,7 +251,7 @@ let try_expand_let session ?(fuel = 1_000_000) ?expected_type label syntax =
   | _ -> None
 
 let verified_result session ?(fuel = 1_000_000) label form core_program result_type object_expansion =
-  let object_type = Calculus.type_of [] [] object_expansion in
+  let object_type = Calculus.type_of ?origin_map:session.source_origins [] [] object_expansion in
   if not (Calculus.type_equal object_type (exp_ty result_type)) then
     failwith (label ^ ": object-language expansion changed its result type");
   let expected = quote_exp core_program in
@@ -251,7 +259,7 @@ let verified_result session ?(fuel = 1_000_000) label form core_program result_t
       (eval_expansion ?budget:session.expansion_budget fuel object_expansion)
       (eval_expansion ?budget:session.expansion_budget fuel expected)) then
     failwith (label ^ ": object-language expansion disagrees with explicit core");
-  let core_type = Calculus.type_of [] [] core_program in
+  let core_type = Calculus.type_of ?origin_map:session.source_origins [] [] core_program in
   if not (Calculus.type_equal core_type result_type) then
     failwith (label ^ ": host lowering has an unexpected result type");
   { form; core_program; result_type; object_expansion }
@@ -416,11 +424,11 @@ let expand_open_surface_under_lambda session ?(fuel = 1_000_000) ?expected_type 
         if contains_surface_extension session syntax then
           failwith (label ^ ": unsupported open surface form in binder context");
         let core =
-          try Parser.term syntax with
+          try parse_term session syntax with
           | Parser.Parse_error _ ->
               failwith (label ^ ": unsupported open surface form in binder context")
         in
-        let result_ty = Calculus.type_of kctx context core in
+        let result_ty = Calculus.type_of ?origin_map:session.source_origins kctx context core in
         core, result_ty,
         quote_pexp_in_context ~kind_context:kctx v context repr_env core
   in
@@ -454,10 +462,10 @@ let expand_when session ?(fuel = 1_000_000) label syntax =
   verified_result session ~fuel label "when" core_program bool_ty object_expansion
 
 let validate_extension_output session ~fuel label result =
-  let object_type = Calculus.type_of [] [] result.object_expansion in
+  let object_type = Calculus.type_of ?origin_map:session.source_origins [] [] result.object_expansion in
   if not (Calculus.type_equal object_type (exp_ty result.result_type)) then
     failwith (label ^ ": extension result is not an Exp at its declared type");
-  let core_type = Calculus.type_of [] [] result.core_program in
+  let core_type = Calculus.type_of ?origin_map:session.source_origins [] [] result.core_program in
   if not (Calculus.type_equal core_type result.result_type) then
     failwith (label ^ ": extension core program does not have its declared type");
   let expected = quote_exp result.core_program in
@@ -467,11 +475,11 @@ let validate_extension_output session ~fuel label result =
     failwith (label ^ ": extension Exp disagrees with its checked core program");
   result
 
-let check_expected_type label expected_type result =
+let check_expected_type ?origin_map label expected_type result =
   match expected_type with
   | None -> ()
   | Some expected ->
-      (try Calculus.check [] [] result.core_program expected with
+      (try Calculus.check ?origin_map [] [] result.core_program expected with
        | Calculus.Error message ->
            failwith (label ^ ": extension result does not satisfy expected type: " ^ message));
       if not (Calculus.type_equal result.result_type expected) then
@@ -485,7 +493,7 @@ let try_expand session ?(fuel = 1_000_000) ?expected_type label syntax =
        | Some handler ->
            Option.map (fun result ->
              let result = validate_extension_output session ~fuel label result in
-             check_expected_type label expected_type result;
+             check_expected_type ?origin_map:session.source_origins label expected_type result;
              result)
            (handler ~fuel ~label ~expected_type syntax))
   | _ -> None
@@ -525,18 +533,18 @@ let compile_closed_impl session fuel label expected_type syntax =
         | EList (EAtom ("lam" | "tlam") :: _ as forms)
           when contains_surface_extension session (EList forms) ->
             failwith (label ^ ": nested surface expansion under a binder requires an open-context bridge")
-        | _ -> Parser.term syntax, false
+        | _ -> parse_term session syntax, false
       in
-      let inferred = Calculus.type_of [] [] term in
+      let inferred = Calculus.type_of ?origin_map:session.source_origins [] [] term in
       (match expected_type with
        | None -> term, inferred, had_nested_expansion
        | Some expected ->
-           (try Calculus.check [] [] term expected with
+           (try Calculus.check ?origin_map:session.source_origins [] [] term expected with
             | Calculus.Error message -> failwith (label ^ ": " ^ message));
            term, expected, had_nested_expansion)
 
-let create_session () =
-  let session = new_session () in
+let create_session ?source_origins () =
+  let session = new_session ?source_origins () in
   session.compile_closed_runner <- compile_closed_impl session;
   register_extension session "let"
     (fun ~fuel ~label ~expected_type syntax ->
