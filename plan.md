@@ -368,8 +368,10 @@ invocation bridge in `surface_expansion.ml`. The CLI dispatches four top-level
 generated `Exp` index and compares it with trusted host lowering; `when`
 composes the `if` expander with a false default. CI covers true/false outcomes
 and rejects non-Boolean conditions and mismatched branches. `--trace-expansion`
-exposes the checked path. The runtime still executes host-lowered core because
-an object-language unquoter is missing; nested and module-local syntax
+exposes the checked path. `--expansion-fuel` bounds each object-language
+reduction used to compare generated representations, with CLI tests for
+exhaustion and negative budgets. The runtime still executes host-lowered core
+because an object-language unquoter is missing; nested and module-local syntax
 dispatch and direct execution of generated `Exp` remain open.
 
 Before designing a general macro API, establish the smallest end-to-end path

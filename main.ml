@@ -1,6 +1,6 @@
 open Syntax
 
-let run ?fuel ?(weak_head = false) ?(trace_expansion = false) ~evaluate filename =
+let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~evaluate filename =
   let ic = open_in filename in
   let input = really_input_string ic (in_channel_length ic) in
   close_in ic;
@@ -14,7 +14,9 @@ let run ?fuel ?(weak_head = false) ?(trace_expansion = false) ~evaluate filename
         in
         term, ty, None
     | _ ->
-        (match Surface_expansion.try_expand filename syntax with
+        (match Surface_expansion.try_expand
+            ~fuel:(Option.value expansion_fuel ~default:1_000_000)
+            filename syntax with
          | Some result -> result.Surface_expansion.core_program,
              result.Surface_expansion.result_type, Some result.Surface_expansion.form
          | None ->
@@ -69,6 +71,22 @@ let () =
         let fuel = int_of_string amount in
         if fuel < 0 then failwith "evaluation fuel must be nonnegative";
         run ~fuel ~evaluate:true filename
+    | [_; "--expansion-fuel"; amount; filename] ->
+        let expansion_fuel = int_of_string amount in
+        if expansion_fuel < 0 then failwith "expansion fuel must be nonnegative";
+        run ~expansion_fuel ~evaluate:true filename
+    | [_; "--expansion-fuel"; amount; "--check"; filename] ->
+        let expansion_fuel = int_of_string amount in
+        if expansion_fuel < 0 then failwith "expansion fuel must be nonnegative";
+        run ~expansion_fuel ~evaluate:false filename
+    | [_; "--expansion-fuel"; amount; "--trace-expansion"; filename] ->
+        let expansion_fuel = int_of_string amount in
+        if expansion_fuel < 0 then failwith "expansion fuel must be nonnegative";
+        run ~expansion_fuel ~trace_expansion:true ~evaluate:true filename
+    | [_; "--expansion-fuel"; amount; "--trace-expansion"; "--check"; filename] ->
+        let expansion_fuel = int_of_string amount in
+        if expansion_fuel < 0 then failwith "expansion fuel must be nonnegative";
+        run ~expansion_fuel ~trace_expansion:true ~evaluate:false filename
     | [_; "--check"; filename] -> run ~evaluate:false filename
     | [_; "--trace-expansion"; filename] ->
         run ~trace_expansion:true ~evaluate:true filename
@@ -76,10 +94,12 @@ let () =
         run ~trace_expansion:true ~evaluate:false filename
     | [_; "--is-abstraction"; filename] -> run_is_abs filename
     | [_; "--quote-roundtrip"; filename] -> run_quote_roundtrip filename
-    | _ -> Printf.printf "typed calculus bootstrap (Fωμi core)\nusage: %s [--check|--trace-expansion|--is-abstraction|--quote-roundtrip|--fuel STEPS|--weak-head [--fuel STEPS]] FILE\n" Sys.argv.(0)
+    | _ -> Printf.printf "typed calculus bootstrap (Fωμi core)\nusage: %s [--check|--trace-expansion|--is-abstraction|--quote-roundtrip|--fuel STEPS|--expansion-fuel STEPS|--weak-head [--fuel STEPS]] FILE\n" Sys.argv.(0)
   with
   | Parser.Parse_error message -> prerr_endline ("error: " ^ message); exit 1
   | Module_system.Module_error message -> prerr_endline ("error: " ^ message); exit 1
   | Calculus.Evaluation_fuel_exhausted ->
       prerr_endline "error: evaluation fuel exhausted"; exit 1
+  | Surface_expansion.Expansion_fuel_exhausted ->
+      prerr_endline "error: expansion fuel exhausted"; exit 1
   | Calculus.Error message | Failure message -> prerr_endline ("error: " ^ message); exit 1

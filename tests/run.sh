@@ -124,6 +124,18 @@ grep -Fq ': (forall B:*. (B -> B))' "$tmp/let-identity.out"
 grep -Fq '=> (Λ(B : *). (lambda (x : B) x))' "$tmp/let-identity.out"
 "$root/bootstrap" --trace-expansion --check "$root/examples/let-identity.fw" >"$tmp/let-expansion-trace.out"
 grep -Fq 'Fωμi let expander: verified typed Exp result against host lowering' "$tmp/let-expansion-trace.out"
+"$root/bootstrap" --expansion-fuel 1000000 --trace-expansion --check "$root/examples/let-identity.fw" >"$tmp/let-expansion-budget.out"
+grep -Fq 'Fωμi let expander: verified typed Exp result against host lowering' "$tmp/let-expansion-budget.out"
+if "$root/bootstrap" --expansion-fuel 0 --check "$root/examples/let-identity.fw" >"$tmp/expansion-fuel.out" 2>"$tmp/expansion-fuel.err"; then
+  echo 'zero-budget object-language expansion unexpectedly completed' >&2
+  exit 1
+fi
+grep -Fq 'expansion fuel exhausted' "$tmp/expansion-fuel.err"
+if "$root/bootstrap" --expansion-fuel -1 --check "$root/examples/let-identity.fw" >"$tmp/expansion-fuel.out" 2>"$tmp/expansion-fuel.err"; then
+  echo 'negative expansion fuel unexpectedly accepted' >&2
+  exit 1
+fi
+grep -Fq 'expansion fuel must be nonnegative' "$tmp/expansion-fuel.err"
 
 "$root/bootstrap" --trace-expansion "$root/examples/if-true.fw" >"$tmp/if-expansion.out"
 grep -Fq 'Fωμi if expander: verified typed Exp result against host lowering' "$tmp/if-expansion.out"
