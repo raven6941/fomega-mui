@@ -1,0 +1,3 @@
+(module
+  (import "indexed-expr-lib.fw")
+  (main (app (tapp evalExpr Bool) (app boolLit true))))
