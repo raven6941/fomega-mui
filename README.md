@@ -85,9 +85,10 @@ bridge that emits `Exp A` for closed core terms. It also checks a
 Church-encoded `LetSyntax A B` constructor and expander, a typed conditional
 syntax node/expander, Church pairs, and iso-recursive `Maybe` constructors and
 elimination, and a recursive `List` with `nil`, `cons`, and one-layer
-elimination. An imported `List.length` uses `fix` and bounded weak-head
-evaluation to compute parity, and recursive `List.map` is tested over both
-elements. The `let` bridge covers four restricted source shapes. Conditional
+elimination. An imported `List.length` uses `foldList` and bounded weak-head
+evaluation to compute parity. `List.map` is defined through `foldList` in a
+separate module and tested over both elements. The `let` bridge covers four
+restricted source shapes. Conditional
 examples pass through a test-only adapter that packages typed operands and
 invokes the object-language expander. The CLI does not yet dispatch these
 forms, and raw surface syntax is still host-owned.

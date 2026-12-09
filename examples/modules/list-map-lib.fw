@@ -1,0 +1,21 @@
+(module
+  (import "list-lib.fw")
+  (def map
+    (forall (A *)
+      (forall (B *)
+        (-> (-> A B)
+          (-> (tapp List A) (tapp List B)))))
+    (tlam (A *)
+      (tlam (B *)
+        (lam (transform (-> A B))
+          (lam (list (tapp List A))
+            (app
+              (app
+                (app (tapp (tapp foldList A) (tapp List B))
+                  (lam (head A)
+                    (lam (tail (tapp List B))
+                      (app
+                        (app (tapp cons B) (app transform head))
+                        tail))))
+                (tapp nil B))
+              list)))))))
