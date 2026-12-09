@@ -33,7 +33,9 @@ source expression and syntax declarations. The regression in
 `examples/modules/hygiene-syntax.fw` demonstrates that the inserted body still
 refers to an outer `temp` when the template introduces its own `temp` binder.
 It nests two calls to the same rule and checks that each expansion gets its
-own generated name.
+own generated name. `examples/modules/repeated-fresh-hints.fw` separately checks
+that two nested uses of `(fresh temp)` receive the distinct names
+`__syntax_temp_0` and `__syntax_temp_1` under a type binder.
 This gives supported term templates a shared hygienic binder-introduction
 path. Literal free identifiers are resolved at the definition site as
 described below. Syntax forms outside the supported binding grammar remain
