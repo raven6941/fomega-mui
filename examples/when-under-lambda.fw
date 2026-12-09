@@ -1,0 +1,2 @@
+(lam (x (forall (C *) (-> C (-> C C))))
+  (when x x))

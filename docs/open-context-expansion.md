@@ -23,6 +23,17 @@ CI applies this generated function to both Church Booleans using the
 object-language `typed_apply_exp`, then weak-head evaluates and checks the
 result. The CLI accepts and typechecks the same example with `--check`.
 
+`examples/when-under-lambda.fw` adds the composed `when` form:
+
+```lisp
+(lam (x (forall (C *) (-> C (-> C C)))) (when x x))
+```
+
+The object-language `when_pexp` is itself defined by applying the existing
+`if_pexp` worker to a quoted false branch. CI checks both inputs through the
+generated `Exp (Bool -> Bool)`, which demonstrates this library composition
+inside the same open representation.
+
 This is deliberately a narrow typed-context experiment. The source shape is
 a lambda with a direct `if` body; operands may be the bound variable or closed
 core expressions, and only one term binder is handled. Type binders,

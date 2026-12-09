@@ -238,6 +238,27 @@ let () =
         <> Some expected then
       failwith "open PExp conditional did not preserve its bound variable")
     [bool_term true, bool_term true; bool_term false, bool_term false];
+  let under_when_syntax = Parser.parse (read_file "examples/when-under-lambda.fw") in
+  let under_when = Surface_expansion.expand_when_under_lambda
+      "when-under-lambda" under_when_syntax in
+  if not (Calculus.type_equal under_when.Surface_expansion.result_type function_ty) ||
+     not (Calculus.type_equal
+       (check "when expansion beneath lambda" under_when.Surface_expansion.object_expansion)
+       (exp_ty function_ty)) then
+    failwith "when expansion beneath lambda lost its function type index";
+  List.iter (fun (input, expected) ->
+    let application = apps (tyapps typed_apply_exp [bool_ty; bool_ty])
+        [under_when.Surface_expansion.object_expansion; quote_exp input] in
+    if Surface_expansion.execute_object_boolean ~fuel:1_000_000 bool_ty application
+        <> Some expected then
+      failwith "composed open PExp when did not preserve its bound variable")
+    [bool_term true, bool_term true; bool_term false, bool_term false];
+  let compiled_when, compiled_when_ty, when_expanded =
+    Surface_expansion.compile_closed "when-under-lambda" under_when_syntax in
+  if not when_expanded || not (Calculus.type_equal compiled_when_ty function_ty) ||
+     not (quotation_alpha_equal (quote_exp compiled_when)
+       (quote_exp under_when.Surface_expansion.core_program)) then
+    failwith "surface compilation did not dispatch the binder-aware when expander";
   let compiled_open, compiled_open_ty, open_expanded =
     Surface_expansion.compile_closed "if-under-lambda" under_lambda_syntax in
   if not open_expanded || not (Calculus.type_equal compiled_open_ty function_ty) ||
