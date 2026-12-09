@@ -669,8 +669,10 @@ chain is reproducible from a documented seed.
    index and closedness. This bounded regression suite is not a proof of
    Theorem 3.5.1; an independent derivation representation and stronger
    completeness evidence remain open.
-3. Generalize the existing narrow typed `let` invocation into a minimal
-   expansion protocol whose extension body is an ordinary Fωμi program.
+3. **Partial.** The CLI invokes Fωμi `let`/`if`/`when` expanders through
+   form-specific host adapters. Add an unquoter or checked decoder so the
+   generated `Exp` becomes the executed program, then generalize dispatch into
+   a protocol that does not require compiler-owned form matching.
 4. Extend the module-authored `Maybe` example toward generated ordinary `data`
    syntax and record which declaration and import operations remain host-owned.
 5. Compare the indexed `Expr A` library's equality evidence and eliminator with
