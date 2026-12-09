@@ -1,0 +1,2 @@
+(module
+  (data Tree ((A *)) (Leaf A) (Node (rec A) (rec A))))

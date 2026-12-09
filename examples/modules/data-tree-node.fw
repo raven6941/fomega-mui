@@ -1,0 +1,15 @@
+(module
+  (import "data-tree-lib.fw")
+  (type Bool * (forall (C *) (-> C (-> C C))))
+  (def true Bool (tlam (C *) (lam (yes C) (lam (no C) yes))))
+  (def false Bool (tlam (C *) (lam (yes C) (lam (no C) no))))
+  (main
+    (app
+      (app
+        (app (tapp (tapp caseTree Bool) Bool)
+          (app
+            (app (tapp Node Bool) (app (tapp Leaf Bool) true))
+            (app (tapp Leaf Bool) false)))
+        (lam (leaf Bool) leaf))
+      (lam (left (tapp Tree Bool))
+        (lam (right (tapp Tree Bool)) false)))))
