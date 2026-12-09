@@ -410,4 +410,7 @@ expect_failure bad-fold.fw 'fold payload type mismatch'
 expect_failure bad-unfold.fw 'unfold expects a value of the corresponding recursive type'
 expect_failure bad-let-application.fw 'application expects a function'
 
+"$root/bootstrap" --check "$root/examples/tapp-higher-kind.fw" >"$tmp/tapp-higher-kind.out"
+grep -Fq ': ((forall A:*. A) -> (forall A:*. A))' "$tmp/tapp-higher-kind.out"
+
 echo 'All example checks passed.'

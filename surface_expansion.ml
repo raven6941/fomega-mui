@@ -2,6 +2,7 @@ open Syntax
 open Typed_exp
 
 exception Expansion_fuel_exhausted of { limit : int; consumed : int }
+exception Expected_type_mismatch of ty * ty
 
 type verified_expansion = {
   form : string;
@@ -19,6 +20,30 @@ type session = {
   mutable source_origins : Source_origin.t option;
   mutable compile_closed_runner :
     int -> string -> ty option -> expr -> term * ty * bool;
+}
+
+let contextual_extension_runner :
+  (session -> fuel:int -> expected_type:ty option -> label:string -> expr -> verified_expansion option) ref =
+  ref (fun _ ~fuel:_ ~expected_type:_ ~label:_ _ -> None)
+
+type elaboration_context = {
+  session : session;
+  label : string;
+  fuel : int;
+  kind_context : Calculus.kctx;
+  term_context : Calculus.tctx;
+  representation_context : (string * term) list;
+  expected_type : ty option;
+  resolve_type : ty -> ty;
+}
+
+type contextual_result = {
+  form : string;
+  core_program : term;
+  result_type : ty;
+  typed_representation : term;
+  object_expansion : term;
+  used_surface_extension : bool;
 }
 
 let new_session ?source_origins () = {
@@ -285,18 +310,38 @@ let expand_if session ?(fuel = 1_000_000) ?expected_type label syntax =
   let core_program = App (App (TyApp (condition, result_type), yes), no) in
   verified_result session ~fuel label "if" core_program result_type object_expansion
 
-(* Compile the restricted open surface language recursively. Each source term
-   variable is paired with its PExp callback value, so nested term binders and
-   extension calls compose without closing over host AST nodes. *)
-let expand_open_surface_under_lambda session ?(fuel = 1_000_000) ?expected_type label syntax =
-  (match syntax with
-   | EList (EAtom ("lam" | "tlam") :: _) -> ()
-   | _ -> failwith (label ^ ": open surface expansion requires a binder"));
+let rec resolve_core_types resolve_type origin_map term =
+  let recur = resolve_core_types resolve_type origin_map in
+  let rewritten = match term with
+    | Var _ as term -> term
+    | Lam (name, ty, body) -> Lam (name, resolve_type ty, recur body)
+    | App (fn, arg) -> App (recur fn, recur arg)
+    | TyLam (name, kind, body) -> TyLam (name, kind, recur body)
+    | TyApp (fn, ty) -> TyApp (recur fn, resolve_type ty)
+    | Fold (family, index, body) -> Fold (resolve_type family,
+        resolve_type index, recur body)
+    | Unfold (family, index, body) -> Unfold (resolve_type family,
+        resolve_type index, recur body)
+  in
+  Option.iter (fun origins -> ignore (Source_origin.inherit_term origins term rewritten))
+    origin_map;
+  rewritten
+
+(* A single contextual traversal builds both core and its typed PExp
+   representation.  The explicit context carries the lexical environments,
+   expected type, module type resolver, source map, and session resource state
+   needed by every recursive case. *)
+let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
+    ?(kind_context = []) ?(term_context = []) ?(representation_context = [])
+    ?(resolve_type = Fun.id) label syntax =
+  let context = { session; label; fuel; kind_context; term_context;
+    representation_context; expected_type; resolve_type } in
   let v = TVar "OpenSurfaceV" in
   let fresh_index = ref 0 in
-  let fresh_object_name context repr_env =
-    let forbidden = List.map fst context @
-      List.concat_map Calculus.free_term_vars (List.map snd repr_env) in
+  let fresh_object_name context =
+    let forbidden = List.map fst context.term_context @
+      List.concat_map Calculus.free_term_vars
+        (List.map snd context.representation_context) in
     let rec choose () =
       let candidate = "__surface" ^ string_of_int !fresh_index in
       incr fresh_index;
@@ -307,138 +352,275 @@ let expand_open_surface_under_lambda session ?(fuel = 1_000_000) ?expected_type 
     if not (Calculus.type_equal ty bool_ty) then
       failwith (label ^ ": expected a Bool expression")
   in
-  let rec compile kctx context repr_env syntax =
-    match syntax with
+  let resolve_surface_type context syntax =
+    context.resolve_type (Parser.ty syntax)
+  in
+  let check_expected context inferred =
+    match context.expected_type with
+    | Some expected when not (Calculus.type_equal inferred expected) ->
+        raise (Expected_type_mismatch (inferred, expected))
+    | Some _ -> inferred
+    | None -> inferred
+  in
+  let attach_origin context syntax term =
+    Option.iter (fun origins ->
+      Option.iter (fun origin -> Source_origin.set_term origins term origin)
+        (Source_origin.find_expr origins syntax)) context.session.source_origins;
+    term
+  in
+  let rec compile context syntax =
+    let kctx = context.kind_context in
+    let terms = context.term_context in
+    let repr_env = context.representation_context in
+    let child ?(kind_context = kctx) ?(term_context = terms)
+        ?(representation_context = repr_env) ?(expected_type = None) () =
+      { context with kind_context; term_context; representation_context;
+        expected_type }
+    in
+    let resolve ty_syntax = resolve_surface_type context ty_syntax in
+    let finish core inferred representation used_surface_extension =
+      let result_type = check_expected context inferred in
+      attach_origin context syntax core,
+      result_type,
+      representation,
+      used_surface_extension
+    in
+    try match syntax with
     | EList [EAtom "tlam"; EList [EAtom name; kind_syntax]; body] ->
         let kind = Parser.kind kind_syntax in
-        let body_core, body_ty, body_repr =
-          compile ((name, kind) :: kctx) context repr_env body in
+        let expected_body = match context.expected_type with
+          | Some expected ->
+              (match Calculus.normalize expected with
+               | Forall (expected_name, expected_kind, expected_body)
+                 when expected_kind = kind ->
+                   Some (Calculus.subst_ty expected_name (TVar name) expected_body)
+               | _ -> None)
+          | None -> None
+        in
+        let body_core, body_ty, body_repr, body_expanded =
+          compile (child ~kind_context:((name, kind) :: kctx)
+            ~expected_type:expected_body ()) body in
         let result_ty = Forall (name, kind, body_ty) in
         let core = TyLam (name, kind, body_core) in
         let represented_body = TyLam (name, kind, body_repr) in
         let represented = make_tabs v result_ty
             (is_all_term result_ty) (strip_all_term result_ty)
             (under_all_term result_ty) represented_body in
-        core, result_ty, represented
-    | EAtom name when List.mem_assoc name context ->
-        let variable_ty = List.assoc name context in
+        finish core result_ty represented body_expanded
+    | EAtom name when List.mem_assoc name terms ->
+        let variable_ty = List.assoc name terms in
+        let result_ty = check_expected context variable_ty in
         (match List.assoc_opt name repr_env with
          | Some represented_value ->
-             Var name, variable_ty, represented_value
-         | None -> failwith (label ^ ": missing open representation for variable " ^ name))
+             finish (Var name) result_ty represented_value false
+         | None -> failwith (context.label ^
+             ": missing open representation for variable " ^ name))
     | EList [EAtom "lam"; EList [EAtom name; annotation]; body] ->
-        let argument_ty = Parser.ty annotation in
+        let argument_ty = resolve annotation in
         if Calculus.kind_of kctx argument_ty <> Star then
-          failwith (label ^ ": lambda parameter type must have kind *");
-        let object_name = fresh_object_name ((name, argument_ty) :: context) repr_env in
-        let body_core, body_ty, body_repr =
-          compile kctx ((name, argument_ty) :: context)
-            ((name, Var object_name) :: repr_env) body in
+          failwith (context.label ^ ": lambda parameter type must have kind *");
+        let expected_body = match context.expected_type with
+          | Some expected ->
+              (match Calculus.normalize expected with
+               | Arrow (domain, codomain)
+                 when Calculus.type_equal argument_ty domain -> Some codomain
+               | Arrow _ -> failwith (context.label ^
+                   ": lambda annotation disagrees with expected function domain")
+               | _ -> None)
+          | None -> None
+        in
+        let inner_terms = (name, argument_ty) :: terms in
+        let object_name = fresh_object_name { context with term_context = inner_terms } in
+        let body_core, body_ty, body_repr, body_expanded =
+          compile (child ~term_context:inner_terms
+            ~representation_context:((name, Var object_name) :: repr_env)
+            ~expected_type:expected_body ()) body in
         let core = Lam (name, argument_ty, body_core) in
         let represented = make_abs v argument_ty body_ty
             (Lam (object_name, pexp_ty v argument_ty, body_repr)) in
-        core, Arrow (argument_ty, body_ty), represented
+        finish core (Arrow (argument_ty, body_ty)) represented body_expanded
     | EList [EAtom "if"; condition; yes; no] ->
-        let condition_core, condition_ty, condition_repr = compile kctx context repr_env condition in
-        let yes_core, yes_ty, yes_repr = compile kctx context repr_env yes in
-        let no_core, no_ty, no_repr = compile kctx context repr_env no in
+        let condition_core, condition_ty, condition_repr, condition_expanded =
+          compile (child ()) condition in
+        let yes_core, yes_ty, yes_repr, yes_expanded =
+          compile (child ~expected_type:context.expected_type ()) yes in
+        let no_core, no_ty, no_repr, no_expanded =
+          (try compile (child ~expected_type:(Some yes_ty) ()) no with
+           | Expected_type_mismatch _ -> failwith
+               (context.label ^ ": if branches must have the same type")) in
         require_bool "if condition" condition_ty;
         if not (Calculus.type_equal yes_ty no_ty) then
-          failwith (label ^ ": if branches must have the same type");
+          failwith (context.label ^ ": if branches must have the same type");
         let core = App (App (TyApp (condition_core, yes_ty), yes_core), no_core) in
         let represented = apps (tyapps if_pexp [yes_ty; v])
             [condition_repr; yes_repr; no_repr] in
-        core, yes_ty, represented
+        finish core yes_ty represented
+          true
     | EList [EAtom "when"; condition; body] ->
-        let condition_core, condition_ty, condition_repr = compile kctx context repr_env condition in
-        let body_core, body_ty, body_repr = compile kctx context repr_env body in
+        let condition_core, condition_ty, condition_repr, condition_expanded =
+          compile (child ()) condition in
+        let body_core, body_ty, body_repr, body_expanded =
+          compile (child ()) body in
         require_bool "when condition" condition_ty;
         require_bool "when body" body_ty;
         let core = App (App (TyApp (condition_core, bool_ty), body_core), bool_term false) in
         let represented = apps (tyapps when_pexp [v]) [condition_repr; body_repr] in
-        core, bool_ty, represented
+        finish core bool_ty represented true
     | EList [EAtom "let"; EList [EAtom name; annotation; rhs]; body] ->
-        let binding_ty = Parser.ty annotation in
+        let binding_ty = resolve annotation in
         if Calculus.kind_of kctx binding_ty <> Star then
-          failwith (label ^ ": let annotation must have kind *");
-        let rhs_core, rhs_ty, rhs_repr = compile kctx context repr_env rhs in
+          failwith (context.label ^ ": let annotation must have kind *");
+        let rhs_core, rhs_ty, rhs_repr, rhs_expanded =
+          (try compile (child ~expected_type:(Some binding_ty) ()) rhs with
+           | Expected_type_mismatch _ -> failwith
+               (context.label ^ ": let annotation disagrees with rhs type")) in
         if not (Calculus.type_equal binding_ty rhs_ty) then
-          failwith (label ^ ": let annotation disagrees with rhs type");
-        let object_name = fresh_object_name ((name, binding_ty) :: context) repr_env in
-        let body_core, body_ty, body_repr =
-          compile kctx ((name, binding_ty) :: context)
-            ((name, Var object_name) :: repr_env) body in
+          failwith (context.label ^ ": let annotation disagrees with rhs type");
+        let inner_terms = (name, binding_ty) :: terms in
+        let object_name = fresh_object_name { context with term_context = inner_terms } in
+        let body_core, body_ty, body_repr, body_expanded =
+          compile (child ~term_context:inner_terms
+            ~representation_context:((name, Var object_name) :: repr_env)
+            ~expected_type:context.expected_type ()) body in
         let core = App (Lam (name, binding_ty, body_core), rhs_core) in
         let continuation = Lam (object_name, pexp_ty v binding_ty, body_repr) in
         let represented = apps (tyapps let_pexp [binding_ty; body_ty; v])
             [rhs_repr; continuation] in
-        core, body_ty, represented
+        finish core body_ty represented true
     | EList [EAtom "app"; fn; arg] ->
-        let fn_core, fn_ty, fn_repr = compile kctx context repr_env fn in
-        let arg_core, arg_ty, arg_repr = compile kctx context repr_env arg in
+        let fn_core, fn_ty, fn_repr, fn_expanded =
+          compile (child ()) fn in
         (match Calculus.normalize fn_ty with
-         | Arrow (domain, codomain) when Calculus.type_equal domain arg_ty ->
-             App (fn_core, arg_core), codomain,
-             make_app v domain codomain fn_repr arg_repr
-         | Arrow (domain, _) ->
-             failwith (label ^ ": application argument has type " ^
-               string_of_ty arg_ty ^ ", expected " ^ string_of_ty domain)
-         | _ -> failwith (label ^ ": application function is not a function"))
+         | Arrow (domain, codomain) ->
+             let arg_core, arg_ty, arg_repr, arg_expanded =
+               (try compile (child ~expected_type:(Some domain) ()) arg with
+                | Expected_type_mismatch (actual, expected) ->
+                    failwith (context.label ^ ": function argument type mismatch: " ^
+                      string_of_ty (Calculus.normalize actual) ^ " vs " ^
+                      string_of_ty (Calculus.normalize expected))) in
+             if not (Calculus.type_equal domain arg_ty) then
+               failwith (context.label ^ ": application argument has type " ^
+                 string_of_ty arg_ty ^ ", expected " ^ string_of_ty domain);
+             finish (App (fn_core, arg_core)) codomain
+               (make_app v domain codomain fn_repr arg_repr)
+               (fn_expanded || arg_expanded)
+         | _ -> failwith (context.label ^ ": application function is not a function"))
     | EList [EAtom "tapp"; fn; argument_ty_syntax] ->
-        let argument_ty = Parser.ty argument_ty_syntax in
-        if Calculus.kind_of kctx argument_ty <> Star then
-          failwith (label ^ ": type application argument must have kind *");
-        let fn_core, fn_ty, fn_repr = compile kctx context repr_env fn in
+        let argument_ty = resolve argument_ty_syntax in
+        let fn_core, fn_ty, fn_repr, fn_expanded = compile (child ()) fn in
         (match Calculus.normalize fn_ty with
-         | Forall (name, _, body_ty) ->
+         | Forall (name, kind, body_ty) ->
+             if Calculus.kind_of kctx argument_ty <> kind then
+               failwith (context.label ^
+                 ": type application argument has the wrong kind for quantified binder");
              let result_ty = Calculus.subst_ty name argument_ty body_ty in
              let core = TyApp (fn_core, argument_ty) in
              let represented = make_tapp v fn_ty result_ty
                  (is_all_term fn_ty) (inst_term fn_ty argument_ty) fn_repr in
-             core, result_ty, represented
-         | _ -> failwith (label ^ ": type application function is not polymorphic"))
+             finish core result_ty represented fn_expanded
+         | _ -> failwith (context.label ^ ": type application function is not polymorphic"))
     | EList [EAtom "fold"; family_syntax; index_syntax; payload] ->
-        let family = Parser.ty family_syntax and index = Parser.ty index_syntax in
+        let family = resolve family_syntax and index = resolve index_syntax in
         if Calculus.kind_of kctx family <> kmuop ||
            Calculus.kind_of kctx index <> Star then
-          failwith (label ^ ": fold expects a recursive family and a type index");
-        let payload_core, payload_ty, payload_repr =
-          compile kctx context repr_env payload in
+          failwith (context.label ^ ": fold expects a recursive family and a type index");
         let expected_payload = mu_unfolded family index in
+        let payload_core, payload_ty, payload_repr, payload_expanded =
+          (try compile (child ~expected_type:(Some expected_payload) ()) payload with
+           | Expected_type_mismatch _ -> failwith
+               (context.label ^ ": fold payload type mismatch")) in
         if not (Calculus.type_equal payload_ty expected_payload) then
-          failwith (label ^ ": fold payload has the wrong unfolded type");
-        Fold (family, index, payload_core), TMu (family, index),
-        make_fold v family index payload_repr
+          failwith (context.label ^ ": fold payload has the wrong unfolded type");
+        finish (Fold (family, index, payload_core)) (TMu (family, index))
+          (make_fold v family index payload_repr) payload_expanded
     | EList [EAtom "unfold"; family_syntax; index_syntax; payload] ->
-        let family = Parser.ty family_syntax and index = Parser.ty index_syntax in
+        let family = resolve family_syntax and index = resolve index_syntax in
         if Calculus.kind_of kctx family <> kmuop ||
            Calculus.kind_of kctx index <> Star then
-          failwith (label ^ ": unfold expects a recursive family and a type index");
-        let payload_core, payload_ty, payload_repr =
-          compile kctx context repr_env payload in
+          failwith (context.label ^ ": unfold expects a recursive family and a type index");
+        let payload_core, payload_ty, payload_repr, payload_expanded =
+          (try compile (child ~expected_type:(Some (TMu (family, index))) ()) payload with
+           | Expected_type_mismatch _ -> failwith
+               (context.label ^ ": unfold expects a value of the corresponding recursive type")) in
         if not (Calculus.type_equal payload_ty (TMu (family, index))) then
-          failwith (label ^ ": unfold payload has the wrong recursive type");
-        Unfold (family, index, payload_core), mu_unfolded family index,
-        make_unfold v family index payload_repr
+          failwith (context.label ^ ": unfold expects a value of the corresponding recursive type");
+        finish (Unfold (family, index, payload_core))
+          (mu_unfolded family index) (make_unfold v family index payload_repr)
+          payload_expanded
+    | EList [EAtom "fix"; annotation; fn] ->
+        let recursive_type = resolve annotation in
+        if Calculus.kind_of kctx recursive_type <> Star then
+          failwith (context.label ^ ": fix annotation must have kind *");
+        let function_type = Arrow (recursive_type, recursive_type) in
+        let fn_core, fn_ty, _fn_repr, fn_expanded =
+          (try compile (child ~expected_type:(Some function_type) ()) fn with
+           | Expected_type_mismatch _ -> failwith
+               (context.label ^ ": fix function has the wrong type")) in
+        if not (Calculus.type_equal fn_ty function_type) then
+          failwith (context.label ^ ": fix function has the wrong type");
+        let core = Parser.fix_term recursive_type fn_core in
+        let represented = quote_pexp_in_context ~kind_context:kctx v
+            terms repr_env core in
+        finish core recursive_type represented fn_expanded
     | _ ->
-        if contains_surface_extension session syntax then
-          failwith (label ^ ": unsupported open surface form in binder context");
-        let core =
-          try parse_term session syntax with
-          | Parser.Parse_error _ ->
-              failwith (label ^ ": unsupported open surface form in binder context")
-        in
-        let result_ty = Calculus.type_of ?origin_map:session.source_origins kctx context core in
-        core, result_ty,
-        quote_pexp_in_context ~kind_context:kctx v context repr_env core
+        if contains_surface_extension context.session syntax then
+          (match if terms = [] && kctx = []
+              then !contextual_extension_runner context.session ~fuel:context.fuel
+                ~expected_type:context.expected_type ~label:context.label syntax
+              else None with
+           | Some result ->
+               let representation = quote_pexp_in_context ~kind_context:kctx v
+                   terms repr_env result.core_program in
+               finish result.core_program result.result_type representation true
+           | None -> failwith (context.label ^
+               ": unsupported contextual surface extension"))
+        else
+          let core = try parse_term context.session syntax with
+            | Parser.Parse_error _ | Failure _ ->
+                failwith (context.label ^ ": unsupported surface form")
+          in
+          let core = resolve_core_types context.resolve_type context.session.source_origins core in
+          let result_ty = match context.expected_type with
+            | None -> Calculus.type_of ?origin_map:context.session.source_origins kctx terms core
+            | Some expected ->
+                Calculus.check ?origin_map:context.session.source_origins kctx terms core expected;
+                expected
+          in
+          finish core result_ty
+            (quote_pexp_in_context ~kind_context:kctx v terms repr_env core) false
+    with Calculus.Error message ->
+      (match context.session.source_origins with
+       | Some origins ->
+           (match Source_origin.find_expr origins syntax with
+            | Some origin -> raise (Calculus.Located_error (origin, message))
+            | None -> raise (Calculus.Error message))
+       | None -> raise (Calculus.Error message))
   in
-  let root_core, root_ty, root_repr = compile [] [] [] syntax in
-  (match expected_type with
-   | Some expected when not (Calculus.type_equal expected root_ty) ->
-       failwith (label ^ ": expanded lambda does not have the expected type")
-   | _ -> ());
+  let root_core, root_ty, root_repr, used_surface_extension =
+    try compile context syntax with
+    | Expected_type_mismatch (inferred, expected) ->
+        failwith (label ^ ": inferred type " ^
+          string_of_ty (Calculus.normalize inferred) ^ ", expected " ^
+          string_of_ty (Calculus.normalize expected))
+  in
   let object_expansion = TyLam ("OpenSurfaceV", kstarfun, root_repr) in
-  verified_result session ~fuel label "open-surface" root_core root_ty object_expansion
+  Calculus.check ?origin_map:session.source_origins
+    (("OpenSurfaceV", kstarfun) :: kind_context) term_context
+    root_repr (pexp_ty v root_ty);
+  Calculus.check ?origin_map:session.source_origins kind_context term_context
+    object_expansion (exp_ty root_ty);
+  { form = "contextual"; core_program = root_core; result_type = root_ty;
+    typed_representation = root_repr; object_expansion; used_surface_extension }
+
+let expand_open_surface_under_lambda session ?(fuel = 1_000_000) ?expected_type label syntax =
+  (match syntax with
+   | EList (EAtom ("lam" | "tlam") :: _) -> ()
+   | _ -> failwith (label ^ ": open surface expansion requires a binder"));
+  let result = elaborate_in_context session ~fuel ?expected_type label syntax in
+  if result.used_surface_extension then
+    ignore (verified_result session ~fuel label "open-surface" result.core_program
+      result.result_type result.object_expansion);
+  result
 
 let expand_if_under_lambda session ?(fuel = 1_000_000) ?expected_type label syntax =
   expand_open_surface_under_lambda session ~fuel ?expected_type label syntax
@@ -461,7 +643,8 @@ let expand_when session ?(fuel = 1_000_000) label syntax =
   let core_program = App (App (TyApp (condition, bool_ty), body), bool_term false) in
   verified_result session ~fuel label "when" core_program bool_ty object_expansion
 
-let validate_extension_output session ~fuel label result =
+let validate_extension_output session ~fuel label
+    (result : verified_expansion) : verified_expansion =
   let object_type = Calculus.type_of ?origin_map:session.source_origins [] [] result.object_expansion in
   if not (Calculus.type_equal object_type (exp_ty result.result_type)) then
     failwith (label ^ ": extension result is not an Exp at its declared type");
@@ -475,7 +658,8 @@ let validate_extension_output session ~fuel label result =
     failwith (label ^ ": extension Exp disagrees with its checked core program");
   result
 
-let check_expected_type ?origin_map label expected_type result =
+let check_expected_type ?origin_map label expected_type
+    (result : verified_expansion) =
   match expected_type with
   | None -> ()
   | Some expected ->
@@ -485,7 +669,8 @@ let check_expected_type ?origin_map label expected_type result =
       if not (Calculus.type_equal result.result_type expected) then
         failwith (label ^ ": extension result declares a type different from the expected type")
 
-let try_expand session ?(fuel = 1_000_000) ?expected_type label syntax =
+let try_expand session ?(fuel = 1_000_000) ?expected_type label syntax
+    : verified_expansion option =
   match syntax with
   | EList (EAtom name :: _) ->
       (match List.assoc_opt name session.extension_registry with
@@ -498,50 +683,18 @@ let try_expand session ?(fuel = 1_000_000) ?expected_type label syntax =
            (handler ~fuel ~label ~expected_type syntax))
   | _ -> None
 
+let () = contextual_extension_runner := (fun session ~fuel ~expected_type ~label syntax ->
+    try_expand session ~fuel ?expected_type label syntax)
+
 let compile_closed_impl session fuel label expected_type syntax =
   match try_expand session ~fuel ?expected_type label syntax with
   | Some result -> result.core_program, result.result_type, true
   | None ->
-      let term, had_nested_expansion = match syntax with
-        | EList (EAtom ("lam" | "tlam") :: _ as forms)
-          when contains_surface_extension session (EList forms) ->
-            let result = expand_open_surface_under_lambda session
-                ~fuel ?expected_type label syntax in
-            result.core_program, true
-        | EList [EAtom "app"; fn; arg] ->
-            let fn, fn_type, fn_expanded = compile_closed session ~fuel label fn in
-            let arg, _, arg_expanded = match Calculus.normalize fn_type with
-              | Arrow (domain, _) ->
-                  (match try_expand session ~fuel ~expected_type:domain label arg with
-                   | Some result -> result.core_program, result.result_type, true
-                   | None -> compile_closed session ~fuel label arg)
-              | _ -> compile_closed session ~fuel label arg
-            in
-            App (fn, arg), fn_expanded || arg_expanded
-        | EList [EAtom "tapp"; fn; arg] ->
-            let fn, _, expanded = compile_closed session ~fuel label fn in
-            TyApp (fn, Parser.ty arg), expanded
-        | EList [EAtom "fold"; family; index; payload] ->
-            let payload, _, expanded = compile_closed session ~fuel label payload in
-            Fold (Parser.ty family, Parser.ty index, payload), expanded
-        | EList [EAtom "unfold"; family; index; payload] ->
-            let payload, _, expanded = compile_closed session ~fuel label payload in
-            Unfold (Parser.ty family, Parser.ty index, payload), expanded
-        | EList [EAtom "fix"; index; fn] ->
-            let fn, _, expanded = compile_closed session ~fuel label fn in
-            Parser.fix_term (Parser.ty index) fn, expanded
-        | EList (EAtom ("lam" | "tlam") :: _ as forms)
-          when contains_surface_extension session (EList forms) ->
-            failwith (label ^ ": nested surface expansion under a binder requires an open-context bridge")
-        | _ -> parse_term session syntax, false
-      in
-      let inferred = Calculus.type_of ?origin_map:session.source_origins [] [] term in
-      (match expected_type with
-       | None -> term, inferred, had_nested_expansion
-       | Some expected ->
-           (try Calculus.check ?origin_map:session.source_origins [] [] term expected with
-            | Calculus.Error message -> failwith (label ^ ": " ^ message));
-           term, expected, had_nested_expansion)
+      let result = elaborate_in_context session ~fuel ?expected_type label syntax in
+      if result.used_surface_extension then
+        ignore (verified_result session ~fuel label result.form result.core_program
+          result.result_type result.object_expansion);
+      result.core_program, result.result_type, result.used_surface_extension
 
 let create_session ?source_origins () =
   let session = new_session ?source_origins () in
