@@ -136,6 +136,7 @@ let substitute_surface_term name value =
     | EAtom atom when atom = name -> expr_of_term value
     | EAtom _ as expression -> expression
     | EVar _ as expression -> expression
+    | EList [EAtom "fresh"; _] as expression -> expression
     | EList [EAtom "lam"; EList [EAtom binder; annotation]; body] ->
         let body = if binder = name then body else substitute body in
         EList [EAtom "lam"; EList [EAtom binder; annotation]; body]

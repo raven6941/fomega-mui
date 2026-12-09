@@ -2,6 +2,7 @@
   (import "prelude.fw")
   (def choose-false Bool
     (tlam (C *) (lam (yes C) (lam (no C) no))))
+  (def temp Bool choose-true)
   (syntax with-temp
     (with-temp $body)
     (app
