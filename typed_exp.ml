@@ -1243,20 +1243,31 @@ let make_if_syntax =
               apps (Var "on-if")
                 [Var "if-condition"; Var "if-then"; Var "if-else"]))))))
 
+(* The open-term worker takes PExp operands directly. Keeping this worker
+   separate lets a library expander run beneath an object-language binder. *)
+let if_pexp =
+  TyLam ("IfPExpA", Star,
+    TyLam ("IfPExpV", kstarfun,
+      Lam ("if-cond-pexp", pexp_ty (TVar "IfPExpV") bool_ty,
+        Lam ("if-then-pexp", pexp_ty (TVar "IfPExpV") (TVar "IfPExpA"),
+          Lam ("if-else-pexp", pexp_ty (TVar "IfPExpV") (TVar "IfPExpA"),
+            let a = TVar "IfPExpA" and v = TVar "IfPExpV" in
+            let choose = make_tapp v bool_ty (arrow a (arrow a a))
+                (is_all_term bool_ty) (inst_term bool_ty a) (Var "if-cond-pexp") in
+            let choose_then = make_app v a (arrow a a) choose (Var "if-then-pexp") in
+            make_app v a a choose_then (Var "if-else-pexp"))))))
+
 let if_exp =
   TyLam ("IfExpandA", Star,
     Lam ("if-cond-exp", exp_ty bool_ty,
       Lam ("if-then-exp", exp_ty (TVar "IfExpandA"),
         Lam ("if-else-exp", exp_ty (TVar "IfExpandA"),
           TyLam ("IfExpandV", kstarfun,
-            let a = TVar "IfExpandA" and v = TVar "IfExpandV" in
-            let cond = TyApp (Var "if-cond-exp", v) in
-            let then_branch = TyApp (Var "if-then-exp", v) in
-            let else_branch = TyApp (Var "if-else-exp", v) in
-            let choose = make_tapp v bool_ty (arrow a (arrow a a))
-                (is_all_term bool_ty) (inst_term bool_ty a) cond in
-            let choose_then = make_app v a (arrow a a) choose then_branch in
-            make_app v a a choose_then else_branch)))))
+            let v = TVar "IfExpandV" in
+            apps (tyapps if_pexp [TVar "IfExpandA"; v])
+              [TyApp (Var "if-cond-exp", v);
+               TyApp (Var "if-then-exp", v);
+               TyApp (Var "if-else-exp", v)])))))
 
 let expand_if_syntax =
   TyLam ("IfExpandSyntaxA", Star,

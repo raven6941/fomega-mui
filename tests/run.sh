@@ -19,6 +19,10 @@ if grep -Fq '=>' "$tmp/fixpoint.out"; then
   exit 1
 fi
 
+"$root/bootstrap" --trace-expansion --check "$root/examples/if-under-lambda.fw" >"$tmp/if-under-lambda.out"
+grep -Fq ': ((forall C:*. (C -> (C -> C))) -> (forall C:*. (C -> (C -> C))))' "$tmp/if-under-lambda.out"
+grep -Fq 'verified typed Exp result against host lowering' "$tmp/if-under-lambda.out"
+
 "$root/bootstrap" --fuel 1000 "$root/examples/identity.fw" >"$tmp/fuel-identity.out"
 grep -Fq '=> (lambda (x : (forall X:*. X)) x)' "$tmp/fuel-identity.out"
 if "$root/bootstrap" --fuel 50 "$root/examples/fixpoint.fw" >"$tmp/fuel-fix.out" 2>"$tmp/fuel-fix.err"; then

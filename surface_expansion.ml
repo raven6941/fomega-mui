@@ -200,6 +200,59 @@ let expand_if ?(fuel = 1_000_000) ?expected_type label syntax =
   let core_program = App (App (TyApp (condition, result_type), yes), no) in
   verified_result ~fuel label "if" core_program result_type object_expansion
 
+(* First binder-aware expansion slice: the bound variable is supplied as the
+   abstraction's PExp argument and closed operands are quoted; the object-
+   language PExp worker builds the body without closing over a host AST. *)
+let expand_if_under_lambda ?(fuel = 1_000_000) ?expected_type label syntax =
+  let name, annotation, condition_syntax, yes_syntax, no_syntax =
+    match syntax with
+    | EList [EAtom "lam"; EList [EAtom name; annotation];
+        EList [EAtom "if"; condition; yes; no]] ->
+        name, annotation, condition, yes, no
+    | _ -> failwith (label ^ ": expected a lambda whose body is an if form")
+  in
+  let arg_ty = Parser.ty annotation in
+  if Calculus.kind_of [] arg_ty <> Star then
+    failwith (label ^ ": lambda parameter type must have kind *");
+  let context = [name, arg_ty] in
+  let compile_open syntax =
+    let term = Parser.term syntax in
+    term, Calculus.type_of [] context term
+  in
+  let condition, condition_ty = compile_open condition_syntax in
+  let yes, result_ty = compile_open yes_syntax in
+  let no, no_ty = compile_open no_syntax in
+  if not (Calculus.type_equal condition_ty bool_ty) then
+    failwith (label ^ ": if condition must have type Bool");
+  if not (Calculus.type_equal result_ty no_ty) then
+    failwith (label ^ ": if branches must have the same type");
+  let function_ty = Arrow (arg_ty, result_ty) in
+  (match expected_type with
+   | Some expected when not (Calculus.type_equal expected function_ty) ->
+       failwith (label ^ ": expanded lambda does not have the expected type")
+   | _ -> ());
+  let core_program = Lam (name, arg_ty,
+    App (App (TyApp (condition, result_ty), yes), no)) in
+  let v = TVar "IfOpenV" in
+  let open_operand source_term =
+    match source_term with
+    | Var variable when variable = name -> Var name
+    | _ when Calculus.free_term_vars source_term = [] ->
+        TyApp (quote_exp source_term, v)
+    | _ ->
+        failwith (label ^ ": this binder-aware slice supports only the bound variable or closed operands")
+  in
+  let condition_repr = open_operand condition
+  and yes_repr = open_operand yes
+  and no_repr = open_operand no in
+  let body_repr = apps (tyapps if_pexp [result_ty; v])
+      [condition_repr; yes_repr; no_repr] in
+  let object_expansion = TyLam ("IfOpenV", kstarfun,
+    make_abs (TVar "IfOpenV") arg_ty result_ty
+      (Lam (name, pexp_ty (TVar "IfOpenV") arg_ty, body_repr))) in
+  verified_result ~fuel label "if-under-lambda" core_program function_ty
+    object_expansion
+
 let expand_when ?(fuel = 1_000_000) label syntax =
   let condition_syntax, body_syntax = match syntax with
     | EList [EAtom "when"; condition; body] -> condition, body
@@ -273,6 +326,11 @@ let compile_closed_impl fuel label expected_type syntax =
   | Some result -> result.core_program, result.result_type, true
   | None ->
       let term, had_nested_expansion = match syntax with
+        | EList [EAtom "lam"; EList [_; _];
+            EList (EAtom "if" :: _ as if_form)]
+          when contains_surface_extension (EList if_form) ->
+            let result = expand_if_under_lambda ~fuel ?expected_type label syntax in
+            result.core_program, true
         | EList [EAtom "app"; fn; arg] ->
             let fn, fn_type, fn_expanded = compile_closed ~fuel label fn in
             let arg, _, arg_expanded = match Calculus.normalize fn_type with
