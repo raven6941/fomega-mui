@@ -1,0 +1,3 @@
+(when
+  (tlam (C *) (lam (yes C) (lam (no C) no)))
+  (tlam (C *) (lam (yes C) (lam (no C) yes))))

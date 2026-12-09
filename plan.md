@@ -54,8 +54,8 @@ minimality or extensibility parity. Report those outcomes separately.
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds full reduction, and `--weak-head --fuel` bounds the opt-in weak-head strategy. Rule correspondence and completeness against the artifact still need review. |
 | Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, and recursive `List` encodings are library terms. Imported `Maybe`, `List.length`, `List.foldList`, `List.map`, and `List.filter` modules run through the checked loader. General reader-defined forms and declaration syntax remain absent. |
 | Extensibility parity | Not demonstrated | OCaml test adapters recognize restricted `let`/`if` shapes and supply typed operands; there is no public extension API or user/standard-library parity test. |
-| Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and Church-encoded `LetSyntax`/conditional expanders run as Fωμi terms; host adapters still recognize restricted forms, quote operands, create continuations, and invoke expanders. |
-| Compositionality | Early evidence | `list-map-lib.fw` and `list-filter-lib.fw` import `list-lib.fw`, define operations through `foldList`, and are imported transitively by consumers. This composes runtime term libraries through the host loader, not syntax extensions. |
+| Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, Church-encoded `LetSyntax`/`IfSyntax`, and a `when` expander built by calling the `if` expander run as Fωμi terms; host test adapters still recognize restricted forms, quote operands, and invoke expanders. |
+| Compositionality | Early evidence | `when` composes the object-language `if` expander, and `list-map-lib.fw`/`list-filter-lib.fw` compose through `foldList`. These are small demonstrations, not independently authored syntax-extension modules or user/standard-library parity. |
 | Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. Object-language `betaStep` and `weakHeadV` now cover the artifact's term-application, type-application, and unfold-of-fold weak-head cases. CI checks type indices, app-to-abstraction classification for term/type applications, and unfold-of-fold reduction. The branch-by-branch Figure 13 correspondence is now recorded in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
 comparison with executable coverage, not a semantic-equivalence proof.
@@ -401,7 +401,11 @@ surface invocation adapter and host-only boundaries. A second Church-encoded
 returns `Exp A`; S-expression examples pass through a test-only host adapter.
 CI typechecks both result forms and compares their expanded representations
 with explicit core conditionals, then evaluates the corresponding core
-programs. `Parser.term` does not yet parse `if`. CI also
+programs. A typed object-language `when` expander now invokes the existing `if`
+syntax expander with a quoted false default; its two S-expression examples are
+parsed by the test bridge and compared with explicit core conditionals. This is
+early evidence that object-language extensions can compose, not a public syntax
+module API. `Parser.term` does not yet parse `if` or `when`. CI also
 typechecks a Church pair and an iso-recursive `Maybe` encoding with `Just`,
 `Nothing`, and an object-language eliminator, then executes both pair
 projections and both Maybe branches. A recursive `List A` is also encoded with
