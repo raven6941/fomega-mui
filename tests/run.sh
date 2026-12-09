@@ -5,6 +5,27 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
+# Parsed spans must survive the CLI/module boundary and identify the source
+# expression that failed compilation.
+cat >"$tmp/located-error.fw" <<'EOF'
+(app (lam (x *) x) (lam (y *) y))
+EOF
+if "$root/bootstrap" --check "$tmp/located-error.fw" >"$tmp/located.out" 2>"$tmp/located.err"; then
+  echo 'ill-typed located expression unexpectedly compiled' >&2
+  exit 1
+fi
+grep -Fq "$tmp/located-error.fw:1:1:" "$tmp/located.err"
+cat >"$tmp/located-module-error.fw" <<'EOF'
+(module
+ (import "builtin:typed-exp")
+ (main (app (lam (x *) x) (lam (y *) y))))
+EOF
+if "$root/bootstrap" --check "$tmp/located-module-error.fw" >"$tmp/located-module.out" 2>"$tmp/located-module.err"; then
+  echo 'ill-typed module main unexpectedly compiled' >&2
+  exit 1
+fi
+grep -Fq "$tmp/located-module-error.fw:3:8:" "$tmp/located-module.err"
+
 "$root/bootstrap" "$root/examples/identity.fw" >"$tmp/identity.out"
 grep -Fq ': ((forall X:*. X) -> (forall X:*. X))' "$tmp/identity.out"
 grep -Fq '=> (lambda (x : (forall X:*. X)) x)' "$tmp/identity.out"

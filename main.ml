@@ -16,7 +16,19 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
   let ic = open_in filename in
   let input = really_input_string ic (in_channel_length ic) in
   close_in ic;
-  let syntax = Parser.parse input in
+  let located = Parser.parse_located input in
+  let syntax = Parser.erase_locations located in
+  let source_label span = Printf.sprintf "%s:%d:%d" filename
+      span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column in
+  let root_label = source_label located.Parser.span in
+  let compile_at label syntax =
+    try compile_surface expansion_session
+        ~fuel:(Option.value expansion_fuel ~default:1_000_000) label syntax
+    with
+    | Calculus.Error message | Failure message -> failwith (label ^ ": " ^ message)
+    | Surface_expansion.Expansion_fuel_exhausted ->
+        failwith (label ^ ": expansion fuel exhausted")
+  in
   let t, ty, expansion_form, object_expansion = match syntax with
     | EList (EAtom "module" :: _) ->
         let loaded, ty = Module_system.load_file filename in
@@ -35,14 +47,15 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
         (match loaded.Module_system.main, ty, loaded.Module_system.main_syntax with
          | Some main, Some ty, _ -> main, ty, None, None
          | None, None, Some main_syntax ->
-             compile_surface expansion_session
-               ~fuel:(Option.value expansion_fuel ~default:1_000_000)
-               filename main_syntax
+             let label = match loaded.Module_system.main_origin with
+               | Some (path, span) -> Printf.sprintf "%s:%d:%d" path
+                   span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column
+               | None -> filename
+             in
+             compile_at label main_syntax
          | _ -> failwith "module has no compilable main expression")
     | _ ->
-        compile_surface expansion_session
-          ~fuel:(Option.value expansion_fuel ~default:1_000_000)
-          filename syntax
+      compile_at root_label syntax
   in
   let ty = Calculus.normalize ty in
   Printf.printf "%s : %s\n" (string_of_term t) (string_of_ty ty);
