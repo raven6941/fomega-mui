@@ -1,6 +1,6 @@
 open Syntax
 
-let run ?fuel ~evaluate filename =
+let run ?fuel ?(weak_head = false) ~evaluate filename =
   let ic = open_in filename in
   let input = really_input_string ic (in_channel_length ic) in
   close_in ic;
@@ -18,9 +18,11 @@ let run ?fuel ~evaluate filename =
   let ty = Calculus.normalize ty in
   Printf.printf "%s : %s\n" (string_of_term t) (string_of_ty ty);
   if evaluate then
-    let value = match fuel with
-      | Some budget -> Calculus.eval_with_fuel budget t
-      | None -> Calculus.eval t
+    let value = match weak_head, fuel with
+      | true, Some budget -> Calculus.eval_weak_head_with_fuel budget t
+      | true, None -> Calculus.eval_weak_head t
+      | false, Some budget -> Calculus.eval_with_fuel budget t
+      | false, None -> Calculus.eval t
     in Printf.printf "=> %s\n" (string_of_term value)
 
 let run_is_abs filename =
@@ -43,6 +45,16 @@ let run_quote_roundtrip filename =
 let () =
   try match Array.to_list Sys.argv with
     | [_; filename] -> run ~evaluate:true filename
+    | [_; "--weak-head"; filename] ->
+        run ~weak_head:true ~evaluate:true filename
+    | [_; "--weak-head"; "--fuel"; amount; filename] ->
+        let fuel = int_of_string amount in
+        if fuel < 0 then failwith "evaluation fuel must be nonnegative";
+        run ~fuel ~weak_head:true ~evaluate:true filename
+    | [_; "--fuel"; amount; "--weak-head"; filename] ->
+        let fuel = int_of_string amount in
+        if fuel < 0 then failwith "evaluation fuel must be nonnegative";
+        run ~fuel ~weak_head:true ~evaluate:true filename
     | [_; "--fuel"; amount; filename] ->
         let fuel = int_of_string amount in
         if fuel < 0 then failwith "evaluation fuel must be nonnegative";
@@ -50,7 +62,7 @@ let () =
     | [_; "--check"; filename] -> run ~evaluate:false filename
     | [_; "--is-abstraction"; filename] -> run_is_abs filename
     | [_; "--quote-roundtrip"; filename] -> run_quote_roundtrip filename
-    | _ -> Printf.printf "typed calculus bootstrap (Fωμi core)\nusage: %s [--check|--is-abstraction|--quote-roundtrip|--fuel STEPS] FILE\n" Sys.argv.(0)
+    | _ -> Printf.printf "typed calculus bootstrap (Fωμi core)\nusage: %s [--check|--is-abstraction|--quote-roundtrip|--fuel STEPS|--weak-head [--fuel STEPS]] FILE\n" Sys.argv.(0)
   with
   | Parser.Parse_error message -> prerr_endline ("error: " ^ message); exit 1
   | Module_system.Module_error message -> prerr_endline ("error: " ^ message); exit 1

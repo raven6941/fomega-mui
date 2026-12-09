@@ -334,3 +334,30 @@ let rec eval_weak_head = function
   | Lam (x,t,e) -> Lam (x,t,e)
   | TyLam (x,k,e) -> TyLam (x,k,e)
   | Var _ as v -> v
+
+(* Fuelled form of the same weak-head strategy. Arguments and abstraction
+   bodies are left untouched until a reduction demands them. *)
+let eval_weak_head_with_fuel fuel term =
+  let rec run fuel term =
+    if fuel <= 0 then raise Evaluation_fuel_exhausted;
+    let fuel = fuel - 1 in
+    match term with
+    | App (f, a) ->
+        let f', fuel = run fuel f in
+        (match f' with
+         | Lam (x, _, body) -> run fuel (subst_term x a body)
+         | _ -> App (f', a), fuel)
+    | TyApp (f, a) ->
+        let f', fuel = run fuel f in
+        (match f' with
+         | TyLam (x, _, body) -> run fuel (subst_term_ty x a body)
+         | _ -> TyApp (f', a), fuel)
+    | Unfold (f, a, e) ->
+        let e', fuel = run fuel e in
+        (match e' with
+         | Fold (f', a', payload) when type_equal f f' && type_equal a a' ->
+             run fuel payload
+         | _ -> Unfold (f, a, e'), fuel)
+    | (Fold _ | Lam _ | TyLam _ | Var _) as value -> value, fuel
+  in
+  fst (run fuel term)

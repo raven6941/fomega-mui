@@ -51,8 +51,8 @@ minimality or extensibility parity. Report those outcomes separately.
 
 | Criterion | Status | Current evidence |
 | --- | --- | --- |
-| Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds evaluation visits. Rule correspondence and completeness against the artifact still need review. |
-| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, and recursive `List` encodings are library terms. A `Maybe` library also loads through modules and runs imported constructors/eliminators. General reader-defined forms and declaration syntax remain absent. |
+| Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds full reduction, and `--weak-head --fuel` bounds the opt-in weak-head strategy. Rule correspondence and completeness against the artifact still need review. |
+| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, and recursive `List` encodings are library terms. Imported `Maybe` and recursive `List.length` modules run through the checked loader. General reader-defined forms and declaration syntax remain absent. |
 | Extensibility parity | Not demonstrated | OCaml test adapters recognize restricted `let`/`if` shapes and supply typed operands; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and Church-encoded `LetSyntax`/conditional expanders run as Fωμi terms; host adapters still recognize restricted forms, quote operands, create continuations, and invoke expanders. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
@@ -199,8 +199,11 @@ feature boundary.
 **Progress:** Full β-reduction remains the default strategy. The CLI now offers
 `--fuel STEPS` for an explicit bound on evaluator node visits, including work
 after substitution; CI checks a terminating identity under a budget and checks
-that the derived divergent fixpoint reports exhaustion. The default invocation
-can still diverge by design. Reader-level malformed-parenthesis errors now
+that the derived divergent fixpoint reports exhaustion. An opt-in
+`--weak-head --fuel STEPS` strategy leaves arguments and abstraction bodies
+unevaluated until demanded; CI checks both fuel exhaustion on a divergent
+fixpoint and recursive `List.length` examples under a Church-Boolean observer.
+The default invocation can still diverge by design. Reader-level malformed-parenthesis errors now
 report line and column, with CI checks for unclosed and unexpected closing
 parentheses. Grammar-constructor and type errors do not yet preserve source
 locations; structured diagnostics and a checker/evaluator correspondence audit
@@ -216,8 +219,8 @@ remain open.
   language depends on diagnostics.
 - Decide and document the evaluator's reduction strategy. The dissertation
   specifies full β-reduction; retain that behavior or make any change explicit.
-- Add an evaluation fuel/step limit for demos and compile-time execution so a
-  `fix` program cannot hang the CLI or CI indefinitely.
+- Keep explicit fuel limits on full and weak-head evaluation demos so a `fix`
+  program cannot hang the CLI or CI indefinitely.
 
 **Demos**
 
@@ -404,8 +407,11 @@ typechecks a Church pair and an iso-recursive `Maybe` encoding with `Just`,
 projections and both Maybe branches. A recursive `List A` is also encoded with
 `μ`, `fold`, and `unfold`; CI checks `nil`, `cons`, and its one-layer
 eliminator on empty/nonempty values. These library encodings add no kernel
-forms, but do not provide source-level `data` declarations, recursive list
-programs such as `fold`/`map`, or GADT-like type refinement. New module demos
+forms, but do not provide source-level `data` declarations. A `fix`-defined
+`List.length` is exercised through bounded weak-head evaluation, with parity
+observed using Church Booleans; [`docs/library-list.md`](docs/library-list.md)
+states the reduction strategy and limits of that observation. Recursive list
+`fold`/`map` operations and GADT-like type refinement remain open. New module demos
 [`maybe-lib.fw`](examples/modules/maybe-lib.fw) and its `some`/`none` consumers
 define the recursive type operator, constructors, and eliminator as checked
 declarations and execute each branch through imports. `make test` asserts the
