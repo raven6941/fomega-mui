@@ -517,8 +517,10 @@ library extensions cannot make an ill-typed core program pass the checker.
 duplicate/forward references, expands earlier values using capture-avoiding
 substitution, and detects import cycles. CI exercises imported aliases and
 terms, module scope, bound-name shadowing, duplicate type/term names, unknown
-names, missing imports, and cycles. Type constructors, syntax declarations,
-macro scopes, and source spans through imports remain unimplemented. A separate
+names, missing imports, cycles, and a malformed imported module whose parse
+error retains the imported path and line/column. Type constructors, syntax
+declarations, macro scopes, and source spans for expanded terms remain
+unimplemented. A separate
 `list-map-lib.fw` module imports `list-lib.fw`, defines `map` through its
 `foldList`, and is imported transitively by two consumers. This demonstrates
 composition of ordinary term libraries through host substitution, not

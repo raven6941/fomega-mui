@@ -1,0 +1,3 @@
+(module
+  (import "malformed-import-child.fw")
+  (main true))
