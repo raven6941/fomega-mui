@@ -1,0 +1,4 @@
+(module
+  (syntax loop (loop) (loop))
+  (main (loop))
+)

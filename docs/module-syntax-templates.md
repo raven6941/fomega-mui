@@ -29,7 +29,9 @@ in templates remain the author's responsibility.
 
 Rule matching and template substitution are currently implemented in the
 OCaml module loader. A fixed 10,000-step expansion budget rejects recursively
-expanding rules. The result still passes through the existing parser, trusted
+expanding rules; `examples/modules/bad-syntax-fuel.fw` checks this error path.
+Diagnostics identify the module path and rule name but do not yet include a
+line/column expansion trace. The result still passes through the existing parser, trusted
 type checker, and registered Fωμi expander. This is a syntax-template bootstrap
 mechanism, not an object-language macro API: it has no source-span mapping,
 phase separation model, or a full macro scope system. It supports one rule per

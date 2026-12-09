@@ -114,6 +114,11 @@ if "$root/bootstrap" --check "$root/examples/modules/bad-syntax-no-match.fw" >"$
   exit 1
 fi
 grep -Fq 'syntax unless does not match (unless choose-true)' "$tmp/module-syntax.err"
+if "$root/bootstrap" --check "$root/examples/modules/bad-syntax-fuel.fw" >"$tmp/module-syntax-fuel.out" 2>"$tmp/module-syntax-fuel.err"; then
+  echo 'recursive syntax expansion unexpectedly terminated' >&2
+  exit 1
+fi
+grep -Fq 'syntax expansion fuel exhausted near loop' "$tmp/module-syntax-fuel.err"
 "$root/bootstrap" "$root/examples/modules/hygiene-syntax.fw" >"$tmp/module-hygiene.out"
 grep -Fq '__syntax_temp_0' "$tmp/module-hygiene.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/module-hygiene.out"
