@@ -55,9 +55,12 @@ nested generated node that failed.
 Rule matching and template substitution are currently implemented in the
 OCaml module loader. A fixed 10,000-step expansion budget rejects recursively
 expanding rules; `examples/modules/bad-syntax-fuel.fw` checks this error path.
-Diagnostics identify the module path and rule name but do not yet include a
-line/column expansion trace. The result still passes through the existing parser, trusted
-type checker, and registered Fωμi expander. This is a syntax-template bootstrap
+Nested expansion diagnostics include the main expression location, each
+participating definition location, and the template use site for generated
+nested macro calls. Calls nested inside arbitrary source operands still use
+the module-main location. The successful result still passes through the
+existing parser, trusted type checker, and registered Fωμi expander. This is a
+syntax-template bootstrap
 mechanism, not an object-language macro API: it has no source-span mapping,
 phase separation model, or a full macro scope system. It supports one rule per
 name and does not yet provide a library author the same control as the compiler

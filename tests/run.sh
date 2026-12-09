@@ -168,12 +168,14 @@ fi
 grep -Fq 'expansion trace: outer -> inner' "$tmp/nested-syntax-origin.err"
 grep -Fq "$root/examples/modules/nested-syntax-origin.fw:4:9:" "$tmp/nested-syntax-origin.err"
 grep -Fq "definitions: outer defined at $root/examples/modules/nested-syntax-origin.fw:3:3 -> inner defined at $root/examples/modules/nested-syntax-origin.fw:2:3" "$tmp/nested-syntax-origin.err"
+grep -Fq "use sites: outer used at $root/examples/modules/nested-syntax-origin.fw:4:9 -> inner used at $root/examples/modules/nested-syntax-origin.fw:3:25" "$tmp/nested-syntax-origin.err"
 if "$root/bootstrap" --check "$root/examples/modules/bad-syntax-typed-output.fw" >"$tmp/bad-syntax-output.out" 2>"$tmp/bad-syntax-output.err"; then
   echo 'ill-typed syntax expansion unexpectedly typechecked' >&2
   exit 1
 fi
 grep -Fq "$root/examples/modules/bad-syntax-typed-output.fw:3:9: main: unbound term variable missing" "$tmp/bad-syntax-output.err"
 grep -Fq 'expansion trace: bad; definitions: bad defined at' "$tmp/bad-syntax-output.err"
+grep -Fq "use sites: bad used at $root/examples/modules/bad-syntax-typed-output.fw:3:9" "$tmp/bad-syntax-output.err"
 "$root/bootstrap" --trace-expansion "$root/examples/modules/object-unless-true.fw" >"$tmp/object-unless-true.out"
 grep -Fq 'Fωμi unless expander: verified typed Exp result against host lowering' "$tmp/object-unless-true.out"
 grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/object-unless-true.out"
