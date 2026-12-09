@@ -20,3 +20,10 @@ it checks the decoder directly and asserts the CLI trace marker. The host
 lowering remains a useful reference for the checked object-language result;
 this bounded Boolean case does not establish a general semantic-preservation
 theorem.
+
+The CI suite also expands a `let` whose result is a Boolean identity function,
+applies that generated `Exp (Bool -> Bool)` with the object-language
+`typed_apply_exp`, then evaluates and decodes both Boolean results. This shows
+that a generated higher-type representation can be consumed by another typed
+object-language operation, even though the CLI still cannot unquote arbitrary
+result types.

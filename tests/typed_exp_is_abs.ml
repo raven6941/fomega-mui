@@ -179,6 +179,22 @@ let () =
       let_boolean.Surface_expansion.result_type let_boolean.Surface_expansion.object_expansion
       <> Some (bool_term true) then
     failwith "object-language execution did not decode the let expansion's Boolean result";
+  let let_boolean_identity = Surface_expansion.expand_let
+      "examples/let-bool-identity.fw"
+      (Parser.parse (read_file "examples/let-bool-identity.fw")) in
+  let apply_generated_identity value =
+    apps (tyapps typed_apply_exp [bool_ty; bool_ty])
+      [let_boolean_identity.Surface_expansion.object_expansion; quote_exp value]
+  in
+  List.iter (fun (label, input, expected) ->
+    let represented_application = apply_generated_identity input in
+    if not (Calculus.type_equal (check label represented_application) (exp_ty bool_ty)) then
+      failwith (label ^ ": object application of generated Exp had the wrong result index");
+    if Surface_expansion.execute_object_boolean ~fuel:1_000_000 bool_ty
+        represented_application <> Some expected then
+      failwith (label ^ ": object evaluator failed after applying generated function Exp")
+  ) ["generated identity on true", bool_term true, bool_term true;
+     "generated identity on false", bool_term false, bool_term false];
   run_surface_let "examples/let-apply.fw";
   run_surface_let "examples/let-lambda-call.fw";
   run_surface_let "examples/let-lambda-apply.fw";
