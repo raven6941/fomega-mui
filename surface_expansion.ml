@@ -1,7 +1,7 @@
 open Syntax
 open Typed_exp
 
-exception Expansion_fuel_exhausted
+exception Expansion_fuel_exhausted of { limit : int; consumed : int }
 
 type verified_expansion = {
   form : string;
@@ -15,12 +15,14 @@ type extension_handler =
 
 type session = {
   mutable extension_registry : (string * extension_handler) list;
+  mutable expansion_budget : Calculus.evaluation_budget option;
   mutable compile_closed_runner :
     int -> string -> ty option -> expr -> term * ty * bool;
 }
 
 let new_session () = {
   extension_registry = [];
+  expansion_budget = None;
   compile_closed_runner = (fun _ _ _ _ ->
     failwith "surface expansion compiler is not initialized");
 }
@@ -33,12 +35,27 @@ let register_extension session name handler =
 let registered_extension session name =
   List.mem_assoc name session.extension_registry
 
-let eval_expansion fuel term =
-  try Calculus.eval_with_fuel fuel term with
-  | Calculus.Evaluation_fuel_exhausted -> raise Expansion_fuel_exhausted
+let with_expansion_budget session fuel action =
+  match session.expansion_budget with
+  | Some _ -> action ()
+  | None ->
+      let budget = Calculus.make_evaluation_budget fuel in
+      session.expansion_budget <- Some budget;
+      Fun.protect action ~finally:(fun () -> session.expansion_budget <- None)
+
+let eval_expansion ?budget fuel term =
+  let budget = Option.value budget ~default:(Calculus.make_evaluation_budget fuel) in
+  try
+    Calculus.eval_with_budget budget term
+  with
+  | Calculus.Evaluation_fuel_exhausted ->
+      raise (Expansion_fuel_exhausted {
+        limit = budget.Calculus.initial;
+        consumed = budget.Calculus.initial - budget.Calculus.remaining })
 
 let compile_closed session ?(fuel = 1_000_000) ?expected_type label syntax =
-  session.compile_closed_runner fuel label expected_type syntax
+  with_expansion_budget session fuel (fun () ->
+    session.compile_closed_runner fuel label expected_type syntax)
 
 let register_object_syntax session ~name ~arguments ~handler ~reference =
   if registered_extension session name then
@@ -82,7 +99,8 @@ let verify_object_evaluation ~fuel label core_program result_type object_expansi
   in
   let host_evaluation =
     try Calculus.eval_weak_head_with_fuel fuel core_program with
-    | Calculus.Evaluation_fuel_exhausted -> raise Expansion_fuel_exhausted
+  | Calculus.Evaluation_fuel_exhausted ->
+      raise (Expansion_fuel_exhausted { limit = fuel; consumed = fuel })
   in
   let expected = quote_exp host_evaluation
       |> fun exp -> TyApp (exp, identity_type_operator)
@@ -199,8 +217,9 @@ let expand_let session ?(fuel = 1_000_000) ?expected_type:_ label syntax =
   if not (Calculus.type_equal object_type (exp_ty b)) then
     failwith (label ^ ": object-language macro changed the result type");
   let expected_repr = quote_exp host_expansion in
-  if not (quotation_alpha_equal (eval_expansion fuel object_expansion)
-      (eval_expansion fuel expected_repr)) then
+  if not (quotation_alpha_equal
+      (eval_expansion ?budget:session.expansion_budget fuel object_expansion)
+      (eval_expansion ?budget:session.expansion_budget fuel expected_repr)) then
     failwith (label ^ ": object-language expansion disagrees with host desugaring");
   let actual_type = Calculus.type_of [] [] host_expansion in
   if not (Calculus.type_equal actual_type b) then
@@ -223,13 +242,14 @@ let try_expand_let session ?(fuel = 1_000_000) ?expected_type label syntax =
     when supported_body binder body -> Some (expand_let session ~fuel ?expected_type label syntax)
   | _ -> None
 
-let verified_result ?(fuel = 1_000_000) label form core_program result_type object_expansion =
+let verified_result session ?(fuel = 1_000_000) label form core_program result_type object_expansion =
   let object_type = Calculus.type_of [] [] object_expansion in
   if not (Calculus.type_equal object_type (exp_ty result_type)) then
     failwith (label ^ ": object-language expansion changed its result type");
   let expected = quote_exp core_program in
-  if not (quotation_alpha_equal (eval_expansion fuel object_expansion)
-      (eval_expansion fuel expected)) then
+  if not (quotation_alpha_equal
+      (eval_expansion ?budget:session.expansion_budget fuel object_expansion)
+      (eval_expansion ?budget:session.expansion_budget fuel expected)) then
     failwith (label ^ ": object-language expansion disagrees with explicit core");
   let core_type = Calculus.type_of [] [] core_program in
   if not (Calculus.type_equal core_type result_type) then
@@ -255,7 +275,7 @@ let expand_if session ?(fuel = 1_000_000) ?expected_type label syntax =
   in
   let object_expansion = App (TyApp (expand_if_syntax, result_type), syntax_node) in
   let core_program = App (App (TyApp (condition, result_type), yes), no) in
-  verified_result ~fuel label "if" core_program result_type object_expansion
+  verified_result session ~fuel label "if" core_program result_type object_expansion
 
 (* Compile the restricted open surface language recursively. Each source term
    variable is paired with its PExp callback value, so nested term binders and
@@ -410,7 +430,7 @@ let expand_open_surface_under_lambda session ?(fuel = 1_000_000) ?expected_type 
        failwith (label ^ ": expanded lambda does not have the expected type")
    | _ -> ());
   let object_expansion = TyLam ("OpenSurfaceV", kstarfun, root_repr) in
-  verified_result ~fuel label "open-surface" root_core root_ty object_expansion
+  verified_result session ~fuel label "open-surface" root_core root_ty object_expansion
 
 let expand_if_under_lambda session ?(fuel = 1_000_000) ?expected_type label syntax =
   expand_open_surface_under_lambda session ~fuel ?expected_type label syntax
@@ -431,9 +451,9 @@ let expand_when session ?(fuel = 1_000_000) label syntax =
     failwith (label ^ ": when body must have type Bool");
   let object_expansion = apps when_expander [quote_exp condition; quote_exp body] in
   let core_program = App (App (TyApp (condition, bool_ty), body), bool_term false) in
-  verified_result ~fuel label "when" core_program bool_ty object_expansion
+  verified_result session ~fuel label "when" core_program bool_ty object_expansion
 
-let validate_extension_output ~fuel label result =
+let validate_extension_output session ~fuel label result =
   let object_type = Calculus.type_of [] [] result.object_expansion in
   if not (Calculus.type_equal object_type (exp_ty result.result_type)) then
     failwith (label ^ ": extension result is not an Exp at its declared type");
@@ -441,8 +461,9 @@ let validate_extension_output ~fuel label result =
   if not (Calculus.type_equal core_type result.result_type) then
     failwith (label ^ ": extension core program does not have its declared type");
   let expected = quote_exp result.core_program in
-  if not (quotation_alpha_equal (eval_expansion fuel result.object_expansion)
-      (eval_expansion fuel expected)) then
+  if not (quotation_alpha_equal
+      (eval_expansion ?budget:session.expansion_budget fuel result.object_expansion)
+      (eval_expansion ?budget:session.expansion_budget fuel expected)) then
     failwith (label ^ ": extension Exp disagrees with its checked core program");
   result
 
@@ -463,7 +484,7 @@ let try_expand session ?(fuel = 1_000_000) ?expected_type label syntax =
        | None -> None
        | Some handler ->
            Option.map (fun result ->
-             let result = validate_extension_output ~fuel label result in
+             let result = validate_extension_output session ~fuel label result in
              check_expected_type label expected_type result;
              result)
            (handler ~fuel ~label ~expected_type syntax))

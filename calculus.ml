@@ -327,9 +327,19 @@ let rec eval = function
 
 exception Evaluation_fuel_exhausted
 
+type evaluation_budget = { initial : int; mutable remaining : int }
+
+let make_evaluation_budget fuel =
+  if fuel < 0 then invalid_arg "evaluation fuel must be nonnegative";
+  { initial = fuel; remaining = fuel }
+
 (* Fuel counts evaluator visits to term nodes, including visits after
    substitution. This bounds diverging fixpoints and large compile-time runs. *)
-let eval_with_fuel fuel term =
+let rec eval_with_fuel fuel term =
+  let budget = make_evaluation_budget fuel in
+  eval_with_budget budget term
+
+and eval_with_budget budget term =
   let rec run fuel term =
     if fuel <= 0 then raise Evaluation_fuel_exhausted;
     let fuel = fuel - 1 in
@@ -362,7 +372,13 @@ let eval_with_fuel fuel term =
         TyLam (x, k, body'), fuel
     | Var _ as value -> value, fuel
   in
-  fst (run fuel term)
+  try
+    let result, remaining = run budget.remaining term in
+    budget.remaining <- remaining;
+    result
+  with Evaluation_fuel_exhausted ->
+    budget.remaining <- 0;
+    raise Evaluation_fuel_exhausted
 
 (* Weak-head reduction leaves lambda bodies and arguments untouched until
    they are demanded. This is necessary for executing recursive object-
@@ -388,7 +404,11 @@ let rec eval_weak_head = function
 
 (* Fuelled form of the same weak-head strategy. Arguments and abstraction
    bodies are left untouched until a reduction demands them. *)
-let eval_weak_head_with_fuel fuel term =
+let rec eval_weak_head_with_fuel fuel term =
+  let budget = make_evaluation_budget fuel in
+  eval_weak_head_with_budget budget term
+
+and eval_weak_head_with_budget budget term =
   let rec run fuel term =
     if fuel <= 0 then raise Evaluation_fuel_exhausted;
     let fuel = fuel - 1 in
@@ -411,4 +431,10 @@ let eval_weak_head_with_fuel fuel term =
          | _ -> Unfold (f, a, e'), fuel)
     | (Fold _ | Lam _ | TyLam _ | Var _) as value -> value, fuel
   in
-  fst (run fuel term)
+  try
+    let result, remaining = run budget.remaining term in
+    budget.remaining <- remaining;
+    result
+  with Evaluation_fuel_exhausted ->
+    budget.remaining <- 0;
+    raise Evaluation_fuel_exhausted

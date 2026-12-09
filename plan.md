@@ -404,9 +404,14 @@ invocation bridge in `surface_expansion.ml`. The CLI dispatches four top-level
 generated `Exp` index and compares it with trusted host lowering; `when`
 composes the `if` expander with a false default. CI covers true/false outcomes
 and rejects non-Boolean conditions and mismatched branches. `--trace-expansion`
-exposes the checked path. `--expansion-fuel` bounds each object-language
-reduction used to compare generated representations, with CLI tests for
-exhaustion and negative budgets. Closed expression positions now recursively
+exposes the checked path. `--expansion-fuel` now shares one evaluator-node
+budget across nested object-language expansion checks in a compilation session;
+the CLI reports consumed/allowed visits. Regressions show nested expansion
+succeeds at 5000 visits and exhausts at 3000, where the previous per-evaluation
+budget reset succeeded. This does not yet account for host typechecking,
+normalization, surface rewriting, template-macro expansion, imports, or output
+size; see [`docs/resource-accounting.md`](docs/resource-accounting.md). Closed
+expression positions now recursively
 dispatch `if`, `when`, and supported `let` forms, with demos for nested
 conditionals, a macro in a `let` rhs, and a macro in an application argument.
 The open-surface compiler now recursively handles `if`/`when`, nested term and
