@@ -2038,4 +2038,25 @@ let () =
       failwith ("typed object-language isAbs failed on " ^ label)
   ) ["fold", recursive_type, folded_representation;
      "unfold", fn_type, unfolded_representation];
+  (* A bounded, table-driven check of Theorem 3.5.1's typed-output claim for
+     closed examples spanning every term constructor and higher-kind binders.
+     This is regression coverage, not an exhaustive proof. *)
+  List.iter (fun (label, source) ->
+    let source_ty = Calculus.type_of [] [] source in
+    let represented = quote_exp source in
+    let represented_ty = Calculus.type_of [] [] represented in
+    if not (Calculus.type_equal represented_ty (exp_ty source_ty)) then
+      failwith ("closed quotation property failed its Exp index for " ^ label);
+    if Calculus.free_term_vars represented <> [] then
+      failwith ("closed quotation property produced free term variables for " ^ label)
+  ) ["variable-free literal", bool_term true;
+     "term abstraction", source_identity;
+     "application", source_application;
+     "type abstraction", source_poly_identity;
+     "type application", source_type_application;
+     "higher-kinded type abstraction", source_higher_kind_identity;
+     "higher-kinded type application", source_higher_kind_application;
+     "nested higher-kinded abstraction", source_nested_higher_kind_identity;
+     "fold", source_fold;
+     "unfold", source_unfold];
   print_endline "matchExp, matchAbs, typed application elaboration, library let/if/when, Church pair, iso-recursive Maybe/List, seven Exp cases, quotation, and isAbs checks passed."
