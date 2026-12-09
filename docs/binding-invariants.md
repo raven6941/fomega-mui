@@ -35,6 +35,16 @@ alpha-equivalence laws, higher-kinded binders, open type/term contexts,
 cross-sort substitution, free type-variable preservation, alpha-renaming, and
 type preservation for a beta step.
 
+Module term aliases are checked in their original declaration context, then
+substituted with previously accepted values. The loader now requires each
+expanded definition to be closed and rechecks it at its declared type. This
+ensures the current module substitution use site inserts closed terms, so a
+source binder cannot capture free term names from an imported definition.
+Type aliases expand through the capture-avoiding `Calculus.subst_ty` routine.
+The surface substitution helper used in `main` still walks names in source
+syntax; issue #64 will replace that representation with resolved lexical
+identities and expansion scopes.
+
 ## Limits
 
 This is a named implementation with local capture-avoiding freshening, not a

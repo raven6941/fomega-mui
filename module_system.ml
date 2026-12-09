@@ -428,6 +428,11 @@ let rec load_internal stack path =
         let expanded_value = List.fold_left
             (fun term (name, value) -> Calculus.subst_term name value term)
             definition.value !runtime_values in
+        if Calculus.free_term_vars expanded_value <> [] then
+          fail path ("module substitution left free term variables in " ^ definition.name);
+        (try Calculus.check [] [] expanded_value definition.ty with
+         | Calculus.Error message ->
+             fail path ("module substitution changed the type of " ^ definition.name ^ ": " ^ message));
         let expanded = { definition with value = expanded_value } in
         definitions := !definitions @ [expanded];
         context := (definition.name, definition.ty) :: !context;
