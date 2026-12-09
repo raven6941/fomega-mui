@@ -1,6 +1,8 @@
-(lam (unused Bool)
-  (if
-    (tlam (C *) (lam (yes C) (lam (no C) yes)))
-    (tlam (C *) (lam (yes C) (lam (no C) yes)))
-    (tlam (C *) (lam (yes C) (lam (no C) no))))
+(lam (unused (forall (C *) (-> C (-> C C))))
+  (app
+    (if
+      (tlam (C *) (lam (yes C) (lam (no C) yes)))
+      (lam (arg (forall (C *) (-> C (-> C C)))) arg)
+      (lam (arg (forall (C *) (-> C (-> C C)))) arg))
+    (tlam (C *) (lam (yes C) (lam (no C) yes))))
 )

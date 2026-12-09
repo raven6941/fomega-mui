@@ -222,6 +222,28 @@ let () =
       failwith (path ^ ": explicit conditional core evaluates incorrectly")
   in
   run_surface_if "examples/if-true.fw";
+  let under_lambda_syntax = Parser.parse (read_file "examples/if-under-lambda.fw") in
+  let under_lambda = Surface_expansion.expand_if_under_lambda
+      "if-under-lambda" under_lambda_syntax in
+  let function_ty = Arrow (bool_ty, bool_ty) in
+  if not (Calculus.type_equal under_lambda.Surface_expansion.result_type function_ty) ||
+     not (Calculus.type_equal
+       (check "if expansion beneath lambda" under_lambda.Surface_expansion.object_expansion)
+       (exp_ty function_ty)) then
+    failwith "if expansion beneath lambda lost its function type index";
+  List.iter (fun (input, expected) ->
+    let application = apps (tyapps typed_apply_exp [bool_ty; bool_ty])
+        [under_lambda.Surface_expansion.object_expansion; quote_exp input] in
+    if Surface_expansion.execute_object_boolean ~fuel:1_000_000 bool_ty application
+        <> Some expected then
+      failwith "open PExp conditional did not preserve its bound variable")
+    [bool_term true, bool_term true; bool_term false, bool_term false];
+  let compiled_open, compiled_open_ty, open_expanded =
+    Surface_expansion.compile_closed "if-under-lambda" under_lambda_syntax in
+  if not open_expanded || not (Calculus.type_equal compiled_open_ty function_ty) ||
+     not (quotation_alpha_equal (quote_exp compiled_open)
+       (quote_exp under_lambda.Surface_expansion.core_program)) then
+    failwith "surface compilation did not dispatch the binder-aware if expander";
   let choose_received_expected_type = ref false in
   Surface_expansion.register_extension "choose"
     (fun ~fuel ~label ~expected_type syntax ->

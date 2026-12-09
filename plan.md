@@ -384,7 +384,16 @@ exhaustion and negative budgets. Closed expression positions now recursively
 dispatch `if`, `when`, and supported `let` forms, with demos for nested
 conditionals, a macro in a `let` rhs, and a macro in an application argument.
 The adapter rejects extension forms beneath `lam`/`tlam` and does not dispatch
-module-local syntax. The CLI now runs a generated top-level `Exp Bool` through
+module-local syntax. A first binder-aware slice now expands `(if x true false)`
+inside a lambda: the host supplies the bound variable as the abstraction's
+`PExp V` argument and quotes closed operands, while the object-language
+`if_pexp` builds the result beneath `make_abs`. CI applies the generated
+`Exp (Bool -> Bool)` to both Boolean
+inputs with object-language `typed_apply_exp` and checks the evaluated
+outputs. CLI `--check` exercises the surface form. This supports one term
+binder and a direct conditional body; nested macros, type binders, and a
+user-authored API remain open. See
+[`docs/open-context-expansion.md`](docs/open-context-expansion.md). The CLI now runs a generated top-level `Exp Bool` through
 the object-language weak-head evaluator and uses a checked host decoder for
 canonical Church Booleans as the runtime result. CI asserts this path for both
 branches of `if` and `when`, and for a `let` returning `true`. CI also applies
