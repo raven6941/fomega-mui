@@ -1,0 +1,3 @@
+(module
+  (syntax bad (bad) missing)
+  (main (bad)))
