@@ -59,9 +59,12 @@ minimality or extensibility parity. Report those outcomes separately.
 | Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and recursive `Expr A` uses equality witnesses for Nat/Bool literals and addition. Object-language `sizeExp` folds over all seven represented term constructors; `normalFormExp` checks redexes at the root and recursively beneath binders. CI checks size parity across constructors, exact identity size, normal forms and nested redexes, type preservation, addition parity, rejection of an integer literal at `Expr Bool`, and rejection of a Boolean child passed to `Add`. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. The branch-by-branch Figure 13 correspondence is now recorded in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
 comparison with executable coverage, not a semantic-equivalence proof. The
-meta-level quoter recursively generates `T_K` inhabitants and supports higher
-kind quantifiers; CI covers `*→*` and `(*→*)→(*→*)`. Derivation-rule
-correspondence and theorem coverage remain. |
+host quoter is an AST-guided analogue of §3.5; `docs/artifact-comparison.md`
+records each derivation case and its implementation. CI checks its seven
+constructor cases under an open type context, including `TApp` beneath `TAbs`,
+as well as higher-kind quantifiers at `*→*` and `(*→*)→(*→*)`. This is bounded
+executable coverage, not a derivation object or proof of Theorem 3.5.1; broader
+theorem validation remains. |
 
 An imported `Maybe` library now defines a recursive type operator, `none` and
 `some`, and `caseMaybe` as ordinary typed declarations. Separate consumer

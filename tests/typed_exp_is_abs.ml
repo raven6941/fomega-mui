@@ -933,6 +933,37 @@ let () =
      "nested higher-kinded abstraction", source_nested_higher_kind_identity;
      "fold", source_fold;
      "unfold", source_unfold];
+  (* Repeat the seven-constructor quoter check with a free type variable in
+     scope. This specifically validates kinds and PExp indices beneath TAbs. *)
+  let audit_kind_context = ["AuditA", Star] in
+  let audit_a = TVar "AuditA" in
+  let audit_source_context = ["audit-x", audit_a] in
+  let audit_object_context = ["audit-x-repr", pexp_ty (TVar "AuditV") audit_a] in
+  let audit_repr_env = ["audit-x", Var "audit-x-repr"] in
+  let audit_family = TLam ("AuditRec", KArrow (Star, Star),
+      TLam ("AuditIndex", Star, TVar "AuditIndex")) in
+  let audit_poly_identity = TyLam ("AuditB", Star,
+      Lam ("audit-y", TVar "AuditB", Var "audit-y")) in
+  let audit_terms =
+    ["variable", Var "audit-x";
+     "term abstraction", Lam ("audit-y", audit_a, Var "audit-y");
+     "term application", App (Lam ("audit-y", audit_a, Var "audit-y"), Var "audit-x");
+     "type abstraction", audit_poly_identity;
+     "type application", TyApp (audit_poly_identity, audit_a);
+     "fold", Fold (audit_family, audit_a, Var "audit-x");
+     "unfold", Unfold (audit_family, audit_a,
+       Fold (audit_family, audit_a, Var "audit-x"))]
+  in
+  List.iter (fun (label, source) ->
+    let source_ty = Calculus.type_of audit_kind_context audit_source_context source in
+    let represented = quote_pexp_in_context ~kind_context:audit_kind_context
+        (TVar "AuditV") audit_source_context audit_repr_env source in
+    let represented_ty = Calculus.type_of
+        (("AuditV", kstarfun) :: audit_kind_context) audit_object_context represented in
+    let expected_ty = pexp_ty (TVar "AuditV") source_ty in
+    if not (Calculus.type_equal represented_ty expected_ty) then
+      failwith ("open-type quotation property failed for " ^ label)
+  ) audit_terms;
   let bool_not = Lam ("size-not", bool_ty,
       TyLam ("SizeBoolC", Star,
         Lam ("size-not-yes", TVar "SizeBoolC",
