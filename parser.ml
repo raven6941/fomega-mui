@@ -2,10 +2,23 @@ open Syntax
 
 exception Parse_error of string
 
-type token = { text : string; line : int; column : int }
+type position = { line : int; column : int }
+(* Spans use one-based, end-exclusive positions. *)
+type span = { start_pos : position; end_pos : position }
+type token = { text : string; token_span : span }
+type located_expr = { node : located_node; span : span }
+and located_node = LAtom of string | LList of located_expr list
+
+let erase_locations located =
+  let rec erase expression = match expression.node with
+    | LAtom atom -> EAtom atom
+    | LList forms -> EList (List.map erase forms)
+  in
+  erase located
 
 let tokenize input =
   let length = String.length input in
+  let position line column = { line; column } in
   let rec scan index line column reversed =
     if index = length then List.rev reversed, (line, column)
     else
@@ -16,7 +29,9 @@ let tokenize input =
           let next_line, next_column = advance in
           scan (index + 1) next_line next_column reversed
       | '(' | ')' ->
-          let tok = { text = String.make 1 c; line; column } in
+          let tok = { text = String.make 1 c;
+            token_span = { start_pos = position line column;
+              end_pos = position (fst advance) (snd advance) } } in
           let next_line, next_column = advance in
           scan (index + 1) next_line next_column (tok :: reversed)
       | _ ->
@@ -25,12 +40,14 @@ let tokenize input =
               not (List.mem input.[!stop] [' '; '\n'; '\r'; '\t'; '('; ')']) do
             incr stop
           done;
-          let tok = { text = String.sub input index (!stop - index); line; column } in
+          let tok = { text = String.sub input index (!stop - index);
+            token_span = { start_pos = position line column;
+              end_pos = position line (column + (!stop - index)) } } in
           scan !stop line (column + (!stop - index)) (tok :: reversed)
   in
   scan 0 1 1 []
 
-let parse input =
+let parse_located input =
   let tokens, eof = tokenize input in
   let toks = Array.of_list tokens and i = ref 0 in
   let fail line column message =
@@ -41,17 +58,26 @@ let parse input =
     let tok = toks.(!i) in incr i;
     if tok.text = "(" then
       let rec items acc =
-        if !i >= Array.length toks then fail tok.line tok.column "unclosed parenthesis"
-        else if toks.(!i).text = ")" then (incr i; EList (List.rev acc))
+        if !i >= Array.length toks then
+          fail tok.token_span.start_pos.line tok.token_span.start_pos.column "unclosed parenthesis"
+        else if toks.(!i).text = ")" then (
+          let close = toks.(!i) in
+          incr i;
+          { node = LList (List.rev acc);
+            span = { start_pos = tok.token_span.start_pos; end_pos = close.token_span.end_pos } })
         else items (one () :: acc)
       in items []
-    else if tok.text = ")" then fail tok.line tok.column "unexpected )"
-    else EAtom tok.text
+    else if tok.text = ")" then
+      fail tok.token_span.start_pos.line tok.token_span.start_pos.column "unexpected )"
+    else { node = LAtom tok.text; span = tok.token_span }
   in
   let e = one () in
   if !i <> Array.length toks then (
-    let tok = toks.(!i) in fail tok.line tok.column "trailing input");
+    let tok = toks.(!i) in
+    fail tok.token_span.start_pos.line tok.token_span.start_pos.column "trailing input");
   e
+
+let parse input = parse_located input |> erase_locations
 
 let atom = function EAtom x -> x | _ -> failwith "expected atom"
 let list = function EList xs -> xs | _ -> failwith "expected list"

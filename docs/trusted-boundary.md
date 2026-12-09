@@ -11,7 +11,7 @@ the same kind and term checker before they are accepted.
 | --- | --- | --- |
 | Core AST and parser | Represent kinds, types, and terms; parse the core and a few derived forms | [`syntax.ml`](../syntax.ml), [`parser.ml`](../parser.ml) |
 | Kind and term checker | Check kinds, infer terms, and check introductions against expected types | [`calculus.ml`](../calculus.ml), especially `kind_of`, `type_of`, and `check` |
-| Module loader | Resolve imports, provide the explicit `builtin:typed-exp` prelude, expand bounded syntax templates (including fresh-name markers), load fixed-signature object syntax declarations, lower `data`, and check declarations | [`module_system.ml`](../module_system.ml), [`module-syntax-templates.md`](module-syntax-templates.md), [`object-language-syntax-modules.md`](object-language-syntax-modules.md) |
+| Module loader | Canonicalize existing import paths, provide the explicit `builtin:typed-exp` prelude, expand bounded syntax templates (including fresh-name markers), load fixed-signature object syntax declarations, lower `data`, and check declarations | [`module_system.ml`](../module_system.ml), [`module-syntax-templates.md`](module-syntax-templates.md), [`object-language-syntax-modules.md`](object-language-syntax-modules.md) |
 | Surface bridge | Dispatch registered host-OCaml callbacks and module-authored two-Boolean handlers; quote arguments, compile their reference forms, typecheck `Exp Bool`, and compare output to checked core | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml), [`object-language-syntax-modules.md`](object-language-syntax-modules.md), [`surface-extension-registry.md`](surface-extension-registry.md) |
 | Evaluators | Reduce accepted core programs using full or weak-head evaluation, optionally with fuel | [`calculus.ml`](../calculus.ml) |
 
@@ -21,6 +21,12 @@ alpha-equivalence under nested shadowing, type abstraction across an open term
 context, cross-sort capture-avoiding substitution, and public context
 validation. These checks strengthen the seed but are not a formal proof of
 type safety; resolved source identities and macro scope remain open work.
+
+`Parser.parse_located` provides a parallel surface tree with a span for each
+atom and list. Existing compiler consumers still call `Parser.parse`, which
+erases locations. No end-to-end source map or macro-origin chain is claimed
+yet; the chosen resolution and provenance contract is in
+[`scoping-and-origins.md`](scoping-and-origins.md).
 
 The current core has two kind constructors, nine type AST constructors, and
 seven term AST constructors. This is a syntax inventory, not a measure of

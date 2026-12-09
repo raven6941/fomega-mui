@@ -2,7 +2,7 @@
 
 ## Current execution gate
 
-The active implementation order is tracked in GitHub issue [#62](https://github.com/raven6941/fomega-mui/issues/62). It supersedes the feature-by-feature milestone order below where they differ: complete #63 (kernel binding correctness) first, then #64–#69 in dependency order; #70 is gated on the public extension and CLI milestones. Do not treat additional demos or green CI for an out-of-order feature as completion of a capability gate.
+The active implementation order is tracked in GitHub issue [#62](https://github.com/raven6941/fomega-mui/issues/62). It supersedes the feature-by-feature milestone order below where they differ: complete #63 (kernel binding correctness) first; then #64 and #65 in dependency order, while the #66 design spike, #68 resource-ledger design, and independent #69 regressions proceed alongside them. #67 follows A–D; #70 is gated on E, F, and the relevant G checks. Do not treat additional demos or green CI for an out-of-order feature as completion of a capability gate.
 
 ## The top-level question
 
@@ -69,6 +69,12 @@ constructor cases under an open type context, including `TApp` beneath `TAbs`,
 as well as higher-kind quantifiers at `*→*` and `(*→*)→(*→*)`. This is bounded
 executable coverage, not a derivation object or proof of Theorem 3.5.1; broader
 theorem validation remains. |
+
+PR #74 begins the source/scope substrate: `Parser.parse_located` retains
+end-exclusive spans for every parsed atom and list, and the module loader
+canonicalizes existing paths for cycle checks and diamond-import identity.
+Current compiler consumers still erase locations; lexical IDs, session-local
+macro environments, and expansion-origin propagation remain open under #64.
 
 An imported `Maybe` library now defines a recursive type operator, `none` and
 `some`, and `caseMaybe` as ordinary typed declarations. Separate consumer
