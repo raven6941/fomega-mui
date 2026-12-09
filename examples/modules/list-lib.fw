@@ -76,6 +76,27 @@
                   (lam (tail (tapp List A))
                     (app nat-succ (app recur tail)))))
               zero))))))
+  (def map
+    (forall (A *)
+      (forall (B *)
+        (-> (-> A B)
+          (-> (tapp List A) (tapp List B)))))
+    (tlam (A *)
+      (tlam (B *)
+        (lam (transform (-> A B))
+          (fix
+            (-> (tapp List A) (tapp List B))
+            (lam (recur (-> (tapp List A) (tapp List B)))
+              (lam (list (tapp List A))
+                (app
+                  (app
+                    (app (tapp (tapp caseList A) (tapp List B)) list)
+                    (lam (head A)
+                      (lam (tail (tapp List A))
+                        (app
+                          (app (tapp cons B) (app transform head))
+                          (app recur tail)))))
+                  (tapp nil B)))))))))
   (main
     (app
       (app

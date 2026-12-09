@@ -52,7 +52,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | Criterion | Status | Current evidence |
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds full reduction, and `--weak-head --fuel` bounds the opt-in weak-head strategy. Rule correspondence and completeness against the artifact still need review. |
-| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, and recursive `List` encodings are library terms. Imported `Maybe` and recursive `List.length` modules run through the checked loader. General reader-defined forms and declaration syntax remain absent. |
+| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, and recursive `List` encodings are library terms. Imported `Maybe`, `List.length`, and `List.map` modules run through the checked loader. General reader-defined forms and declaration syntax remain absent. |
 | Extensibility parity | Not demonstrated | OCaml test adapters recognize restricted `let`/`if` shapes and supply typed operands; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and Church-encoded `LetSyntax`/conditional expanders run as Fωμi terms; host adapters still recognize restricted forms, quote operands, create continuations, and invoke expanders. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
@@ -411,7 +411,8 @@ forms, but do not provide source-level `data` declarations. A `fix`-defined
 `List.length` is exercised through bounded weak-head evaluation, with parity
 observed using Church Booleans; [`docs/library-list.md`](docs/library-list.md)
 states the reduction strategy and limits of that observation. Recursive list
-`fold`/`map` operations and GADT-like type refinement remain open. New module demos
+`fold` and GADT-like type refinement remain open; `List.map` is now a recursive
+library function with tests that inspect both transformed list elements. New module demos
 [`maybe-lib.fw`](examples/modules/maybe-lib.fw) and its `some`/`none` consumers
 define the recursive type operator, constructors, and eliminator as checked
 declarations and execute each branch through imports. `make test` asserts the
