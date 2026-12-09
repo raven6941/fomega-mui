@@ -5,26 +5,28 @@ let run ?fuel ?(weak_head = false) ?(trace_expansion = false) ~evaluate filename
   let input = really_input_string ic (in_channel_length ic) in
   close_in ic;
   let syntax = Parser.parse input in
-  let t, ty, expanded_by_object_language = match syntax with
+  let t, ty, expansion_form = match syntax with
     | EList (EAtom "module" :: _) ->
         let loaded, ty = Module_system.load_file filename in
         let term = match loaded.Module_system.main with
           | Some main -> main
           | None -> failwith "module has no main expression"
         in
-        term, ty, false
+        term, ty, None
     | _ ->
-        (match Surface_expansion.try_expand_let filename syntax with
+        (match Surface_expansion.try_expand filename syntax with
          | Some result -> result.Surface_expansion.core_program,
-             result.Surface_expansion.result_type, true
+             result.Surface_expansion.result_type, Some result.Surface_expansion.form
          | None ->
              let term = Parser.term syntax in
-             term, Calculus.type_of [] [] term, false)
+             term, Calculus.type_of [] [] term, None)
   in
   let ty = Calculus.normalize ty in
   Printf.printf "%s : %s\n" (string_of_term t) (string_of_ty ty);
-  if trace_expansion && expanded_by_object_language then
-    print_endline "Fωμi let expander: verified typed Exp result against host lowering";
+  if trace_expansion then
+    Option.iter (fun form ->
+      Printf.printf "Fωμi %s expander: verified typed Exp result against host lowering\n" form)
+      expansion_form;
   if evaluate then
     let value = match weak_head, fuel with
       | true, Some budget -> Calculus.eval_weak_head_with_fuel budget t
