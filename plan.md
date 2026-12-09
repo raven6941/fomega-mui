@@ -671,9 +671,11 @@ chain is reproducible from a documented seed.
    against `WeakHeadNormalForm.fw`; CI now directly checks retention of
    variables, term abstractions, type abstractions, and folds, plus preservation
    of a non-redex application.
-2. Compare `quote_exp_in_context` with the derivation-guided quoter in §3.5
-   case by case, then broaden tests for Theorem 3.5.1's typed representation
-   property.
+2. The §3.5 constructor correspondence is audited in
+   `docs/artifact-comparison.md`, including the conversion case and the
+   host-checker boundary. Next broaden executable coverage for Theorem 3.5.1's
+   typed representation property and investigate an independent derivation
+   representation; the current bridge is not a proof of completeness.
 3. Generalize the existing narrow typed `let` invocation into a minimal
    expansion protocol whose extension body is an ordinary Fωμi program.
 4. Extend the module-authored `Maybe` example toward generated ordinary `data`
