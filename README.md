@@ -24,12 +24,16 @@ The core reader accepts one S-expression term per file. The CLI also accepts
 partial modules with relative imports, typed term definitions, and a final
 `main` expression. Modules support kind-checked type aliases, ordered
 nonrecursive term definitions, and a restricted parameterized sum `data`
-declaration lowered by the host loader to checked Church encodings. This is
-not yet a user-defined macro. See
+declaration lowered by the host loader to checked Church encodings. Modules
+also support bounded first-order syntax templates with explicit fresh-name
+markers and a narrow `(syntax-object ...)` form for object-language handlers.
+The latter accepts two closed `Bool` arguments and requires a host-compiled
+reference expansion. See
 [`docs/library-data-syntax.md`](docs/library-data-syntax.md) and
 `examples/modules/main.fw`. Recursive/indexed type declarations and syntax
-declarations are not implemented. The module libraries also include an
-ordinary `List` query pipeline composed from filtering and mapping; see
+declarations beyond these restricted forms are not implemented. The module
+libraries also include an ordinary `List` query pipeline composed from
+filtering and mapping; see
 [docs/library-query.md](docs/library-query.md). Examples:
 
 ```sh
@@ -45,17 +49,21 @@ For `if`, `when`, and four `let` body shapes, the CLI runs the Fωμi expander
 and checks its `Exp` result against trusted host lowering. These forms can
 also appear in closed expression positions such as conditional branches,
 `let` right-hand sides, and application arguments. The trace option reports
-that check. Expansion under a binder and module-local syntax expansion are
-not wired into this path. Execution still uses the host-lowered core because
-an object-language unquoter has not been implemented yet. CI additionally
-runs the object-language weak-head evaluator on a generated conditional and
-checks its typed `Exp` result against the host-evaluated program.
+that check. Imported modules can also define a Fω handler for a two-argument
+`syntax-object` form over closed Booleans. Its `Exp Bool` result is checked
+against a host-compiled reference, then the CLI uses the object-language
+evaluator and checked Boolean decoder for the runtime result. Other result
+types still use host-lowered core; a general `Exp` unquoter and module object
+syntax under binders are not implemented. See
+[`docs/object-language-syntax-modules.md`](docs/object-language-syntax-modules.md).
 
 `--expansion-fuel STEPS FILE` bounds each object-language expansion evaluation
 used for checking the generated representation against the host lowering.
 Expansion and runtime fuel are separate budgets; parsing and type checking do
 not yet use this budget. This currently limits the fixed `let`/`if`/`when`
-expanders; arbitrary recursive user macros are not available yet.
+expanders; arbitrary recursive object-language macro evaluation is not
+available yet. First-order syntax templates have a separate fixed
+10,000-step expansion budget.
 
 Evaluation uses full β-reduction and therefore may not terminate for programs
 using `fix`. `--check` checks a program without evaluating it. Use
@@ -89,8 +97,8 @@ action and runs the same suite on pull requests and pushes.
 The current executable is the OCaml seed, not yet the complete language vision.
 It includes the typed self-representation and a weak-head evaluator slice.
 Remaining milestones include full Figure 3.12 quoter correspondence and
-broader Theorem 3.5.1 coverage, a public extension interface, recursive and
-GADT-like declarations, modules, richer diagnostics, and self-hosted
+broader Theorem 3.5.1 coverage, a general public extension interface,
+recursive and GADT-like declarations, richer diagnostics, and self-hosted
 expansion/elaboration. Open syntax, dynamic packaging of
 inferred types, and the boundary between type-preserving transforms and
 meaning-preserving transforms remain research questions.
@@ -113,10 +121,11 @@ elimination, and a recursive `List` with `nil`, `cons`, and one-layer
 elimination. An imported `List.length` uses `foldList` and bounded weak-head
 evaluation to compute parity. `List.map` is defined through `foldList` in a
 separate module and tested over both elements. The `let` bridge covers four
-restricted source shapes. Conditional
-examples pass through a test-only adapter that packages typed operands and
-invokes the object-language expander. The CLI does not yet dispatch these
-forms, and raw surface syntax is still host-owned.
+restricted source shapes. Conditional examples and the module-authored
+`unless` handler package typed operands and invoke object-language expanders.
+The `unless` protocol is restricted to closed Boolean arguments and checked
+against a host reference expansion; raw surface syntax and general module
+macro dispatch remain host-owned.
 The checker also exposes `Calculus.check` for introduction forms against an
 expected type; CI covers lambda, type-abstraction, and fold checking plus
 forged elaboration rejection in `tests/elaboration_test.ml`.

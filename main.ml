@@ -19,6 +19,18 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
   let t, ty, expansion_form, object_expansion = match syntax with
     | EList (EAtom "module" :: _) ->
         let loaded, ty = Module_system.load_file filename in
+        List.iter (fun extension ->
+          let reference = List.fold_left (fun expression definition ->
+            Module_system.substitute_surface_term definition.Module_system.name
+              definition.Module_system.value expression)
+              extension.Module_system.object_syntax_reference
+              loaded.Module_system.definitions in
+          Surface_expansion.register_object_syntax
+            ~name:extension.Module_system.object_syntax_name
+            ~arguments:extension.Module_system.object_syntax_arguments
+            ~handler:extension.Module_system.object_syntax_handler
+            ~reference
+        ) loaded.Module_system.object_syntax_definitions;
         (match loaded.Module_system.main, ty, loaded.Module_system.main_syntax with
          | Some main, Some ty, _ -> main, ty, None, None
          | None, None, Some main_syntax ->

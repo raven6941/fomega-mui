@@ -1,0 +1,4 @@
+(module
+  (import "bad-object-unless-lib.fw")
+  (main (unless false false))
+)
