@@ -32,6 +32,11 @@ let () =
       Forall ("X", Star, TApp (TVar "G", TVar "X"))) in
   if not (Calculus.type_equal higher_a higher_b) then
     failwith "alpha-equivalence failed for higher-kinded binders";
+  let type_substitution = Calculus.subst_ty "X" (TVar "Y")
+      (Forall ("Y", Star, TVar "X")) in
+  if not (Calculus.type_equal type_substitution
+      (Forall ("Fresh", Star, TVar "Y"))) then
+    failwith "type substitution captured a free type variable";
 
   let repeated_type_binder =
     TyLam ("A", Star,
@@ -69,6 +74,14 @@ let () =
       (TyLam ("A", Star, Var "A")) in
   fail_if "term substitution confused term/type binder namespaces"
     (not (List.mem "A" (Calculus.free_term_ty_vars cross_sort_collision)));
+  let term_capture = Calculus.subst_term "x" (Var "y")
+      (Lam ("y", TVar "A", Var "x")) in
+  fail_if "term substitution captured a free term variable"
+    (not (List.mem "y" (Calculus.free_term_vars term_capture)));
+  let term_type_capture = Calculus.subst_term_ty "X" (TVar "Y")
+      (TyLam ("Y", Star, Lam ("z", TVar "X", Var "z"))) in
+  fail_if "type substitution captured under a term abstraction"
+    (not (List.mem "Y" (Calculus.free_term_ty_vars term_type_capture)));
 
   (match Calculus.type_of [] ["bad", TVar "Unbound"] (Var "bad") with
    | _ -> failwith "type_of accepted an ill-kinded public context"
