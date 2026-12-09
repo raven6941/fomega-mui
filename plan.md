@@ -79,7 +79,10 @@ per-node provenance: lexical IDs, nested expansion-origin propagation, and
 source spans on generated syntax remain open under #64. The follow-on resolver
 change assigns distinct internal names to lexical term/type binders and has
 focused tests for shadowing and let scope; it does not yet attach identity and
-origin records to each syntax node.
+origin records to each syntax node. The next diagnostic increment adds the
+module main call-site span to nested syntax-template failures while retaining
+their macro-name trace; it still reports a single source anchor rather than
+carrying per-node origins through generated syntax.
 PR #75 moves the mutable surface registry into a fresh per-compilation session.
 PR #76 snapshots syntax definitions' visible term/type environments, resolves
 template helpers before inserting caller operands, and includes a macro-name

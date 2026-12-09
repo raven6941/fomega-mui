@@ -166,6 +166,7 @@ if "$root/bootstrap" --check "$root/examples/modules/nested-syntax-origin.fw" >"
   exit 1
 fi
 grep -Fq 'expansion trace: outer -> inner' "$tmp/nested-syntax-origin.err"
+grep -Fq "$root/examples/modules/nested-syntax-origin.fw:4:9:" "$tmp/nested-syntax-origin.err"
 "$root/bootstrap" --trace-expansion "$root/examples/modules/object-unless-true.fw" >"$tmp/object-unless-true.out"
 grep -Fq 'Fωμi unless expander: verified typed Exp result against host lowering' "$tmp/object-unless-true.out"
 grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/object-unless-true.out"
