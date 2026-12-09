@@ -187,6 +187,113 @@ let expand_syntax path definitions source =
     in
     choose ()
   in
+  let is_placeholder variable =
+    String.length variable > 1 && variable.[0] = '$'
+  in
+  let rec rename_type name replacement = function
+    | EAtom variable when variable = name -> EAtom replacement
+    | EList [EAtom "forall"; EList [EAtom binder; kind]; body]
+      when binder = name -> EList [EAtom "forall"; EList [EAtom binder; kind]; body]
+    | EList [EAtom "tlam"; EList [EAtom binder; kind]; body]
+      when binder = name -> EList [EAtom "tlam"; EList [EAtom binder; kind]; body]
+    | EList forms -> EList (List.map (rename_type name replacement) forms)
+    | atom -> atom
+  in
+  let rec rename_term_type name replacement = function
+    | EList [EAtom "lam"; EList [EAtom binder; annotation]; body] ->
+        EList [EAtom "lam"; EList [EAtom binder; rename_type name replacement annotation];
+          rename_term_type name replacement body]
+    | EList [EAtom "let"; EList [EAtom binder; annotation; rhs]; body] ->
+        EList [EAtom "let";
+          EList [EAtom binder; rename_type name replacement annotation;
+            rename_term_type name replacement rhs];
+          rename_term_type name replacement body]
+    | EList [EAtom "tlam"; EList [EAtom binder; kind]; body] when binder = name ->
+        EList [EAtom "tlam"; EList [EAtom binder; kind]; body]
+    | EList [EAtom "tlam"; EList [EAtom binder; kind]; body] ->
+        EList [EAtom "tlam"; EList [EAtom binder; kind];
+          rename_term_type name replacement body]
+    | EList [EAtom "tapp"; fn; argument] ->
+        EList [EAtom "tapp"; rename_term_type name replacement fn;
+          rename_type name replacement argument]
+    | EList [EAtom ("fold" | "unfold" as head); family; index; body] ->
+        EList [EAtom head; rename_type name replacement family;
+          rename_type name replacement index; rename_term_type name replacement body]
+    | EList [EAtom "fix"; annotation; fn] ->
+        EList [EAtom "fix"; rename_type name replacement annotation;
+          rename_term_type name replacement fn]
+    | EList forms -> EList (List.map (rename_term_type name replacement) forms)
+    | atom -> atom
+  in
+  let rec rename_term name replacement = function
+    | EAtom variable when variable = name -> EAtom replacement
+    | EList [EAtom "lam"; EList [EAtom binder; _]; _] as expression
+      when binder = name -> expression
+    | EList [EAtom "lam"; EList [EAtom binder; annotation]; body] ->
+        EList [EAtom "lam"; EList [EAtom binder; annotation];
+          rename_term name replacement body]
+    | EList [EAtom "let"; EList [EAtom binder; annotation; rhs]; body]
+      when binder = name ->
+        EList [EAtom "let"; EList [EAtom binder; annotation;
+          rename_term name replacement rhs]; body]
+    | EList [EAtom "let"; EList [EAtom binder; annotation; rhs]; body] ->
+        EList [EAtom "let"; EList [EAtom binder; annotation;
+          rename_term name replacement rhs]; rename_term name replacement body]
+    | EList [EAtom head; fn; arg] when head = "app" ->
+        EList [EAtom head; rename_term name replacement fn;
+          rename_term name replacement arg]
+    | EList [EAtom "tlam"; binder; body] ->
+        EList [EAtom "tlam"; binder; rename_term name replacement body]
+    | EList [EAtom "tapp"; fn; annotation] ->
+        EList [EAtom "tapp"; rename_term name replacement fn; annotation]
+    | EList [EAtom ("fold" | "unfold" as head); family; index; body] ->
+        EList [EAtom head; family; index; rename_term name replacement body]
+    | EList [EAtom "fix"; annotation; fn] ->
+        EList [EAtom "fix"; annotation; rename_term name replacement fn]
+    | EList forms -> EList (List.map (rename_term name replacement) forms)
+    | atom -> atom
+  in
+  let rec hygienize_type = function
+    | EList [EAtom ("forall" | "tlam" as head);
+        EList [EAtom binder; kind]; body] ->
+        let fresh = fresh_identifier binder in
+        EList [EAtom head; EList [EAtom fresh; kind];
+          hygienize_type (rename_type binder fresh body)]
+    | EList forms -> EList (List.map hygienize_type forms)
+    | atom -> atom
+  in
+  let reject_implicit_binding binder =
+    if is_placeholder binder then
+      fail path ("syntax template binder " ^ binder ^
+        " must use the explicit (bind " ^ binder ^ ") descriptor")
+  in
+  let rec hygienize_template = function
+    | EList [EAtom "lam"; EList [EAtom binder; annotation]; body] ->
+        reject_implicit_binding binder;
+        let fresh = fresh_identifier binder in
+        EList [EAtom "lam"; EList [EAtom fresh; hygienize_type annotation];
+          hygienize_template (rename_term binder fresh body)]
+    | EList [EAtom "let"; EList [EAtom binder; annotation; rhs]; body] ->
+        reject_implicit_binding binder;
+        let fresh = fresh_identifier binder in
+        EList [EAtom "let"; EList [EAtom fresh; hygienize_type annotation;
+          hygienize_template rhs];
+          hygienize_template (rename_term binder fresh body)]
+    | EList [EAtom "tlam"; EList [EAtom binder; kind]; body] ->
+        reject_implicit_binding binder;
+        let fresh = fresh_identifier binder in
+        EList [EAtom "tlam"; EList [EAtom fresh; kind];
+          hygienize_template (rename_term_type binder fresh body)]
+    | EList [EAtom "tapp"; fn; annotation] ->
+        EList [EAtom "tapp"; hygienize_template fn; hygienize_type annotation]
+    | EList [EAtom ("fold" | "unfold" as head); family; index; body] ->
+        EList [EAtom head; hygienize_type family; hygienize_type index;
+          hygienize_template body]
+    | EList [EAtom "fix"; annotation; fn] ->
+        EList [EAtom "fix"; hygienize_type annotation; hygienize_template fn]
+    | EList forms -> EList (List.map hygienize_template forms)
+    | atom -> atom
+  in
   let trace_suffix trace = match trace with
     | [] -> ""
     | _ -> " (expansion trace: " ^ String.concat " -> " trace ^ ")"
@@ -215,6 +322,7 @@ let expand_syntax path definitions source =
     let name = rule.syntax_name in
     let template = expand_surface_term_types rule.syntax_type_environment
         rule.syntax_template in
+    let template = hygienize_template template in
     let template = List.fold_left (fun template (term_name, value) ->
       substitute_surface_term term_name value template)
         template rule.syntax_term_environment in
@@ -224,6 +332,13 @@ let expand_syntax path definitions source =
           (match List.assoc_opt variable bindings with
            | Some value -> value
            | None -> fail path ("syntax " ^ name ^ " template uses unbound " ^ variable ^
+               trace_suffix (trace @ [name])))
+      | EList [EAtom "bind"; EAtom variable] when is_placeholder variable ->
+          (match List.assoc_opt variable bindings with
+           | Some (EAtom _ as identifier) -> identifier
+           | Some _ -> fail path ("syntax " ^ name ^ " bind target " ^ variable ^
+               " must be an identifier" ^ trace_suffix (trace @ [name]))
+           | None -> fail path ("syntax " ^ name ^ " template binds unbound " ^ variable ^
                trace_suffix (trace @ [name])))
       | EList [EAtom "fresh"; EAtom hint] ->
           let identifier = match List.assoc_opt hint !fresh_bindings with

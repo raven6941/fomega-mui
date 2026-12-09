@@ -36,9 +36,12 @@ syntax does not carry spans or an origin chain into the typechecker.
 
 The surface extension registry now belongs to a fresh compilation session;
 custom registrations and module syntax handlers cannot leak into later CLI
-compilations. This addresses registry lifetime only. Lexical scope identities,
-generated-name hygiene, and source-to-expansion origin chains remain open under
-issue #64.
+compilations. Syntax templates also resolve definition-site helpers before
+operand insertion, freshen introduced term/type binders, and support an
+explicit `(bind $name)` caller-binding descriptor. These remain OCaml-owned
+string-name rewrites rather than first-class scope identities. Per-node source
+origins and expansion traces in typechecking errors remain open under issue
+#64.
 
 The current core has two kind constructors, nine type AST constructors, and
 seven term AST constructors. This is a syntax inventory, not a measure of
@@ -52,9 +55,10 @@ plus extensions registered by OCaml code; the top-level `let` path recognizes
 four body shapes, and the recursive open bridge handles selected forms through
 core constructors beneath term and type binders. CI registers `choose` through
 this protocol and rejects an object/core mismatch. Modules can declare and
-import bounded first-order syntax templates; `(fresh hint)` gives an author an
-explicit fresh identifier for a generated binder, but matching and substitution
-are host code and literal identifiers remain the author's responsibility.
+import bounded first-order syntax templates; generated `lam`, `let`, and `tlam`
+binders are freshened by the host expander, while `(fresh hint)` remains a
+compatibility marker and `(bind $name)` explicitly binds a caller identifier.
+Matching, scope rewriting, and substitution are still host code.
 Modules can also bind a checked Fω handler to a two-Boolean `syntax-object`.
 The host still parses the fixed call shape, quotes closed arguments, compiles a
 reference expansion, and verifies the returned `Exp Bool`. This is a first

@@ -122,9 +122,22 @@ if "$root/bootstrap" --check "$root/examples/modules/bad-syntax-fuel.fw" >"$tmp/
 fi
 grep -Fq 'syntax expansion fuel exhausted near loop' "$tmp/module-syntax-fuel.err"
 "$root/bootstrap" "$root/examples/modules/hygiene-syntax.fw" >"$tmp/module-hygiene.out"
-grep -Fq '__syntax_temp_0' "$tmp/module-hygiene.out"
+grep -Fq '__syntax_fresh-temp_0' "$tmp/module-hygiene.out"
 grep -Fq '__syntax_temp_1' "$tmp/module-hygiene.out"
+grep -Fq '__syntax_temp_3' "$tmp/module-hygiene.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/module-hygiene.out"
+"$root/bootstrap" "$root/examples/modules/intentional-binding-syntax.fw" >"$tmp/module-intentional-binding.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/module-intentional-binding.out"
+if "$root/bootstrap" --check "$root/examples/modules/implicit-binding-syntax.fw" >"$tmp/module-implicit-binding.out" 2>"$tmp/module-implicit-binding.err"; then
+  echo 'implicit caller binding unexpectedly accepted' >&2
+  exit 1
+fi
+grep -Fq 'must use the explicit (bind $name) descriptor' "$tmp/module-implicit-binding.err"
+if "$root/bootstrap" --check "$root/examples/modules/bad-bind-target-syntax.fw" >"$tmp/module-bad-bind.out" 2>"$tmp/module-bad-bind.err"; then
+  echo 'non-identifier bind target unexpectedly accepted' >&2
+  exit 1
+fi
+grep -Fq 'bind target $name must be an identifier' "$tmp/module-bad-bind.err"
 "$root/bootstrap" "$root/examples/modules/definition-site-syntax.fw" >"$tmp/definition-site-syntax.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/definition-site-syntax.out"
 if "$root/bootstrap" --check "$root/examples/modules/nested-syntax-origin.fw" >"$tmp/nested-syntax-origin.out" 2>"$tmp/nested-syntax-origin.err"; then

@@ -1,0 +1,6 @@
+(module
+  (import "prelude.fw")
+  (syntax bad-bind
+    (bad-bind $name $body)
+    (lam ($name Bool) $body))
+  (main (bad-bind selected selected)))

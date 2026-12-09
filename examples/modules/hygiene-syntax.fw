@@ -6,7 +6,15 @@
   (syntax with-temp
     (with-temp $body)
     (app
-      (lam ((fresh temp) Bool) $body)
+      (lam (temp Bool) $body)
       choose-true))
-  (main (app (lam (temp Bool) (with-temp (with-temp temp))) choose-false))
+  (syntax with-fresh-temp
+    (with-fresh-temp $body)
+    (app
+      (lam ((fresh fresh-temp) Bool) $body)
+      choose-true))
+  (main (app
+    (lam (temp Bool)
+      (with-fresh-temp (with-temp (with-temp temp)))
+    ) choose-false))
 )
