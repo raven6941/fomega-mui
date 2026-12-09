@@ -51,9 +51,9 @@ represented rhs; the continuation receives a PExp binder, and its body composes
 
 `examples/type-binder-open-if.fw` puts the same object-language conditional
 inside a type abstraction and branches between identity functions at the bound
-type. This exercises the `TAbs` representation case and carries a kind context
-while checking the source body. Arbitrary core forms mentioning a bound type
-variable still need a kind-context-aware quotation traversal.
+type. Its first branch is an ordinary type application of a polymorphic
+identity, so quotation traverses `TApp` under the bound kind context as well as
+building the outer `TAbs` representation.
 
 This remains a bootstrap bridge rather than an extension API: the host
 recognizes `if`/`when`, builds typed quotations, and invokes the object-language

@@ -1,4 +1,4 @@
 (tlam (A *)
   (if (tlam (C *) (lam (yes C) (lam (no C) yes)))
-      (lam (x A) x)
+      (tapp (tlam (B *) (lam (x B) x)) A)
       (lam (y A) y)))

@@ -385,9 +385,10 @@ dispatch `if`, `when`, and supported `let` forms, with demos for nested
 conditionals, a macro in a `let` rhs, and a macro in an application argument.
 The open-surface compiler now recursively handles `if`/`when`, nested term and
 type lambdas, applications, and library `let` under binders. A type-binder
-demo branches between identity functions at the bound type and exercises the
-`TAbs` representation case; arbitrary core operands mentioning bound type
-variables still need a kind-context-aware quotation traversal. The object-language
+demo branches between identity functions at the bound type; its polymorphic
+identity application exercises `TApp` quotation beneath `TAbs`. The open
+quotation traversal now accepts the kind context; coverage for arbitrary core
+operands under type binders still needs auditing. The object-language
 `let_pexp` worker applies its rhs to a PExp continuation, whose body composes
 `when` with `if`. The checked `quote_pexp_in_context`
 traversal maps source variables to their `PExp` callback values, while

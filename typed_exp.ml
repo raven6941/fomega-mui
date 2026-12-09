@@ -543,12 +543,12 @@ let ensure_exp_index context source_ty represented =
    mapped to already represented object-language values. The caller owns the
    typing evidence for those values; this is useful inside binder callbacks,
    where the value is itself a PExp node. *)
-let quote_pexp_in_context v context repr_env term =
+let quote_pexp_in_context ?(kind_context = []) v context repr_env term =
   List.iter (fun (_, variable_ty) ->
-    if Calculus.kind_of [] variable_ty <> Star then
+    if Calculus.kind_of kind_context variable_ty <> Star then
       failwith "quotation context types must have kind *") context;
-  let source_ty = Calculus.type_of [] context term in
-  if Calculus.kind_of [] source_ty <> Star then
+  let source_ty = Calculus.type_of kind_context context term in
+  if Calculus.kind_of kind_context source_ty <> Star then
     failwith "quote_exp expects a term whose type has kind *";
   let object_names = List.concat_map Calculus.free_term_vars (List.map snd repr_env) in
   let forbidden = Calculus.free_term_vars term @ List.map fst context @ object_names in
@@ -609,7 +609,7 @@ let quote_pexp_in_context v context repr_env term =
     | Unfold (f, a, body) ->
         make_unfold v f a (quote_p v kctx source_ctx repr_env depth body)
   in
-  quote_p v [] context repr_env (List.length context) term
+  quote_p v kind_context context repr_env (List.length context) term
 
 (* A checked bootstrap quotation from a term in context to its typed
    representation. Context variables become object-language variable nodes;
