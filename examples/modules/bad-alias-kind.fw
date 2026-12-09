@@ -1,0 +1,3 @@
+(module
+  (type Identity * (tlam (A *) (-> A A)))
+  (main (tlam (A *) (lam (x A) x))))
