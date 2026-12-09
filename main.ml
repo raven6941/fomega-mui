@@ -22,6 +22,7 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
       span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column in
   let root_label = source_label located.Parser.span in
   let compile_at label syntax =
+    let syntax = Parser.resolve_lexical_ids syntax in
     try compile_surface expansion_session
         ~fuel:(Option.value expansion_fuel ~default:1_000_000) label syntax
     with
