@@ -1,0 +1,8 @@
+(module
+  (import "definition-site-syntax-lib.fw")
+  (def choose-false Bool
+    (tlam (C *) (lam (yes C) (lam (no C) no))))
+  (main
+    (app
+      (lam (helper Bool) (with-helper choose-false))
+      choose-false)))

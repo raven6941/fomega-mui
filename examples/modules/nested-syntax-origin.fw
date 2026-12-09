@@ -1,0 +1,4 @@
+(module
+  (syntax inner (inner $value) $value)
+  (syntax outer (outer) (inner))
+  (main (outer)))

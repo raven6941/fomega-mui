@@ -28,6 +28,12 @@ erases locations. No end-to-end source map or macro-origin chain is claimed
 yet; the chosen resolution and provenance contract is in
 [`scoping-and-origins.md`](scoping-and-origins.md).
 
+Module syntax definitions snapshot the term values and type aliases visible at
+their definition site. Expansion resolves those helpers before inserting
+matched caller operands, and nested expansion-shape errors report the macro
+name chain. These safeguards still operate on string identifiers; generated
+syntax does not carry spans or an origin chain into the typechecker.
+
 The surface extension registry now belongs to a fresh compilation session;
 custom registrations and module syntax handlers cannot leak into later CLI
 compilations. This addresses registry lifetime only. Lexical scope identities,

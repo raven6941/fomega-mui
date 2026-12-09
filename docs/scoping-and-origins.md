@@ -35,6 +35,13 @@ explicit binding descriptor; ordinary insertion never changes an operand's
 identity. The existing explicit `(fresh ...)` template marker remains a
 compatibility form while this model is introduced.
 
+The current template implementation has begun this policy by snapshotting
+visible term/type declarations at syntax-definition time and resolving those
+references before inserting call-site operands. This prevents a caller binder
+from capturing an imported helper. The implementation still uses string AST
+names for matched operands and does not yet assign a first-class identity to
+every binder or occurrence.
+
 ## Origins and errors
 
 Located syntax will carry an origin record containing its source span and an
@@ -43,6 +50,9 @@ template definition span, plus the parent expansion origin. A parse error
 points to the token span; an elaboration/type error points to the original
 call site and includes the expansion chain. Generated internal identifiers
 are for resolution only; diagnostics use the retained surface spelling.
+
+The current loader reports macro names in nested expansion-shape errors, but
+does not preserve spans or origins through generated syntax and typechecking.
 
 ## Compilation sessions
 
