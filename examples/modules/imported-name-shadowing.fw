@@ -1,0 +1,8 @@
+(module
+  (import "prelude.fw")
+  (def choose-false Bool
+    (tlam (C *) (lam (yes C) (lam (no C) no))))
+  (main
+    (app
+      (lam (choose-true Bool) choose-true)
+      choose-false)))

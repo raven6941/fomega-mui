@@ -1,0 +1,4 @@
+(module
+  (import "diamond-shared.fw")
+  (def diamond-left Bool diamond-shared)
+  (main diamond-left))
