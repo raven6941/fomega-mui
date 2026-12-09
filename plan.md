@@ -52,7 +52,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | Criterion | Status | Current evidence |
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds evaluation visits. Rule correspondence and completeness against the artifact still need review. |
-| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, and recursive `List` encodings are library terms. General reader-defined forms and declaration syntax remain absent. |
+| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, and recursive `List` encodings are library terms. A `Maybe` library also loads through modules and runs imported constructors/eliminators. General reader-defined forms and declaration syntax remain absent. |
 | Extensibility parity | Not demonstrated | OCaml test adapters recognize restricted `let`/`if` shapes and supply typed operands; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and Church-encoded `LetSyntax`/conditional expanders run as Fωμi terms; host adapters still recognize restricted forms, quote operands, create continuations, and invoke expanders. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
@@ -60,6 +60,13 @@ minimality or extensibility parity. Report those outcomes separately.
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
 comparison with executable coverage, not a semantic-equivalence proof.
 Object-language quotation remains outstanding. |
+
+An imported `Maybe` library now defines a recursive type operator, `none` and
+`some`, and `caseMaybe` as ordinary typed declarations. Separate consumer
+modules execute each eliminator branch; [`docs/library-maybe.md`](docs/library-maybe.md)
+records the encoding and its limits. This demonstrates checked module-level
+library code over `μ`, `fold`, and `unfold`, but it does not implement generated
+data declarations, pattern-matching syntax, GADTs, or object-language macros.
 
 ## Design principles
 
@@ -398,7 +405,12 @@ projections and both Maybe branches. A recursive `List A` is also encoded with
 `μ`, `fold`, and `unfold`; CI checks `nil`, `cons`, and its one-layer
 eliminator on empty/nonempty values. These library encodings add no kernel
 forms, but do not provide source-level `data` declarations, recursive list
-programs such as `fold`/`map`, or GADT-like type refinement.
+programs such as `fold`/`map`, or GADT-like type refinement. New module demos
+[`maybe-lib.fw`](examples/modules/maybe-lib.fw) and its `some`/`none` consumers
+define the recursive type operator, constructors, and eliminator as checked
+declarations and execute each branch through imports. `make test` asserts the
+result type and Boolean value. This still uses the host module loader's import
+substitution and is not generated `data` syntax or a macro extension.
 
 **Work**
 
@@ -605,10 +617,10 @@ chain is reproducible from a documented seed.
    correctness property.
 3. Generalize the existing narrow typed `let` invocation into a minimal
    expansion protocol whose extension body is an ordinary Fωμi program.
-4. Prototype library-defined binding and data forms through that protocol,
-   with an explicit list of host-owned steps.
-5. Implement one ordinary algebraic data form and a GADT-like typed expression
-   form through that extension path.
+4. Extend the module-authored `Maybe` example toward generated ordinary `data`
+   syntax and record which declaration and import operations remain host-owned.
+5. Implement a GADT-like typed expression form and compare its type-index and
+   equality-evidence requirements with the object-language `Exp A` encoding.
 6. Generalize to modules and public extension APIs only after the experiments
    expose concrete needs.
 7. Revisit the top-level question after an independently authored DSL composes

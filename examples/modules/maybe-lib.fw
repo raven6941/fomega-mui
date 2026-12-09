@@ -1,0 +1,42 @@
+(module
+  (type Bool * (forall (C *) (-> C (-> C C))))
+  (type MaybeF ((* -> *) -> (* -> *))
+    (tlam (X (* -> *))
+      (tlam (A *)
+        (forall (R *)
+          (-> R (-> (-> A R) R))))))
+  (type Maybe (* -> *) (tlam (A *) (mu MaybeF A)))
+  (def true Bool
+    (tlam (C *) (lam (yes C) (lam (no C) yes))))
+  (def false Bool
+    (tlam (C *) (lam (yes C) (lam (no C) no))))
+  (def none (forall (A *) (tapp Maybe A))
+    (tlam (A *)
+      (fold MaybeF A
+        (tlam (R *)
+          (lam (on-none R)
+            (lam (on-some (-> A R)) on-none))))))
+  (def some (forall (A *) (-> A (tapp Maybe A)))
+    (tlam (A *)
+      (lam (value A)
+        (fold MaybeF A
+          (tlam (R *)
+            (lam (on-none R)
+              (lam (on-some (-> A R))
+                (app on-some value))))))))
+  (def caseMaybe
+    (forall (A *)
+      (forall (R *)
+        (-> (tapp Maybe A)
+          (-> R (-> (-> A R) R)))))
+    (tlam (A *)
+      (tlam (R *)
+        (lam (value (tapp Maybe A))
+          (lam (on-none R)
+            (lam (on-some (-> A R))
+              (app
+                (app
+                  (tapp (unfold MaybeF A value) R)
+                  on-none)
+                on-some)))))))
+  (main true))
