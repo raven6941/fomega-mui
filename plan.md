@@ -364,7 +364,12 @@ source shape matching, quotation, continuation creation, and invocation.
 The representation constructors, checked quotation builder, and object-language
 let/if/when terms now live in reusable `typed_exp.ml`, which is compiled into
 the bootstrap and test executable. CLI expansion has not yet been connected;
-the next step is to route the supported `let` subset through this shared module.
+the CLI now routes the four supported top-level `let` body shapes through the
+shared Fωμi expander. It checks the generated `Exp B`, compares it with the
+trusted host lowering, then executes the host-lowered core term. The
+`--trace-expansion` option exposes this path in a CLI demo. An object-language
+unquoter is still missing, so the generated `Exp B` is not yet the program the
+runtime executes; nested and module-local extension dispatch are also open.
 The same test adapter now reads `if` S-expressions from
 `examples/if-true.fw` and `examples/if-false.fw`, checks the Boolean condition
 and matching branch types, packages the operands as `IfSyntax A`, and calls the
