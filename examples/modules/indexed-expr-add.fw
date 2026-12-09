@@ -1,0 +1,12 @@
+(module
+  (import "indexed-expr-lib.fw")
+  (main
+    (app
+      (app
+        (tapp
+          (app oddNat
+            (app (tapp evalExpr Nat)
+              (app (app addNode (app intLit two)) (app intLit one))))
+          Bool)
+        true)
+      false)))
