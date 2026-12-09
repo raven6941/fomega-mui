@@ -1,0 +1,4 @@
+(tapp
+  (tlam (F (* -> *))
+    (lam (x (forall (A *) A)) x))
+  (tlam (A *) A))
