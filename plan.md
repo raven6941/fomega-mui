@@ -637,11 +637,12 @@ ordinary typed query function. CI checks that diamond import and rejects a
 conflicting declaration from a different source file. Modules can also declare
 and import one-rule first-order syntax templates; CI checks an imported
 `unless` rewrite that invokes the object-language `if` expander, plus a bad
-arity diagnostic. Templates have an explicit fresh-name marker for hygienic
+arity diagnostic and a self-recursive rule that checks the 10,000-step budget.
+Templates have an explicit fresh-name marker for hygienic
 binder introduction when the author marks identifiers; CI checks a
 capture-sensitive example. Rule matching and substitution remain host-side,
-there is no full macro scope or source-map system, and the feature does not
-meet the module-extension exit criteria; see
+there is no line/column expansion trace or full macro scope system, and the
+feature does not meet the module-extension exit criteria; see
 [`docs/module-syntax-templates.md`](docs/module-syntax-templates.md).
 
 **Work**
