@@ -482,14 +482,15 @@ library extensions cannot make an ill-typed core program pass the checker.
 ### 5. Generalize into a surface and module system
 
 **Progress:** The CLI can load `(module ...)` files containing relative
-`import`s, ordered typed term `def`s, and one final `main`. It checks each
-declaration before adding it to scope, rejects duplicate/forward references,
-expands earlier values using capture-avoiding substitution, and supports
-acyclic imports. CI exercises imported definitions, module scope, a bound-name
-shadowing case, duplicate declarations, unknown names, missing imports, and
-import cycles. Type declarations, syntax declarations, macro scopes, source
-spans through imports, and reusable user-authored library extensions remain
-unimplemented; this is not yet the planned module or macro system.
+`import`s, kind-checked type aliases, ordered typed term `def`s, and one final
+`main`. It checks each declaration before adding it to scope, rejects
+duplicate/forward references, expands earlier values using capture-avoiding
+substitution, and detects import cycles. CI exercises imported aliases and
+terms, module scope, bound-name shadowing, duplicate type/term names, unknown
+names, missing imports, and cycles. Type constructors, syntax declarations,
+macro scopes, source spans through imports, and reusable user-authored library
+extensions remain unimplemented; this is not yet the planned module or macro
+system.
 
 **Work**
 

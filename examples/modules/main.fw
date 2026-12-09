@@ -2,5 +2,5 @@
   (import "prelude.fw")
   (main
     (app
-      (tapp identity (forall (C *) (-> C (-> C C))))
+      (tapp identity Bool)
       choose-true)))

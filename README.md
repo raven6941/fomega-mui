@@ -22,9 +22,9 @@ The checker and evaluator implement:
 
 The core reader accepts one S-expression term per file. The CLI also accepts
 partial modules with relative imports, typed term definitions, and a final
-`main` expression. See `examples/modules/main.fw`. Module forms currently
-support ordered nonrecursive term definitions; type and syntax declarations
-are not implemented. Examples:
+`main` expression. Modules support kind-checked type aliases and ordered
+nonrecursive term definitions. See `examples/modules/main.fw`. Type
+constructors and syntax declarations are not implemented. Examples:
 
 ```sh
 export PATH=/workspace/.local/bin:$PATH

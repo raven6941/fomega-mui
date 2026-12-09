@@ -1,0 +1,4 @@
+(module
+  (type Flag * (forall (C *) (-> C (-> C C))))
+  (type Flag * (forall (C *) (-> C (-> C C))))
+  (main (tlam (C *) (lam (yes C) (lam (no C) yes)))))
