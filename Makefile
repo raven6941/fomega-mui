@@ -16,11 +16,15 @@ typed-exp-tests: syntax.ml parser.ml calculus.ml quotation.ml typed_exp.ml surfa
 elaboration-tests: syntax.ml parser.ml calculus.ml tests/elaboration_test.ml
 	$(OCAMLC) -w +a-4-70 -o $@ $^
 
-test: bootstrap quotation-tests typed-exp-tests elaboration-tests
+binding-tests: syntax.ml parser.ml calculus.ml tests/binding_test.ml
+	$(OCAMLC) -w +a-4-70 -o $@ $^
+
+test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests
 	sh tests/run.sh
 	./quotation-tests
 	./typed-exp-tests
 	./elaboration-tests
+	./binding-tests
 
 clean:
-	rm -f bootstrap quotation-tests typed-exp-tests elaboration-tests *.cmi *.cmo
+	rm -f bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests *.cmi *.cmo

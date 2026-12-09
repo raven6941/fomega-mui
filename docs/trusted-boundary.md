@@ -15,6 +15,13 @@ the same kind and term checker before they are accepted.
 | Surface bridge | Dispatch registered host-OCaml callbacks and module-authored two-Boolean handlers; quote arguments, compile their reference forms, typecheck `Exp Bool`, and compare output to checked core | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml), [`object-language-syntax-modules.md`](object-language-syntax-modules.md), [`surface-extension-registry.md`](surface-extension-registry.md) |
 | Evaluators | Reduce accepted core programs using full or weak-head evaluation, optionally with fuel | [`calculus.ml`](../calculus.ml) |
 
+The checker now documents its named-AST binding invariants in
+[`binding-invariants.md`](binding-invariants.md). The P0 regressions exercise
+alpha-equivalence under nested shadowing, type abstraction across an open term
+context, cross-sort capture-avoiding substitution, and public context
+validation. These checks strengthen the seed but are not a formal proof of
+type safety; resolved source identities and macro scope remain open work.
+
 The current core has two kind constructors, nine type AST constructors, and
 seven term AST constructors. This is a syntax inventory, not a measure of
 language minimality: parser conveniences, host dispatch, module forms, library
