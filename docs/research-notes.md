@@ -120,10 +120,12 @@ meta-level operation: its judgment maps a typing derivation `Γ ⊢ e : T` to a
 pre-representation, then abstracts over the designated variable family to
 produce `Exp T` (Figure 3.12 in [Brown and Palsberg's dissertation](https://escholarship.org/content/qt6rn6t4n7/qt6rn6t4n7.pdf?v=lg)). It is not an object-language quote function.
 The current bridge is an AST-guided analogue with an executable result-index
-check, but does not yet reproduce the derivation rules one by one or generate
-the `IsAll`, `StripAll`, `UnderAll`, and `Inst` witnesses for every kind. The
-host checker and traversal remain bootstrap steps; representation constructors
-and `isAbs` run in Fωμi. The correctness target is Theorem 3.5.1: every closed
+check. It constructs `T_K` inhabitants recursively and generates `StripAll`
+and `UnderAll` witnesses for the quantifier's actual kind. CI covers
+abstractions and applications at kinds `*→*` and `(*→*)→(*→*)`; a
+derivation-by-derivation audit and broader coverage remain. The host checker
+and traversal remain bootstrap steps; representation constructors and `isAbs`
+run in Fωμi. The correctness target is Theorem 3.5.1: every closed
 well-typed source term has a closed well-typed `Exp T` representation. The
 CI tests check this property for the exercised closed and context-parameterized
 examples; they are regressions, not a proof of the theorem.

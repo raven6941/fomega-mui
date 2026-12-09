@@ -335,14 +335,25 @@ let un_all_term a =
 let is_all_term a =
   pair_term (tc_all_ty a) (un_all_ty a) (tc_all_term a) (un_all_term a)
 
+(* The dissertation defines a closed type inhabitant T_K for every kind K.
+   The quoter uses it to instantiate a redundant quantifier in StripAll. *)
+let rec kind_inhabitant = function
+  | Star -> Forall ("KindInhabitantX", Star, TVar "KindInhabitantX")
+  | KArrow (domain, codomain) ->
+      TLam ("KindInhabitantF", domain, kind_inhabitant codomain)
+
 let strip_all_term poly_type =
+  let binder_kind = match poly_type with
+    | Forall (_, kind, _) -> kind
+    | _ -> failwith "StripAll witness expects a universal type"
+  in
   TyLam ("StripTarget", Star,
     Lam ("poly", all_ty id_op (constant_op (TVar "StripTarget")) poly_type,
-      TyApp (Var "poly", TVar "StripTarget")))
+      TyApp (Var "poly", kind_inhabitant binder_kind)))
 
 let under_all_term poly_type =
-  let body_type = match poly_type with
-    | Forall (x, _, body) -> Calculus.subst_ty x (TVar "UnderPolyX") body
+  let binder, binder_kind, body_type = match poly_type with
+    | Forall (x, kind, body) -> x, kind, body
     | _ -> failwith "UnderAll witness expects a universal type"
   in
   TyLam ("UnderF1", kstarfun,
@@ -351,8 +362,10 @@ let under_all_term poly_type =
         arrow (TApp (TVar "UnderF1", TVar "UnderB"))
           (TApp (TVar "UnderF2", TVar "UnderB"))),
         Lam ("poly", all_ty id_op (TVar "UnderF1") poly_type,
-          TyLam ("UnderPolyX", Star,
-            App (TyApp (Var "map", body_type),
+          TyLam ("UnderPolyX", binder_kind,
+            let instantiated_body = Calculus.subst_ty binder
+                (TVar "UnderPolyX") body_type in
+            App (TyApp (Var "map", instantiated_body),
               TyApp (Var "poly", TVar "UnderPolyX")))))))
 
 let inst_term poly_type type_arg =
@@ -571,8 +584,6 @@ let quote_exp_in_context context term =
     | TyLam (x, kind, body) ->
         (match result_ty with
          | Forall (_, result_kind, _body_ty) when kind = result_kind ->
-             if kind <> Star then
-               failwith "quotation currently supports type abstraction at kind *";
              let body_repr = quote_p v ((x, kind) :: kctx) source_ctx repr_env
                  depth body in
              let represented_body = TyLam (x, kind, body_repr) in
@@ -1214,6 +1225,10 @@ let () =
   in
   let base = bool_ty in
   let fn_type = arrow base base in
+  List.iter (fun kind ->
+    if Calculus.kind_of [] (kind_inhabitant kind) <> kind then
+      failwith ("kind inhabitant has the wrong kind for " ^ string_of_kind kind))
+    [Star; kstarfun; KArrow (kstarfun, kstarfun); KArrow (kmuop, Star)];
   ignore (check "Church pair constructor" pair_constructor);
   ignore (check "Church pair first projection" (pair_project true));
   ignore (check "Church pair second projection" (pair_project false));
@@ -1703,6 +1718,67 @@ let () =
        (apps (TyApp (is_abs, source_poly_identity_ty)) [quoted_poly_identity])
      <> bool_term true then
     failwith "quoted type abstraction was not recognized by isAbs";
+  let source_higher_kind_identity =
+    TyLam ("HigherKindF", kstarfun,
+      Lam ("higher-kind-value",
+        Forall ("HigherKindA", Star,
+          TApp (TVar "HigherKindF", TVar "HigherKindA")),
+        Var "higher-kind-value"))
+  in
+  let quoted_higher_kind_identity = quote_exp source_higher_kind_identity in
+  let source_higher_kind_identity_ty =
+    Calculus.type_of [] [] source_higher_kind_identity
+  in
+  if not (Calculus.type_equal (exp_ty source_higher_kind_identity_ty)
+      (check "quoted higher-kinded type abstraction"
+        quoted_higher_kind_identity)) then
+    failwith "higher-kinded quotation changed the represented type";
+  if Calculus.eval
+       (apps (TyApp (is_abs, source_higher_kind_identity_ty))
+         [quoted_higher_kind_identity]) <> bool_term true then
+    failwith "higher-kinded type abstraction was not recognized by isAbs";
+  let nested_higher_kind = KArrow (kstarfun, kstarfun) in
+  let source_nested_higher_kind_identity =
+    TyLam ("NestedHigherKindG", nested_higher_kind,
+      Lam ("nested-higher-kind-value",
+        Forall ("NestedHigherKindA", Star,
+          TApp
+            (TApp (TVar "NestedHigherKindG", id_op),
+              TVar "NestedHigherKindA")),
+        Var "nested-higher-kind-value"))
+  in
+  let quoted_nested_higher_kind_identity =
+    quote_exp source_nested_higher_kind_identity
+  in
+  let source_nested_higher_kind_identity_ty =
+    Calculus.type_of [] [] source_nested_higher_kind_identity
+  in
+  if not (Calculus.type_equal
+      (exp_ty source_nested_higher_kind_identity_ty)
+      (check "quoted nested higher-kinded type abstraction"
+        quoted_nested_higher_kind_identity)) then
+    failwith "nested higher-kinded quotation changed the represented type";
+  if Calculus.eval
+       (apps (TyApp (is_abs, source_nested_higher_kind_identity_ty))
+         [quoted_nested_higher_kind_identity]) <> bool_term true then
+    failwith "nested higher-kinded abstraction was not recognized by isAbs";
+  let source_higher_kind_application =
+    TyApp (source_higher_kind_identity, id_op)
+  in
+  let quoted_higher_kind_application =
+    quote_exp source_higher_kind_application
+  in
+  let source_higher_kind_application_ty =
+    Calculus.type_of [] [] source_higher_kind_application
+  in
+  if not (Calculus.type_equal (exp_ty source_higher_kind_application_ty)
+      (check "quoted higher-kinded type application"
+        quoted_higher_kind_application)) then
+    failwith "higher-kinded type application changed the represented type";
+  if Calculus.eval
+       (apps (TyApp (is_abs, source_higher_kind_application_ty))
+         [quoted_higher_kind_application]) <> bool_term false then
+    failwith "higher-kinded type application was misclassified as an abstraction";
   let source_type_application = TyApp (source_poly_identity, base) in
   let quoted_type_application = quote_exp source_type_application in
   let source_type_application_ty =

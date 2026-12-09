@@ -65,21 +65,23 @@ operation; it does not implement general inference, existential packaging, or
 user-defined typing rules.
 
 The seven Brown `Exp A` constructors are represented. A host-side checked
-quotation bridge covers closed terms at type kind `*`; `quote_exp_in_context`
+quotation bridge covers closed terms with arbitrary type-abstraction kinds;
+`quote_exp_in_context`
 represents open terms as `∀V. V A₁ -> ... -> PExp V B` using the variable
 constructor; CI supplies a typed variable value and runs object-language
 `isAbs` on the result. Context types must be closed and have kind `*`. The
 dissertation's §3.5 quoter is a meta-level, typing-derivation-guided
 transformation, not an object-language quote function. The bridge is an
-AST-guided analogue; it does not yet reproduce the derivation rules or
-arbitrary-kind witness generation. The full
+AST-guided analogue; it generates `T_K`, `StripAll`, and `UnderAll` witnesses
+for arbitrary kinds, tested at `*→*` and `(*→*)→(*→*)`, but does not yet
+reproduce the derivation rules case by case. The full
 `Repr.fw` library is not a drop-in input: it uses named declarations, `load`,
 equality helpers, quantified-type witnesses, and object-language fold/unfold
 constructors, while this bootstrap accepts one S-expression term. The
 object-language operations include structural elimination (`matchExp`),
 classification (`isAbs`), represented beta reduction, and recursive weak-head
 evaluation over the completed representation. Quoter correspondence and
-arbitrary-kind witness generation remain future work.
+broader checks of Theorem 3.5.1 remain future work.
 
 ## Evaluator port: branch comparison
 
