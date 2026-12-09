@@ -1,0 +1,6 @@
+(module
+  (import "prelude.fw")
+  (syntax bind-caller
+    (bind-caller $name $body)
+    (app (lam ((bind $name) Bool) $body) choose-true))
+  (main (bind-caller selected selected)))

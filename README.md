@@ -102,9 +102,11 @@ action and runs the same suite on pull requests and pushes.
 The current executable is the OCaml seed, not yet the complete language vision.
 It includes the typed self-representation and a weak-head evaluator slice.
 PR #75 scopes surface registrations to one compilation. PR #76 adds
-definition-site helper resolution and nested macro-name traces to module
-templates; lexical identities, per-node provenance, and source-located errors
-remain open. Other milestones include full Figure 3.12 quoter correspondence
+definition-site helper resolution and nested macro-name traces; PR #78
+freshens introduced template binders and adds an explicit caller-binding form.
+These are host rewrites over string names. First-class lexical identities,
+per-node provenance, and source-located errors remain open. Other milestones
+include full Figure 3.12 quoter correspondence
 and broader Theorem 3.5.1 coverage, a general public extension interface,
 recursive and GADT-like declarations, and self-hosted expansion/elaboration.
 Open syntax, dynamic packaging of

@@ -17,17 +17,27 @@ kernel. `examples/modules/unless-syntax-demo.fw` imports such a rule, expands to
 the existing surface `if`, and exercises the checked object-language `if`
 expander and Boolean evaluator.
 
-Templates can introduce a fresh term identifier with `(fresh hint)`. Repeating
-the same hint within one expansion reuses that identifier; each separate macro
-call gets a distinct one. The expander avoids every identifier found in the
-call's source expression and syntax declarations. The regression in
+Template-introduced `lam`, `let`, and `tlam` binders are now renamed to fresh
+internal names automatically, along with their template-local references.
+Matched operands are inserted after that renaming, so a caller's identifier
+cannot be captured by an introduced binder. A macro can intentionally bind a
+caller identifier by writing `(bind $name)` in the binder position; the
+`intentional-binding-syntax.fw` fixture exercises this explicit operation.
+The expander rejects a binder placeholder without `(bind ...)` and rejects a
+binding descriptor whose matched operand is not an identifier.
+
+The compatibility marker `(fresh hint)` remains available. Repeating the same
+hint within one expansion reuses that identifier; each separate macro call
+gets a distinct one. The expander avoids every identifier found in the call's
+source expression and syntax declarations. The regression in
 `examples/modules/hygiene-syntax.fw` demonstrates that the inserted body still
 refers to an outer `temp` when the template introduces its own `temp` binder.
 It nests two calls to the same rule and checks that each expansion gets its
 own generated name.
-This gives these first-order templates a basic hygienic binder-introduction
-path, provided authors use `fresh` for introduced binders. Literal identifiers
-in templates remain the author's responsibility.
+This gives supported term templates a shared hygienic binder-introduction
+path. Literal free identifiers are resolved at the definition site as
+described below. Syntax forms outside the supported binding grammar remain
+subject to the documented compatibility limits.
 
 Template free references now resolve against the term and type declarations
 visible where the rule is defined. A client binder with the same spelling

@@ -35,12 +35,14 @@ explicit binding descriptor; ordinary insertion never changes an operand's
 identity. The existing explicit `(fresh ...)` template marker remains a
 compatibility form while this model is introduced.
 
-The current template implementation has begun this policy by snapshotting
-visible term/type declarations at syntax-definition time and resolving those
-references before inserting call-site operands. This prevents a caller binder
-from capturing an imported helper. The implementation still uses string AST
-names for matched operands and does not yet assign a first-class identity to
-every binder or occurrence.
+The current template implementation snapshots visible term/type declarations
+at syntax-definition time and resolves those references before inserting
+call-site operands. It also freshens introduced `lam`, `let`, and `tlam`
+binders before inserting operands. `(bind $name)` explicitly uses a matched
+caller identifier as a binder; ordinary `$name` substitution keeps its
+call-site binding. These operations prevent the tested helper and binder
+capture cases. The implementation still encodes scope identity as fresh
+string names rather than a first-class identity on every identifier node.
 
 ## Origins and errors
 
