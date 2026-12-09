@@ -105,6 +105,15 @@ grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/module
 "$root/bootstrap" --trace-expansion "$root/examples/modules/surface-main-if.fw" >"$tmp/module-surface-if.out"
 grep -Fq 'Fωμi if expander: verified typed Exp result against host lowering' "$tmp/module-surface-if.out"
 grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/module-surface-if.out"
+"$root/bootstrap" --trace-expansion "$root/examples/modules/unless-syntax-demo.fw" >"$tmp/module-unless-syntax.out"
+grep -Fq 'Fωμi if expander: verified typed Exp result against host lowering' "$tmp/module-unless-syntax.out"
+grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/module-unless-syntax.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/module-unless-syntax.out"
+if "$root/bootstrap" --check "$root/examples/modules/bad-syntax-no-match.fw" >"$tmp/module-syntax.err.out" 2>"$tmp/module-syntax.err"; then
+  echo 'syntax rule with the wrong arity unexpectedly matched' >&2
+  exit 1
+fi
+grep -Fq 'syntax unless does not match (unless choose-true)' "$tmp/module-syntax.err"
 "$root/bootstrap" --check "$root/examples/modules/main.fw" >"$tmp/module-check.out"
 if grep -Fq '=>' "$tmp/module-check.out"; then
   echo 'module --check unexpectedly evaluated its main expression' >&2
