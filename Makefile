@@ -5,7 +5,7 @@ SOURCES = syntax.ml parser.ml calculus.ml metaprogram.ml quotation.ml typed_exp.
 all: bootstrap
 
 bootstrap: $(SOURCES)
-	$(OCAMLC) -w +a-4-70 -o $@ $(SOURCES)
+	$(OCAMLC) -I +unix -w +a-4-70 -o $@ unix.cma $(SOURCES)
 
 quotation-tests: syntax.ml parser.ml calculus.ml metaprogram.ml quotation.ml tests/quotation_test.ml
 	$(OCAMLC) -w +a-4-70 -o $@ $^

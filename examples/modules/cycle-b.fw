@@ -1,2 +1,2 @@
 (module
-  (import "cycle-a.fw"))
+  (import "../modules/cycle-a.fw"))

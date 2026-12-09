@@ -70,6 +70,12 @@ as well as higher-kind quantifiers at `*→*` and `(*→*)→(*→*)`. This is b
 executable coverage, not a derivation object or proof of Theorem 3.5.1; broader
 theorem validation remains. |
 
+PR #74 begins the source/scope substrate: `Parser.parse_located` retains
+end-exclusive spans for every parsed atom and list, and the module loader
+canonicalizes existing paths for cycle checks and diamond-import identity.
+Current compiler consumers still erase locations; lexical IDs, session-local
+macro environments, and expansion-origin propagation remain open under #64.
+
 An imported `Maybe` library now defines a recursive type operator, `none` and
 `some`, and `caseMaybe` as ordinary typed declarations. Separate consumer
 modules execute each eliminator branch; [`docs/library-maybe.md`](docs/library-maybe.md)

@@ -51,6 +51,11 @@ let imported_path parent child =
   if Filename.is_relative child then Filename.concat (Filename.dirname parent) child
   else child
 
+let canonical_module_path path =
+  try Unix.realpath path with
+  | Unix.Unix_error _ ->
+      if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path else path
+
 let expand_type aliases ty =
   List.fold_left (fun ty alias ->
     Calculus.subst_ty alias.type_name alias.body ty) ty aliases
@@ -373,6 +378,7 @@ let expand_recursive_data_form path name parameter_forms constructor_forms =
   generated_type :: generated_constructors @ [generated_case]
 
 let rec load_internal stack path =
+  let path = canonical_module_path path in
   if List.mem path stack then fail path "cyclic module import";
   let syntax =
     try Parser.parse (read_file path) with

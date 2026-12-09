@@ -3,6 +3,7 @@ open Syntax
 exception Parse_error of string
 
 type position = { line : int; column : int }
+(* Spans use one-based, end-exclusive positions. *)
 type span = { start_pos : position; end_pos : position }
 type token = { text : string; token_span : span }
 type located_expr = { node : located_node; span : span }
