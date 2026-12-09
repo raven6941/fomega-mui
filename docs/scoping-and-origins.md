@@ -74,7 +74,10 @@ Resolution, module exports, syntax registrations, fresh-name counters,
 expansion fuel, and origin data belong to one explicit compilation session.
 No session mutates a process-global extension registry. Imported declarations
 are keyed by canonical module identity, which also makes diamond imports and
-cycle detection agree on the same file.
+cycle detection agree on the same file. `examples/modules/diamond-root.fw`
+checks transitive diamond deduplication; `imported-name-shadowing.fw` checks a
+local term binder shadowing an imported prelude identifier, and
+`canonical-import-main.fw` covers equivalent direct import paths.
 
 Origin maps are compilation-session-local, like expansion and fresh-name state.
 This provenance work does not change the string-based internal identity scheme
