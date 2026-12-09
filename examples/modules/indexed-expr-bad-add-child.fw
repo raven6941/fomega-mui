@@ -1,0 +1,7 @@
+(module
+  (import "indexed-expr-lib.fw")
+  (def bad-add (tapp Expr Nat)
+    (app
+      (app addNode (app boolLit true))
+      (app intLit one)))
+  (main true))
