@@ -250,6 +250,45 @@ let rec eval = function
   | TyLam (x,k,e) -> TyLam (x,k,eval e)
   | Var _ as v -> v
 
+exception Evaluation_fuel_exhausted
+
+(* Fuel counts evaluator visits to term nodes, including visits after
+   substitution. This bounds diverging fixpoints and large compile-time runs. *)
+let eval_with_fuel fuel term =
+  let rec run fuel term =
+    if fuel <= 0 then raise Evaluation_fuel_exhausted;
+    let fuel = fuel - 1 in
+    match term with
+    | App (f, a) ->
+        let f', fuel = run fuel f in
+        let a', fuel = run fuel a in
+        (match f' with
+         | Lam (x, _, body) -> run fuel (subst_term x a' body)
+         | _ -> App (f', a'), fuel)
+    | TyApp (f, a) ->
+        let f', fuel = run fuel f in
+        (match f' with
+         | TyLam (x, _, body) -> run fuel (subst_term_ty x a body)
+         | _ -> TyApp (f', a), fuel)
+    | Fold (f, a, e) ->
+        let e', fuel = run fuel e in
+        Fold (f, a, e'), fuel
+    | Unfold (f, a, e) ->
+        let e', fuel = run fuel e in
+        (match e' with
+         | Fold (f', a', payload) when type_equal f f' && type_equal a a' ->
+             run fuel payload
+         | _ -> Unfold (f, a, e'), fuel)
+    | Lam (x, ty, body) ->
+        let body', fuel = run fuel body in
+        Lam (x, ty, body'), fuel
+    | TyLam (x, k, body) ->
+        let body', fuel = run fuel body in
+        TyLam (x, k, body'), fuel
+    | Var _ as value -> value, fuel
+  in
+  fst (run fuel term)
+
 (* Weak-head reduction leaves lambda bodies and arguments untouched until
    they are demanded. This is necessary for executing recursive object-
    language programs built with the derived fixpoint operator. *)

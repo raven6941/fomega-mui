@@ -51,10 +51,10 @@ minimality or extensibility parity. Report those outcomes separately.
 
 | Criterion | Status | Current evidence |
 | --- | --- | --- |
-| Kernel minimality | Partial | OCaml Fωμi seed and CI exist; correspondence and completeness against the artifact still need review. |
-| Language minimality | Early fragment | A typed `let` over `Exp A` is library-defined; parsed examples cover returning the bound value, applying it to a closed argument, applying it under a new lambda, and shadowing the let name in that lambda. General expressions and other forms remain absent. |
+| Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds evaluation visits. Rule correspondence and completeness against the artifact still need review. |
+| Language minimality | Early fragment | A typed `let` over `Exp A` has a parsed but restricted bridge; conditional, pair, and `Maybe` encodings exist as libraries/test terms. General reader-defined forms, recursive `List`, and source declarations remain absent. |
 | Extensibility parity | Not demonstrated | The OCaml adapter recognizes the restricted surface shape and supplies the typed continuation; there is no public extension API or user/standard-library parity test. |
-| Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and a Church-encoded `LetSyntax` constructor/expander run as Fωμi terms; OCaml still parses, recognizes the `let` form, quotes its rhs, creates the continuation, and invokes the expander. |
+| Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and Church-encoded `LetSyntax`/conditional expanders run as Fωμi terms; the let bridge still parses, recognizes a restricted shape, quotes its rhs, creates the continuation, and invokes the expander in OCaml. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
 | Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. Object-language `betaStep` and `weakHeadV` now cover the artifact's term-application, type-application, and unfold-of-fold weak-head cases. CI checks type indices, app-to-abstraction classification for term/type applications, and unfold-of-fold reduction. The branch-by-branch Figure 13 correspondence is now recorded in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
@@ -93,7 +93,9 @@ The repository currently has an OCaml implementation of Fωμi's core forms:
 Fω kinds and polymorphic terms, iso-recursive types, `fold`/`unfold`,
 `Typecase`, and derived `fix` syntax. It reads one S-expression term per file.
 `make test` exercises the identity, Typecase, and fixpoint examples, and GitHub
-Actions runs those checks on pushes and pull requests.
+Actions runs those checks on pushes and pull requests. The CLI offers opt-in
+fuel-bounded full evaluation (`--fuel STEPS`) and CI verifies that the
+diverging derived fixpoint reports exhaustion.
 
 This is only the bootstrap seed. The main research contribution has not yet
 been reproduced: a typed self-representation, operations on that
@@ -185,6 +187,13 @@ implement the smallest enabling change and record its effect on the trusted
 feature boundary.
 
 ### 0. Stabilize the OCaml seed
+
+**Progress:** Full β-reduction remains the default strategy. The CLI now offers
+`--fuel STEPS` for an explicit bound on evaluator node visits, including work
+after substitution; CI checks a terminating identity under a budget and checks
+that the derived divergent fixpoint reports exhaustion. The default invocation
+can still diverge by design. Source spans, structured parser errors, and a
+checker/evaluator correspondence audit remain open.
 
 **Work**
 

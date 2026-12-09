@@ -19,6 +19,14 @@ if grep -Fq '=>' "$tmp/fixpoint.out"; then
   exit 1
 fi
 
+"$root/bootstrap" --fuel 1000 "$root/examples/identity.fw" >"$tmp/fuel-identity.out"
+grep -Fq '=> (lambda (x : (forall X:*. X)) x)' "$tmp/fuel-identity.out"
+if "$root/bootstrap" --fuel 50 "$root/examples/fixpoint.fw" >"$tmp/fuel-fix.out" 2>"$tmp/fuel-fix.err"; then
+  echo 'fuel-bounded fixpoint unexpectedly terminated' >&2
+  exit 1
+fi
+grep -Fq 'evaluation fuel exhausted' "$tmp/fuel-fix.err"
+
 "$root/bootstrap" "$root/examples/capture-term.fw" >"$tmp/capture-term.out"
 grep -Fq '=> (lambda (y : (forall A:*. A)) (lambda (y_0 : (forall A:*. A)) y))' "$tmp/capture-term.out"
 

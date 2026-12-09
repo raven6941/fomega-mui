@@ -31,7 +31,14 @@ make
 ```
 
 Evaluation uses full β-reduction and therefore may not terminate for programs
-using `fix`. `--check` checks a program without evaluating it.
+using `fix`. `--check` checks a program without evaluating it. Use
+`--fuel STEPS FILE` to bound full evaluation. The budget counts visited term
+nodes, including work after substitution, and reports a fuel error when it
+reaches zero. For example:
+
+```sh
+./bootstrap --fuel 50 examples/fixpoint.fw
+```
 
 OCaml 5.4.1 is installed under `/workspace/.local`.
 
