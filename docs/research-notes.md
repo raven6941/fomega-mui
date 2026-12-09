@@ -115,10 +115,18 @@ The negative regression supplies a valid `Exp (Bool -> Bool)` value with the
 claimed source index `Bool` and checks for the guard's specific rejection.
 
 This is a host-side quotation algorithm that emits and checks an
-object-language representation. It is not the paper's object-language
-quotation operation or evaluator, and it does not show that every well-typed
-term has a representation. The host checker and traversal remain privileged
-bootstrap steps; the representation constructors and `isAbs` run in Fωμi.
+object-language representation. The dissertation's §3.5 quoter is also a
+meta-level operation: its judgment maps a typing derivation `Γ ⊢ e : T` to a
+pre-representation, then abstracts over the designated variable family to
+produce `Exp T` (Figure 3.12 in [Brown and Palsberg's dissertation](https://escholarship.org/content/qt6rn6t4n7/qt6rn6t4n7.pdf?v=lg)). It is not an object-language quote function.
+The current bridge is an AST-guided analogue with an executable result-index
+check, but does not yet reproduce the derivation rules one by one or generate
+the `IsAll`, `StripAll`, `UnderAll`, and `Inst` witnesses for every kind. The
+host checker and traversal remain bootstrap steps; representation constructors
+and `isAbs` run in Fωμi. The correctness target is Theorem 3.5.1: every closed
+well-typed source term has a closed well-typed `Exp T` representation. The
+CI tests check this property for the exercised closed and context-parameterized
+examples; they are regressions, not a proof of the theorem.
 
 ## Core prerequisite found while extending `Exp`
 
@@ -136,8 +144,11 @@ a bound variable with the same spelling on the other side. `alpha_equal` now
 checks both binding environments, with regressions for that case and for
 nested shadowing. These cases pass in `make test`.
 
-Object-language quotation from source derivations remains unimplemented. The
+The derivation-guided quoter's arbitrary-kind witness generation remains
+incompletely reproduced by the current kind-`*` host bridge. The
 weak-head evaluator covers application, type application, and unfold-of-fold
 redexes; the Figure 13 branch correspondence and bootstrap boundary are recorded
-in `docs/artifact-comparison.md`. Next add object-language quotation, then
-expand the library-defined data and extension experiments.
+in `docs/artifact-comparison.md`. The next representation work is to compare the
+host bridge with Figure 3.12's typing-derivation quoter and extend witness
+generation to arbitrary quantifier kinds; then continue the library-defined
+data and extension experiments.
