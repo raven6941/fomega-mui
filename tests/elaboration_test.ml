@@ -13,6 +13,11 @@ let expect_rejected label f =
   | () -> failwith (label ^ " was accepted")
   | exception Calculus.Error _ -> ()
 
+let expect_type label actual expected =
+  if not (Calculus.type_equal actual expected) then
+    failwith (label ^ ": expected " ^ Syntax.string_of_ty expected
+      ^ ", got " ^ Syntax.string_of_ty (Calculus.normalize actual))
+
 let () =
   let identity = Lam ("x", bool_ty, Var "x") in
   Calculus.check [] [] identity (arrow bool_ty bool_ty);
@@ -42,4 +47,26 @@ let () =
   expect_rejected "wrong fold payload" (fun () ->
     Calculus.check [] [] (Fold (recursive_operator, bool_ty, bool_term true))
       recursive_type);
-  print_endline "Expected-type checking for term/type abstractions and folds passed."
+  let arr_handler = TLam ("A", Star, TLam ("B", Star, TVar "A")) in
+  let identity_type = TLam ("A", Star, TVar "A") in
+  let recursive_handler = TLam ("F", Calculus.mu_operator_kind,
+      TLam ("A", Star, bool_ty)) in
+  expect_type "Typecase arrow reduction"
+    (Typecase (arr_handler, identity_type, identity_type, recursive_handler,
+      arrow bool_ty bool_ty)) bool_ty;
+  let capture_avoiding_typecase = Typecase (arr_handler, identity_type,
+      TLam ("A", Star, TVar "Y"), recursive_handler,
+      Forall ("Y", Star, TVar "X")) in
+  expect_type "Typecase universal capture avoidance"
+    capture_avoiding_typecase (Forall ("Fresh", Star, TVar "Y"));
+  if Calculus.type_equal (Calculus.normalize capture_avoiding_typecase)
+      (Forall ("Y", Star, TVar "Y")) then
+    failwith "Typecase universal reduction captured a free variable";
+  expect_type "Typecase recursive reduction"
+    (Typecase (arr_handler, identity_type, identity_type, recursive_handler,
+      TMu (recursive_operator, bool_ty))) bool_ty;
+  let unmatched_typecase = Typecase (arr_handler, identity_type,
+      identity_type, recursive_handler, TVar "Unmatched") in
+  expect_type "Typecase nonmatching fallback" unmatched_typecase
+    unmatched_typecase;
+  print_endline "Expected-type checking and Typecase arrow/universal/recursive reductions passed."
