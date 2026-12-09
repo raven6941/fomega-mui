@@ -1,0 +1,10 @@
+(module
+  (import "prelude.fw")
+  (syntax with-fresh
+    (with-fresh $body)
+    (app (lam ((fresh temp) Bool) $body) choose-true))
+  (main
+    (tlam (A *)
+      (with-fresh (with-fresh choose-true))))
+
+)
