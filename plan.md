@@ -370,9 +370,13 @@ composes the `if` expander with a false default. CI covers true/false outcomes
 and rejects non-Boolean conditions and mismatched branches. `--trace-expansion`
 exposes the checked path. `--expansion-fuel` bounds each object-language
 reduction used to compare generated representations, with CLI tests for
-exhaustion and negative budgets. The runtime still executes host-lowered core
-because an object-language unquoter is missing; nested and module-local syntax
-dispatch and direct execution of generated `Exp` remain open.
+exhaustion and negative budgets. Closed expression positions now recursively
+dispatch `if`, `when`, and supported `let` forms, with demos for nested
+conditionals, a macro in a `let` rhs, and a macro in an application argument.
+The adapter rejects extension forms beneath `lam`/`tlam` and does not dispatch
+module-local syntax. The runtime still executes host-lowered core because an
+object-language unquoter is missing; direct execution of generated `Exp`
+remains open.
 
 Before designing a general macro API, establish the smallest end-to-end path
 for an Fωμi program to participate in expansion. Keep the reader and trusted

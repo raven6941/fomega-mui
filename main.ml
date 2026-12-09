@@ -20,8 +20,14 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
          | Some result -> result.Surface_expansion.core_program,
              result.Surface_expansion.result_type, Some result.Surface_expansion.form
          | None ->
-             let term = Parser.term syntax in
-             term, Calculus.type_of [] [] term, None)
+             let term, result_type, nested_expansion = Surface_expansion.compile_closed
+                 ~fuel:(Option.value expansion_fuel ~default:1_000_000)
+                 filename syntax in
+             let expansion_form =
+               if nested_expansion
+               then Some "nested" else None
+             in
+             term, result_type, expansion_form)
   in
   let ty = Calculus.normalize ty in
   Printf.printf "%s : %s\n" (string_of_term t) (string_of_ty ty);

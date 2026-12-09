@@ -1,0 +1,6 @@
+(lam (unused Bool)
+  (if
+    (tlam (C *) (lam (yes C) (lam (no C) yes)))
+    (tlam (C *) (lam (yes C) (lam (no C) yes)))
+    (tlam (C *) (lam (yes C) (lam (no C) no))))
+)
