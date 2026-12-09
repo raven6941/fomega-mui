@@ -84,6 +84,62 @@ let rec scope_quotation ty_names = function
       RUnfoldTerm (scope_ty ty_names family, scope_ty ty_names index,
         scope_quotation ty_names body)
 
+let rec ref_subst_type target replacement = function
+  | RVar (Free name) when name = target -> replacement
+  | RVar _ as ty -> ty
+  | RArrow (domain, codomain) ->
+      RArrow (ref_subst_type target replacement domain,
+        ref_subst_type target replacement codomain)
+  | RForall (kind, body) ->
+      RForall (kind, ref_subst_type target replacement body)
+  | RTLam (kind, body) -> RTLam (kind, ref_subst_type target replacement body)
+  | RTApp (fn, arg) -> RTApp (ref_subst_type target replacement fn,
+      ref_subst_type target replacement arg)
+  | RTMu (family, index) -> RTMu (ref_subst_type target replacement family,
+      ref_subst_type target replacement index)
+  | RTypecase (arr, out, inside, rec_case, ty) ->
+      RTypecase (ref_subst_type target replacement arr,
+        ref_subst_type target replacement out,
+        ref_subst_type target replacement inside,
+        ref_subst_type target replacement rec_case,
+        ref_subst_type target replacement ty)
+  | (RMuOp | RTypecaseOp) as operator -> operator
+
+let rec ref_subst_term target replacement = function
+  | RBoundTerm _ as term -> term
+  | RFreeTerm name when name = target -> replacement
+  | RFreeTerm _ as term -> term
+  | RLamTerm (ty, body) -> RLamTerm (ty, ref_subst_term target replacement body)
+  | RAppTerm (fn, arg) -> RAppTerm (ref_subst_term target replacement fn,
+      ref_subst_term target replacement arg)
+  | RTyLamTerm (kind, body) ->
+      RTyLamTerm (kind, ref_subst_term target replacement body)
+  | RTyAppTerm (fn, ty) -> RTyAppTerm (ref_subst_term target replacement fn, ty)
+  | RFoldTerm (family, index, body) ->
+      RFoldTerm (family, index, ref_subst_term target replacement body)
+  | RUnfoldTerm (family, index, body) ->
+      RUnfoldTerm (family, index, ref_subst_term target replacement body)
+
+let rec ref_subst_term_types target replacement = function
+  | RBoundTerm _ | RFreeTerm _ as term -> term
+  | RLamTerm (ty, body) ->
+      RLamTerm (ref_subst_type target replacement ty,
+        ref_subst_term_types target replacement body)
+  | RAppTerm (fn, arg) -> RAppTerm (ref_subst_term_types target replacement fn,
+      ref_subst_term_types target replacement arg)
+  | RTyLamTerm (kind, body) ->
+      RTyLamTerm (kind, ref_subst_term_types target replacement body)
+  | RTyAppTerm (fn, ty) -> RTyAppTerm (ref_subst_term_types target replacement fn,
+      ref_subst_type target replacement ty)
+  | RFoldTerm (family, index, body) ->
+      RFoldTerm (ref_subst_type target replacement family,
+        ref_subst_type target replacement index,
+        ref_subst_term_types target replacement body)
+  | RUnfoldTerm (family, index, body) ->
+      RUnfoldTerm (ref_subst_type target replacement family,
+        ref_subst_type target replacement index,
+        ref_subst_term_types target replacement body)
+
 let check_alpha_case context left right =
   let expected = scope_ty [] left = scope_ty [] right in
   let actual = Calculus.alpha_equal [] left right in
@@ -138,6 +194,53 @@ let () =
       failwith ("host quotation differs from independent nameless model: " ^
         string_of_term term)
   ) terms;
+  let substitution_sources = terms @ List.map (fun ty ->
+    Lam ("input", ty, App (Var "f", Var "input"))) generated_types in
+  let term_replacements = [Var "input"; Lam ("z", TVar "Free", Var "z");
+    TyLam ("A", Star, Lam ("v", TVar "A", Var "v"))] in
+  List.iter (fun source -> List.iter (fun target ->
+    List.iter (fun replacement ->
+      let expected = ref_subst_term target
+          (scope_term [] [] replacement) (scope_term [] [] source) in
+      let actual = Calculus.subst_term target replacement source
+          |> scope_term [] [] in
+      if actual <> expected then
+        failwith ("term substitution disagrees with nameless model: " ^
+          string_of_term source)
+    ) term_replacements
+  ) ["x"; "input"; "f"; "missing"]) substitution_sources;
+  let type_replacements = [TVar "Fresh"; Arrow (TVar "A", TVar "Fresh")] in
+  List.iter (fun source -> List.iter (fun target ->
+    List.iter (fun replacement ->
+      let expected = ref_subst_term_types target
+          (scope_ty [] replacement) (scope_term [] [] source) in
+      let actual = Calculus.subst_term_ty target replacement source
+          |> scope_term [] [] in
+      if actual <> expected then
+        failwith ("type substitution in terms disagrees with nameless model: " ^
+          string_of_term source)
+    ) type_replacements
+  ) ["A"; "C"; "Free"]) substitution_sources;
+  List.iter (fun source -> List.iter (fun target ->
+    List.iter (fun replacement ->
+      let expected = ref_subst_type target (scope_ty [] replacement)
+          (scope_ty [] source) in
+      let actual = Calculus.subst_ty target replacement source |> scope_ty [] in
+      if actual <> expected then
+        failwith ("type substitution disagrees with nameless model: " ^
+          string_of_ty source)
+    ) type_replacements
+  ) ["A"; "X"; "Free"]) generated_types;
+  List.iter (fun ty ->
+    let value = Lam ("value", ty, Var "value") in
+    let value_type = Arrow (ty, ty) in
+    let redex = App (Lam ("argument", value_type, Var "argument"), value) in
+    let before = Calculus.type_of context [] redex in
+    let after = Calculus.type_of context [] (Calculus.eval_weak_head redex) in
+    if not (Calculus.type_equal before after) then
+      failwith ("bounded generated beta step failed preservation: " ^
+        string_of_term redex)
+  ) generated_types;
   let kind_context = ["A",Star; "B",Star; "Free",Star] in
   let generated_open_terms = List.concat_map (fun ty ->
     let identity = Lam ("x",ty,Var "x") in
