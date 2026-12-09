@@ -667,8 +667,10 @@ chain is reproducible from a documented seed.
 
 ## Near-term next actions
 
-1. Compare each `weakHeadV` branch and reduction strategy against
-   `WeakHeadNormalForm.fw`; add missing branch and non-redex regressions.
+1. **Complete.** Compare each `weakHeadV` branch and reduction strategy
+   against `WeakHeadNormalForm.fw`; CI now directly checks retention of
+   variables, term abstractions, type abstractions, and folds, plus preservation
+   of a non-redex application.
 2. Compare `quote_exp_in_context` with the derivation-guided quoter in §3.5
    case by case, then broaden tests for Theorem 3.5.1's typed representation
    property.
