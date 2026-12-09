@@ -65,6 +65,7 @@ let () =
     failwith "List eliminator failed to select the nil case";
   ignore (check "object-language matchTAbs" match_t_abs);
   ignore (check "object-language Exp size fold" size_exp);
+  ignore (check "object-language Exp normal-form predicate" normal_form_exp);
   ignore (check "object-language matchFold" match_fold);
   ignore (check "object-language recursive weak-head evaluator" weak_head);
   ignore (check "object-language eqApp" eq_app);
@@ -801,4 +802,22 @@ let () =
   if exact_size_two <> bool_term true then
     failwith ("object-language Exp size did not count identity as two nodes: "
       ^ string_of_term exact_size_two);
-  print_endline "matchExp, matchAbs, Exp size, typed application elaboration, library let/if/when, Church pair, iso-recursive Maybe/List, seven Exp cases, quotation, and isAbs checks passed."
+  let check_normality label source expected =
+    let source_ty = Calculus.type_of [] [] source in
+    let represented = quote_exp source in
+    let result = App (TyApp (normal_form_exp, source_ty), represented) in
+    if observe_bool result <> bool_term expected then
+      failwith ("object-language Exp normal-form check failed for " ^ label)
+  in
+  let redex_under_abs = Lam ("normal-outer", base,
+      App (source_identity, Var "normal-outer")) in
+  List.iter (fun (label, source, expected) ->
+    check_normality label source expected
+  ) ["identity", source_identity, true;
+     "application redex", source_application, false;
+     "polymorphic identity", source_poly_identity, true;
+     "type-application redex", source_type_application, false;
+     "redex beneath abstraction", redex_under_abs, false;
+     "fold", source_fold, true;
+     "unfold-of-fold redex", source_unfold, false];
+  print_endline "matchExp, matchAbs, Exp size and normal-form analysis, typed application elaboration, library let/if/when, Church pair, iso-recursive Maybe/List, seven Exp cases, quotation, and isAbs checks passed."

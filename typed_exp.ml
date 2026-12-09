@@ -1362,6 +1362,119 @@ let is_app_at v a representation =
     [var_handler; abs_handler; app_handler; tabs_handler;
      tapp_handler; fold_handler; unfold_handler]
 
+let exp_bool_not = Lam ("exp-bool-not", bool_ty,
+    TyLam ("ExpNotC", Star,
+      Lam ("exp-not-yes", TVar "ExpNotC",
+        Lam ("exp-not-no", TVar "ExpNotC",
+          apps (TyApp (Var "exp-bool-not", TVar "ExpNotC"))
+            [Var "exp-not-no"; Var "exp-not-yes"]))))
+
+let exp_bool_and = Lam ("exp-bool-left", bool_ty,
+    Lam ("exp-bool-right", bool_ty,
+      apps (TyApp (Var "exp-bool-left", bool_ty))
+        [Var "exp-bool-right"; bool_term false]))
+
+let is_tabs_at v a representation =
+  let handler = Lam ("tabs-test-isAll", is_all_ty a,
+      Lam ("tabs-test-strip", strip_all_ty a,
+        Lam ("tabs-test-under", under_all_ty a,
+          Lam ("tabs-test-body", all_ty id_op (pexp_family v) a,
+            bool_term true)))) in
+  apps (tyapps match_t_abs [v; a; bool_ty])
+    [representation; bool_term false; handler]
+
+let is_fold_at v a representation =
+  let handler = TyLam ("IsFoldF", kmuop,
+      TyLam ("IsFoldA", Star,
+        Lam ("is-fold-equality",
+          eq_ty (TMu (TVar "IsFoldF", TVar "IsFoldA")) a,
+          Lam ("is-fold-body",
+            pexp_ty v (mu_unfolded (TVar "IsFoldF") (TVar "IsFoldA")),
+            bool_term true)))) in
+  apps (tyapps match_fold [v; a; bool_ty])
+    [representation; bool_term false; handler]
+
+(* A recursive object-language predicate for β/Type-β/fold-unfold normality
+   of a closed Exp. It recursively checks children and excludes the three
+   corresponding head redexes. *)
+let normal_form_pexp =
+  let v = constant_op bool_ty and a = TVar "NormalA" in
+  let normal_type = Forall ("NormalA", Star,
+      arrow (pexp_ty v (TVar "NormalA")) bool_ty) in
+  let self = Var "normal-self" in
+  let normal_at ty representation = App (TyApp (self, ty), representation) in
+  let conjunction left right = App (App (exp_bool_and, left), right) in
+  let negation value = App (exp_bool_not, value) in
+  let on_var = Lam ("normal-variable", TApp (v, a), bool_term true) in
+  let on_abs = TyLam ("NormalA1", Star,
+      TyLam ("NormalA2", Star,
+        Lam ("normal-abs-equality",
+          eq_ty (arrow (TVar "NormalA1") (TVar "NormalA2")) a,
+          Lam ("normal-abs-body",
+            arrow (pexp_ty v (TVar "NormalA1"))
+              (pexp_ty v (TVar "NormalA2")),
+            normal_at (TVar "NormalA2")
+              (App (Var "normal-abs-body",
+                make_var v (TVar "NormalA1") (bool_term false))))))) in
+  let on_app = TyLam ("NormalArg", Star,
+      Lam ("normal-app-function",
+        pexp_ty v (arrow (TVar "NormalArg") a),
+        Lam ("normal-app-argument", pexp_ty v (TVar "NormalArg"),
+          let fn = Var "normal-app-function" and arg = Var "normal-app-argument" in
+          conjunction (negation (is_abs_at v (arrow (TVar "NormalArg") a) fn))
+            (conjunction (normal_at (arrow (TVar "NormalArg") a) fn)
+              (normal_at (TVar "NormalArg") arg))))) in
+  let on_tabs = Lam ("normal-tabs-isAll", is_all_ty a,
+      Lam ("normal-tabs-strip", strip_all_ty a,
+        Lam ("normal-tabs-under", under_all_ty a,
+          Lam ("normal-tabs-body", all_ty id_op (pexp_family v) a,
+            let map_normal = TyLam ("NormalMapX", Star,
+                Lam ("normal-map-expression", pexp_ty v (TVar "NormalMapX"),
+                  normal_at (TVar "NormalMapX") (Var "normal-map-expression"))) in
+            let mapped = apps
+                (tyapps (Var "normal-tabs-under")
+                  [pexp_family v; constant_op bool_ty])
+                [map_normal; Var "normal-tabs-body"] in
+            App (TyApp (Var "normal-tabs-strip", bool_ty), mapped))))) in
+  let on_tapp = TyLam ("NormalTApp", Star,
+      Lam ("normal-tapp-isAll", is_all_ty (TVar "NormalTApp"),
+        Lam ("normal-tapp-inst", inst_ty (TVar "NormalTApp") a,
+          Lam ("normal-tapp-body", pexp_ty v (TVar "NormalTApp"),
+            let body = Var "normal-tapp-body" in
+            conjunction (negation (is_tabs_at v (TVar "NormalTApp") body))
+              (normal_at (TVar "NormalTApp") body))))) in
+  let on_fold = TyLam ("NormalFoldF", kmuop,
+      TyLam ("NormalFoldA", Star,
+        Lam ("normal-fold-equality",
+          eq_ty (TMu (TVar "NormalFoldF", TVar "NormalFoldA")) a,
+          Lam ("normal-fold-body",
+            pexp_ty v (mu_unfolded (TVar "NormalFoldF") (TVar "NormalFoldA")),
+            normal_at
+              (mu_unfolded (TVar "NormalFoldF") (TVar "NormalFoldA"))
+              (Var "normal-fold-body"))))) in
+  let on_unfold = TyLam ("NormalUnfoldF", kmuop,
+      TyLam ("NormalUnfoldA", Star,
+        Lam ("normal-unfold-equality",
+          eq_ty (mu_unfolded (TVar "NormalUnfoldF") (TVar "NormalUnfoldA")) a,
+          Lam ("normal-unfold-body",
+            pexp_ty v (TMu (TVar "NormalUnfoldF", TVar "NormalUnfoldA")),
+            let body = Var "normal-unfold-body" in
+            conjunction (negation
+              (is_fold_at v (TMu (TVar "NormalUnfoldF", TVar "NormalUnfoldA")) body))
+              (normal_at (TMu (TVar "NormalUnfoldF", TVar "NormalUnfoldA")) body))))) in
+  let matcher = App (TyApp (TyApp (match_exp, v), a), Var "normal-expression") in
+  let folded = apps (TyApp (matcher, bool_ty))
+      [on_var; on_abs; on_app; on_tabs; on_tapp; on_fold; on_unfold] in
+  Parser.fix_term normal_type
+    (Lam ("normal-self", normal_type,
+      TyLam ("NormalA", Star,
+        Lam ("normal-expression", pexp_ty v a, folded))))
+
+let normal_form_exp = TyLam ("NormalA", Star,
+    Lam ("normal-exp", exp_ty (TVar "NormalA"),
+      App (TyApp (normal_form_pexp, TVar "NormalA"),
+        TyApp (Var "normal-exp", constant_op bool_ty))))
+
 let is_abs =
   let v = TLam ("X", Star, bool_ty) in
   TyLam ("A", Star,
