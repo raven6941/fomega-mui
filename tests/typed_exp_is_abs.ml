@@ -517,7 +517,9 @@ let make_unfold v f a body =
    The generated constructors and witnesses are Fωμi terms; this traversal is
    still host-side bootstrap code, not an object-language quote procedure. *)
 let quote_exp term =
-  let _source_ty = Calculus.type_of [] [] term in
+  let source_ty = Calculus.type_of [] [] term in
+  if Calculus.kind_of [] source_ty <> Star then
+    failwith "quote_exp expects a term whose type has kind *";
   let forbidden = Calculus.free_term_vars term in
   let fresh depth =
     let rec choose n =
@@ -582,7 +584,14 @@ let quote_exp term =
   in
   if Calculus.free_term_vars term <> [] then
     failwith "quote_exp expects a closed source term";
-  TyLam ("V", kstarfun, quote_p (TVar "V") [] [] [] 0 term)
+  let represented =
+    TyLam ("V", kstarfun, quote_p (TVar "V") [] [] [] 0 term)
+  in
+  let represented_ty = Calculus.type_of [] [] represented in
+  let expected_ty = exp_ty source_ty in
+  if not (Calculus.type_equal represented_ty expected_ty) then
+    failwith "quotation produced an Exp value at the wrong type index";
+  represented
 
 let identity_repr v a =
   make_abs v a a (Lam ("x", pexp_ty v a, Var "x"))
