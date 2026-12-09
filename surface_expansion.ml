@@ -253,6 +253,53 @@ let expand_if_under_lambda ?(fuel = 1_000_000) ?expected_type label syntax =
   verified_result ~fuel label "if-under-lambda" core_program function_ty
     object_expansion
 
+let expand_when_under_lambda ?(fuel = 1_000_000) ?expected_type label syntax =
+  let name, annotation, condition_syntax, body_syntax =
+    match syntax with
+    | EList [EAtom "lam"; EList [EAtom name; annotation];
+        EList [EAtom "when"; condition; body]] ->
+        name, annotation, condition, body
+    | _ -> failwith (label ^ ": expected a lambda whose body is a when form")
+  in
+  let arg_ty = Parser.ty annotation in
+  if Calculus.kind_of [] arg_ty <> Star then
+    failwith (label ^ ": lambda parameter type must have kind *");
+  let context = [name, arg_ty] in
+  let compile_open syntax =
+    let term = Parser.term syntax in
+    term, Calculus.type_of [] context term
+  in
+  let condition, condition_ty = compile_open condition_syntax in
+  let body, body_ty = compile_open body_syntax in
+  if not (Calculus.type_equal condition_ty bool_ty) then
+    failwith (label ^ ": when condition must have type Bool");
+  if not (Calculus.type_equal body_ty bool_ty) then
+    failwith (label ^ ": when body must have type Bool");
+  let function_ty = Arrow (arg_ty, bool_ty) in
+  (match expected_type with
+   | Some expected when not (Calculus.type_equal expected function_ty) ->
+       failwith (label ^ ": expanded lambda does not have the expected type")
+   | _ -> ());
+  let core_program = Lam (name, arg_ty,
+    App (App (TyApp (condition, bool_ty), body), bool_term false)) in
+  let v = TVar "WhenOpenV" in
+  let open_operand source_term =
+    match source_term with
+    | Var variable when variable = name -> Var name
+    | _ when Calculus.free_term_vars source_term = [] ->
+        TyApp (quote_exp source_term, v)
+    | _ ->
+        failwith (label ^ ": this binder-aware slice supports only the bound variable or closed operands")
+  in
+  let condition_repr = open_operand condition
+  and body_repr = open_operand body in
+  let body_repr = apps (tyapps when_pexp [v]) [condition_repr; body_repr] in
+  let object_expansion = TyLam ("WhenOpenV", kstarfun,
+    make_abs (TVar "WhenOpenV") arg_ty bool_ty
+      (Lam (name, pexp_ty (TVar "WhenOpenV") arg_ty, body_repr))) in
+  verified_result ~fuel label "when-under-lambda" core_program function_ty
+    object_expansion
+
 let expand_when ?(fuel = 1_000_000) label syntax =
   let condition_syntax, body_syntax = match syntax with
     | EList [EAtom "when"; condition; body] -> condition, body
@@ -330,6 +377,11 @@ let compile_closed_impl fuel label expected_type syntax =
             EList (EAtom "if" :: _ as if_form)]
           when contains_surface_extension (EList if_form) ->
             let result = expand_if_under_lambda ~fuel ?expected_type label syntax in
+            result.core_program, true
+        | EList [EAtom "lam"; EList [_; _];
+            EList (EAtom "when" :: _ as when_form)]
+          when contains_surface_extension (EList when_form) ->
+            let result = expand_when_under_lambda ~fuel ?expected_type label syntax in
             result.core_program, true
         | EList [EAtom "app"; fn; arg] ->
             let fn, fn_type, fn_expanded = compile_closed ~fuel label fn in

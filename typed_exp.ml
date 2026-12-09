@@ -1257,6 +1257,17 @@ let if_pexp =
             let choose_then = make_app v a (arrow a a) choose (Var "if-then-pexp") in
             make_app v a a choose_then (Var "if-else-pexp"))))))
 
+(* [when] is an object-language composition of [if_pexp] with the closed
+   Church-false representation; it adds no privileged case to the worker. *)
+let when_pexp =
+  let false_exp = quote_exp (bool_term false) in
+  TyLam ("WhenPExpV", kstarfun,
+    Lam ("when-condition-pexp", pexp_ty (TVar "WhenPExpV") bool_ty,
+      Lam ("when-body-pexp", pexp_ty (TVar "WhenPExpV") bool_ty,
+        apps (tyapps if_pexp [bool_ty; TVar "WhenPExpV"])
+          [Var "when-condition-pexp"; Var "when-body-pexp";
+           TyApp (false_exp, TVar "WhenPExpV")])))
+
 let if_exp =
   TyLam ("IfExpandA", Star,
     Lam ("if-cond-exp", exp_ty bool_ty,
