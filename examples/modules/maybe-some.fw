@@ -1,0 +1,10 @@
+(module
+  (import "maybe-lib.fw")
+  (main
+    (app
+      (app
+        (app
+          (tapp (tapp caseMaybe Bool) Bool)
+          (app (tapp some Bool) true))
+        false)
+      (lam (x Bool) x))))

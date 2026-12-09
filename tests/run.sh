@@ -49,6 +49,13 @@ fi
 "$root/bootstrap" --fuel 1000 "$root/examples/modules/shadowing.fw" >"$tmp/module-shadow.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/module-shadow.out"
 
+"$root/bootstrap" --fuel 1000 "$root/examples/modules/maybe-some.fw" >"$tmp/module-maybe-some.out"
+grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/module-maybe-some.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/module-maybe-some.out"
+"$root/bootstrap" --fuel 1000 "$root/examples/modules/maybe-none.fw" >"$tmp/module-maybe-none.out"
+grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/module-maybe-none.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/module-maybe-none.out"
+
 expect_module_failure() {
   file=$1
   expected=$2
