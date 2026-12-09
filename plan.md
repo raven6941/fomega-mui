@@ -118,7 +118,8 @@ object-language `isAbs`, and a recursive weak-head self-evaluator now executes
 in the bootstrap. CI covers its application, type-application, and
 unfold-of-fold redexes, and the branch structure has been compared with Figure
 13 of `WeakHeadNormalForm.fw`. A checked OCaml bridge quotes closed core terms
-into `Exp A`; object-language quotation remains future work.
+into `Exp A` and open terms under explicit term contexts into
+`∀V. V A₁ -> ... -> PExp V B`; object-language quotation remains future work.
 
 ## Architecture to investigate
 
@@ -259,8 +260,9 @@ in [`docs/research-notes.md`](docs/research-notes.md). Closed and open
 host-checked nameless quotation are CI-tested baselines. An object-language
 `Exp A` port with all seven constructors and equality/quantified-type witnesses
 typechecks and executes in CI. A host-side checked quotation bridge emits
-`Exp A` values for closed core terms and checks each emitted value with the
-trusted checker against its source type index. A negative regression passes a
+`Exp A` values for closed core terms and context-parameterized `PExp V B`
+representations for open terms. It checks each emitted value with the trusted
+checker against its source type index. A negative regression passes a
 valid representation with a deliberately wrong claimed index and checks that
 the guard rejects it. This is not the paper's
 object-language quotation. The evaluator portion is now reproduced as a branch-corresponding weak-head
