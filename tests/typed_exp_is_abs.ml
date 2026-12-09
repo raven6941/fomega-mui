@@ -259,6 +259,35 @@ let () =
      not (quotation_alpha_equal (quote_exp compiled_when)
        (quote_exp under_when.Surface_expansion.core_program)) then
     failwith "surface compilation did not dispatch the binder-aware when expander";
+  let run_nested_open_demo path cases =
+    let syntax = Parser.parse (read_file path) in
+    let result = Surface_expansion.expand_open_surface_under_lambda path syntax in
+    let expected_type = Arrow (bool_ty, Arrow (bool_ty, bool_ty)) in
+    if not (Calculus.type_equal result.Surface_expansion.result_type expected_type) ||
+       not (Calculus.type_equal
+         (check (path ^ " object expansion") result.Surface_expansion.object_expansion)
+         (exp_ty expected_type)) then
+      failwith (path ^ ": nested open expansion has the wrong result index");
+    List.iter (fun (first, second, expected) ->
+      let apply_bool result_ty expression input =
+        apps (tyapps typed_apply_exp [bool_ty; result_ty])
+          [expression; quote_exp input]
+      in
+      let once = apply_bool (Arrow (bool_ty, bool_ty))
+          result.Surface_expansion.object_expansion first in
+      let twice = apply_bool bool_ty once second in
+      if Surface_expansion.execute_object_boolean ~fuel:1_000_000 bool_ty twice
+          <> Some expected then
+        failwith (path ^ ": nested open extension produced the wrong Boolean result"))
+      cases
+  in
+  run_nested_open_demo "examples/nested-open-if.fw"
+    [bool_term true, bool_term false, bool_term true;
+     bool_term false, bool_term false, bool_term false];
+  run_nested_open_demo "examples/nested-open-when.fw"
+    [bool_term true, bool_term true, bool_term true;
+     bool_term true, bool_term false, bool_term false;
+     bool_term false, bool_term true, bool_term false];
   let compiled_open, compiled_open_ty, open_expanded =
     Surface_expansion.compile_closed "if-under-lambda" under_lambda_syntax in
   if not open_expanded || not (Calculus.type_equal compiled_open_ty function_ty) ||

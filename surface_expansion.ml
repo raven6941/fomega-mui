@@ -200,95 +200,94 @@ let expand_if ?(fuel = 1_000_000) ?expected_type label syntax =
   let core_program = App (App (TyApp (condition, result_type), yes), no) in
   verified_result ~fuel label "if" core_program result_type object_expansion
 
-(* First binder-aware expansion slice: the bound variable is supplied as the
-   abstraction's PExp argument and closed operands are quoted; the object-
-   language PExp worker builds the body without closing over a host AST. *)
-let expand_if_under_lambda ?(fuel = 1_000_000) ?expected_type label syntax =
-  let name, annotation, condition_syntax, yes_syntax, no_syntax =
+(* Compile the restricted open surface language recursively. Each source term
+   variable is paired with its PExp callback value, so nested term binders and
+   extension calls compose without closing over host AST nodes. *)
+let expand_open_surface_under_lambda ?(fuel = 1_000_000) ?expected_type label syntax =
+  (match syntax with
+   | EList (EAtom "lam" :: _) -> ()
+   | _ -> failwith (label ^ ": open surface expansion requires a term lambda"));
+  let v = TVar "OpenSurfaceV" in
+  let fresh_index = ref 0 in
+  let fresh_object_name context repr_env =
+    let forbidden = List.map fst context @
+      List.concat_map Calculus.free_term_vars (List.map snd repr_env) in
+    let rec choose () =
+      let candidate = "__surface" ^ string_of_int !fresh_index in
+      incr fresh_index;
+      if List.mem candidate forbidden then choose () else candidate
+    in choose ()
+  in
+  let require_bool label ty =
+    if not (Calculus.type_equal ty bool_ty) then
+      failwith (label ^ ": expected a Bool expression")
+  in
+  let rec compile context repr_env syntax =
     match syntax with
-    | EList [EAtom "lam"; EList [EAtom name; annotation];
-        EList [EAtom "if"; condition; yes; no]] ->
-        name, annotation, condition, yes, no
-    | _ -> failwith (label ^ ": expected a lambda whose body is an if form")
+    | EList [EAtom "lam"; EList [EAtom name; annotation]; body] ->
+        let argument_ty = Parser.ty annotation in
+        if Calculus.kind_of [] argument_ty <> Star then
+          failwith (label ^ ": lambda parameter type must have kind *");
+        let object_name = fresh_object_name ((name, argument_ty) :: context) repr_env in
+        let body_core, body_ty, body_repr =
+          compile ((name, argument_ty) :: context)
+            ((name, Var object_name) :: repr_env) body in
+        let core = Lam (name, argument_ty, body_core) in
+        let represented = make_abs v argument_ty body_ty
+            (Lam (object_name, pexp_ty v argument_ty, body_repr)) in
+        core, Arrow (argument_ty, body_ty), represented
+    | EList [EAtom "if"; condition; yes; no] ->
+        let condition_core, condition_ty, condition_repr = compile context repr_env condition in
+        let yes_core, yes_ty, yes_repr = compile context repr_env yes in
+        let no_core, no_ty, no_repr = compile context repr_env no in
+        require_bool "if condition" condition_ty;
+        if not (Calculus.type_equal yes_ty no_ty) then
+          failwith (label ^ ": if branches must have the same type");
+        let core = App (App (TyApp (condition_core, yes_ty), yes_core), no_core) in
+        let represented = apps (tyapps if_pexp [yes_ty; v])
+            [condition_repr; yes_repr; no_repr] in
+        core, yes_ty, represented
+    | EList [EAtom "when"; condition; body] ->
+        let condition_core, condition_ty, condition_repr = compile context repr_env condition in
+        let body_core, body_ty, body_repr = compile context repr_env body in
+        require_bool "when condition" condition_ty;
+        require_bool "when body" body_ty;
+        let core = App (App (TyApp (condition_core, bool_ty), body_core), bool_term false) in
+        let represented = apps (tyapps when_pexp [v]) [condition_repr; body_repr] in
+        core, bool_ty, represented
+    | EList [EAtom "app"; fn; arg] ->
+        let fn_core, fn_ty, fn_repr = compile context repr_env fn in
+        let arg_core, arg_ty, arg_repr = compile context repr_env arg in
+        (match Calculus.normalize fn_ty with
+         | Arrow (domain, codomain) when Calculus.type_equal domain arg_ty ->
+             App (fn_core, arg_core), codomain,
+             make_app v domain codomain fn_repr arg_repr
+         | Arrow (domain, _) ->
+             failwith (label ^ ": application argument has type " ^
+               string_of_ty arg_ty ^ ", expected " ^ string_of_ty domain)
+         | _ -> failwith (label ^ ": application function is not a function"))
+    | _ ->
+        let core =
+          try Parser.term syntax with
+          | Parser.Parse_error _ ->
+              failwith (label ^ ": unsupported open surface form in binder context")
+        in
+        let result_ty = Calculus.type_of [] context core in
+        core, result_ty, quote_pexp_in_context v context repr_env core
   in
-  let arg_ty = Parser.ty annotation in
-  if Calculus.kind_of [] arg_ty <> Star then
-    failwith (label ^ ": lambda parameter type must have kind *");
-  let context = [name, arg_ty] in
-  let compile_open syntax =
-    let term = Parser.term syntax in
-    term, Calculus.type_of [] context term
-  in
-  let condition, condition_ty = compile_open condition_syntax in
-  let yes, result_ty = compile_open yes_syntax in
-  let no, no_ty = compile_open no_syntax in
-  if not (Calculus.type_equal condition_ty bool_ty) then
-    failwith (label ^ ": if condition must have type Bool");
-  if not (Calculus.type_equal result_ty no_ty) then
-    failwith (label ^ ": if branches must have the same type");
-  let function_ty = Arrow (arg_ty, result_ty) in
+  let root_core, root_ty, root_repr = compile [] [] syntax in
   (match expected_type with
-   | Some expected when not (Calculus.type_equal expected function_ty) ->
+   | Some expected when not (Calculus.type_equal expected root_ty) ->
        failwith (label ^ ": expanded lambda does not have the expected type")
    | _ -> ());
-  let core_program = Lam (name, arg_ty,
-    App (App (TyApp (condition, result_ty), yes), no)) in
-  let v = TVar "IfOpenV" in
-  let open_operand source_term =
-    quote_pexp_in_context v context [name, Var name] source_term
-  in
-  let condition_repr = open_operand condition
-  and yes_repr = open_operand yes
-  and no_repr = open_operand no in
-  let body_repr = apps (tyapps if_pexp [result_ty; v])
-      [condition_repr; yes_repr; no_repr] in
-  let object_expansion = TyLam ("IfOpenV", kstarfun,
-    make_abs (TVar "IfOpenV") arg_ty result_ty
-      (Lam (name, pexp_ty (TVar "IfOpenV") arg_ty, body_repr))) in
-  verified_result ~fuel label "if-under-lambda" core_program function_ty
-    object_expansion
+  let object_expansion = TyLam ("OpenSurfaceV", kstarfun, root_repr) in
+  verified_result ~fuel label "open-surface" root_core root_ty object_expansion
+
+let expand_if_under_lambda ?(fuel = 1_000_000) ?expected_type label syntax =
+  expand_open_surface_under_lambda ~fuel ?expected_type label syntax
 
 let expand_when_under_lambda ?(fuel = 1_000_000) ?expected_type label syntax =
-  let name, annotation, condition_syntax, body_syntax =
-    match syntax with
-    | EList [EAtom "lam"; EList [EAtom name; annotation];
-        EList [EAtom "when"; condition; body]] ->
-        name, annotation, condition, body
-    | _ -> failwith (label ^ ": expected a lambda whose body is a when form")
-  in
-  let arg_ty = Parser.ty annotation in
-  if Calculus.kind_of [] arg_ty <> Star then
-    failwith (label ^ ": lambda parameter type must have kind *");
-  let context = [name, arg_ty] in
-  let compile_open syntax =
-    let term = Parser.term syntax in
-    term, Calculus.type_of [] context term
-  in
-  let condition, condition_ty = compile_open condition_syntax in
-  let body, body_ty = compile_open body_syntax in
-  if not (Calculus.type_equal condition_ty bool_ty) then
-    failwith (label ^ ": when condition must have type Bool");
-  if not (Calculus.type_equal body_ty bool_ty) then
-    failwith (label ^ ": when body must have type Bool");
-  let function_ty = Arrow (arg_ty, bool_ty) in
-  (match expected_type with
-   | Some expected when not (Calculus.type_equal expected function_ty) ->
-       failwith (label ^ ": expanded lambda does not have the expected type")
-   | _ -> ());
-  let core_program = Lam (name, arg_ty,
-    App (App (TyApp (condition, bool_ty), body), bool_term false)) in
-  let v = TVar "WhenOpenV" in
-  let open_operand source_term =
-    quote_pexp_in_context v context [name, Var name] source_term
-  in
-  let condition_repr = open_operand condition
-  and body_repr = open_operand body in
-  let body_repr = apps (tyapps when_pexp [v]) [condition_repr; body_repr] in
-  let object_expansion = TyLam ("WhenOpenV", kstarfun,
-    make_abs (TVar "WhenOpenV") arg_ty bool_ty
-      (Lam (name, pexp_ty (TVar "WhenOpenV") arg_ty, body_repr))) in
-  verified_result ~fuel label "when-under-lambda" core_program function_ty
-    object_expansion
+  expand_open_surface_under_lambda ~fuel ?expected_type label syntax
 
 let expand_when ?(fuel = 1_000_000) label syntax =
   let condition_syntax, body_syntax = match syntax with
@@ -363,15 +362,10 @@ let compile_closed_impl fuel label expected_type syntax =
   | Some result -> result.core_program, result.result_type, true
   | None ->
       let term, had_nested_expansion = match syntax with
-        | EList [EAtom "lam"; EList [_; _];
-            EList (EAtom "if" :: _ as if_form)]
-          when contains_surface_extension (EList if_form) ->
-            let result = expand_if_under_lambda ~fuel ?expected_type label syntax in
-            result.core_program, true
-        | EList [EAtom "lam"; EList [_; _];
-            EList (EAtom "when" :: _ as when_form)]
-          when contains_surface_extension (EList when_form) ->
-            let result = expand_when_under_lambda ~fuel ?expected_type label syntax in
+        | EList (EAtom "lam" :: _ as forms)
+          when contains_surface_extension (EList forms) ->
+            let result = expand_open_surface_under_lambda
+                ~fuel ?expected_type label syntax in
             result.core_program, true
         | EList [EAtom "app"; fn; arg] ->
             let fn, fn_type, fn_expanded = compile_closed ~fuel label fn in

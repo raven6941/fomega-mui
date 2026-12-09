@@ -27,6 +27,11 @@ grep -Fq 'verified typed Exp result against host lowering' "$tmp/if-under-lambda
 grep -Fq ': ((forall C:*. (C -> (C -> C))) -> (forall C:*. (C -> (C -> C))))' "$tmp/when-under-lambda.out"
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/when-under-lambda.out"
 
+"$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-if.fw" >"$tmp/nested-open-if.out"
+grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-if.out"
+"$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-when.fw" >"$tmp/nested-open-when.out"
+grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-when.out"
+
 "$root/bootstrap" --fuel 1000 "$root/examples/identity.fw" >"$tmp/fuel-identity.out"
 grep -Fq '=> (lambda (x : (forall X:*. X)) x)' "$tmp/fuel-identity.out"
 if "$root/bootstrap" --fuel 50 "$root/examples/fixpoint.fw" >"$tmp/fuel-fix.out" 2>"$tmp/fuel-fix.err"; then

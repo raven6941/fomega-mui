@@ -36,10 +36,16 @@ The object-language `when_pexp` is itself defined by applying the existing
 generated `Exp (Bool -> Bool)`, which demonstrates this library composition
 inside the same open representation.
 
-This is deliberately a narrow typed-context experiment. The source shape is
-a lambda with a direct `if` or `when` body and one outer term binder; its
-operands can be arbitrary core terms checked in that context. Type binders,
-multiple binders, nested extension dispatch, source-span tracking, hygienic
-macro introduction, and a user-authored extension API are still open. The
-host remains responsible for recognizing this shape and constructing the
-quotation bridge.
+`examples/nested-open-if.fw` and `examples/nested-open-when.fw` extend the
+bridge to multiple nested term binders and recursively nested extensions. The
+`if` demo puts a conditional inside a lambda passed as an application operand;
+the `when` demo composes `when` with a nested `if` under two lambdas. CI applies
+the generated functions with `typed_apply_exp` and checks the Boolean results.
+The same open compiler handles surface forms in function and argument
+positions of applications.
+
+This remains a bootstrap bridge rather than an extension API: the host
+recognizes `if`/`when`, builds typed quotations, and invokes the object-language
+workers. Nested term lambdas and applications are supported; nested type
+binders, other surface extensions under binders, source-span tracking, hygienic
+macro introduction, and user-authored syntax modules remain open.
