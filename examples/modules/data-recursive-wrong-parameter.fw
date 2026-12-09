@@ -1,0 +1,3 @@
+(module
+  (data List ((A *)) (Nil) (Cons (rec B)))
+  (main (tapp Nil Bool)))

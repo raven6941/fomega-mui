@@ -1,6 +1,6 @@
 # Parameterized sum declarations
 
-Modules accept a restricted declaration such as:
+Modules accept non-recursive declarations such as:
 
 ```lisp
 (data Maybe ((A *)) (Nothing) (Just A))
@@ -15,15 +15,25 @@ them to one handler per constructor.
 The module loader translates each declaration into an ordinary checked type
 alias and checked term definitions. The trusted kind checker and term checker
 validate the generated forms. Parameter kinds are currently restricted to
-`*`; constructors have anonymous fields; recursive fields, indexed/GADT
-constructors, source pattern matching, exhaustiveness checking, and custom
-eliminators are not supported by this syntax.
+`*`; constructors have anonymous fields; indexed/GADT constructors, source
+pattern matching, and exhaustiveness checking are not supported.
 
-This is compiler-owned surface sugar in `module_system.ml`, not a user-defined
-macro or a library extension. It demonstrates how a convenient declaration
-can lower to the core and makes the host privilege explicit. Demos and CI
-cover `Color`, parameterized `Maybe`, both constructor branches, and rejection
-of empty declarations and unknown field types.
+One narrow recursive shape is also accepted:
+
+```lisp
+(data List ((A *)) (Nil) (Cons A (rec A)))
+```
+
+`(rec A)` marks a field of the declared recursive type `List A`. The loader
+generates an iso-recursive `μ` alias, checked constructors, and a `caseList`
+one-layer eliminator. This requires exactly one `*` parameter and permits
+recursion only at that same parameter. The nil and cons demos exercise both
+branches; CI checks types, bounded evaluation, and rejection of `(rec B)`.
+
+Both forms are compiler-owned surface sugar in `module_system.ml`, not a
+user-defined macro or a library extension. They demonstrate checked lowering
+and make the host privilege explicit; they do not establish extensibility
+parity.
 
 Run the examples with:
 
@@ -32,4 +42,6 @@ Run the examples with:
 ./bootstrap --fuel 1000 examples/modules/data-color-blue.fw
 ./bootstrap --fuel 1000 examples/modules/data-maybe-some.fw
 ./bootstrap --fuel 1000 examples/modules/data-maybe-none.fw
+./bootstrap --weak-head --fuel 100000 examples/modules/data-list-nil.fw
+./bootstrap --weak-head --fuel 100000 examples/modules/data-list-cons.fw
 ```
