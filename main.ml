@@ -1,5 +1,16 @@
 open Syntax
 
+let compile_surface ~fuel filename syntax =
+  match Surface_expansion.try_expand ~fuel filename syntax with
+  | Some result -> result.Surface_expansion.core_program,
+      result.Surface_expansion.result_type, Some result.Surface_expansion.form,
+      Some result.Surface_expansion.object_expansion
+  | None ->
+      let term, result_type, nested_expansion =
+        Surface_expansion.compile_closed ~fuel filename syntax in
+      term, result_type,
+      (if nested_expansion then Some "nested" else None), None
+
 let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~evaluate filename =
   let ic = open_in filename in
   let input = really_input_string ic (in_channel_length ic) in
@@ -8,27 +19,17 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
   let t, ty, expansion_form, object_expansion = match syntax with
     | EList (EAtom "module" :: _) ->
         let loaded, ty = Module_system.load_file filename in
-        let term = match loaded.Module_system.main with
-          | Some main -> main
-          | None -> failwith "module has no main expression"
-        in
-        term, ty, None, None
+        (match loaded.Module_system.main, ty, loaded.Module_system.main_syntax with
+         | Some main, Some ty, _ -> main, ty, None, None
+         | None, None, Some main_syntax ->
+             compile_surface
+               ~fuel:(Option.value expansion_fuel ~default:1_000_000)
+               filename main_syntax
+         | _ -> failwith "module has no compilable main expression")
     | _ ->
-        (match Surface_expansion.try_expand
-            ~fuel:(Option.value expansion_fuel ~default:1_000_000)
-            filename syntax with
-         | Some result -> result.Surface_expansion.core_program,
-             result.Surface_expansion.result_type, Some result.Surface_expansion.form,
-             Some result.Surface_expansion.object_expansion
-         | None ->
-             let term, result_type, nested_expansion = Surface_expansion.compile_closed
-                 ~fuel:(Option.value expansion_fuel ~default:1_000_000)
-                 filename syntax in
-             let expansion_form =
-               if nested_expansion
-               then Some "nested" else None
-             in
-             term, result_type, expansion_form, None)
+        compile_surface
+          ~fuel:(Option.value expansion_fuel ~default:1_000_000)
+          filename syntax
   in
   let ty = Calculus.normalize ty in
   Printf.printf "%s : %s\n" (string_of_term t) (string_of_ty ty);
