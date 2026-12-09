@@ -192,8 +192,11 @@ feature boundary.
 `--fuel STEPS` for an explicit bound on evaluator node visits, including work
 after substitution; CI checks a terminating identity under a budget and checks
 that the derived divergent fixpoint reports exhaustion. The default invocation
-can still diverge by design. Source spans, structured parser errors, and a
-checker/evaluator correspondence audit remain open.
+can still diverge by design. Reader-level malformed-parenthesis errors now
+report line and column, with CI checks for unclosed and unexpected closing
+parentheses. Grammar-constructor and type errors do not yet preserve source
+locations; structured diagnostics and a checker/evaluator correspondence audit
+remain open.
 
 **Work**
 

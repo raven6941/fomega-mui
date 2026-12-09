@@ -1,30 +1,56 @@
 open Syntax
 
+exception Parse_error of string
+
+type token = { text : string; line : int; column : int }
+
 let tokenize input =
-  let b = Buffer.create 32 and out = ref [] in
-  let flush () = if Buffer.length b > 0 then (out := Buffer.contents b :: !out; Buffer.clear b) in
-  String.iter (fun c -> match c with
-    | '(' | ')' -> flush (); out := String.make 1 c :: !out
-    | ' ' | '\n' | '\r' | '\t' -> flush ()
-    | _ -> Buffer.add_char b c) input;
-  flush (); List.rev !out
+  let length = String.length input in
+  let rec scan index line column reversed =
+    if index = length then List.rev reversed, (line, column)
+    else
+      let c = input.[index] in
+      let advance = if c = '\n' then line + 1, 1 else line, column + 1 in
+      match c with
+      | ' ' | '\n' | '\r' | '\t' ->
+          let next_line, next_column = advance in
+          scan (index + 1) next_line next_column reversed
+      | '(' | ')' ->
+          let tok = { text = String.make 1 c; line; column } in
+          let next_line, next_column = advance in
+          scan (index + 1) next_line next_column (tok :: reversed)
+      | _ ->
+          let stop = ref index in
+          while !stop < length &&
+              not (List.mem input.[!stop] [' '; '\n'; '\r'; '\t'; '('; ')']) do
+            incr stop
+          done;
+          let tok = { text = String.sub input index (!stop - index); line; column } in
+          scan !stop line (column + (!stop - index)) (tok :: reversed)
+  in
+  scan 0 1 1 []
 
 let parse input =
-  let toks = Array.of_list (tokenize input) and i = ref 0 in
+  let tokens, eof = tokenize input in
+  let toks = Array.of_list tokens and i = ref 0 in
+  let fail line column message =
+    raise (Parse_error (Printf.sprintf "line %d, column %d: %s" line column message))
+  in
   let rec one () =
-    if !i >= Array.length toks then failwith "unexpected end of input";
-    let t = toks.(!i) in incr i;
-    if t = "(" then
+    if !i >= Array.length toks then fail (fst eof) (snd eof) "unexpected end of input";
+    let tok = toks.(!i) in incr i;
+    if tok.text = "(" then
       let rec items acc =
-        if !i >= Array.length toks then failwith "unclosed parenthesis"
-        else if toks.(!i) = ")" then (incr i; EList (List.rev acc))
+        if !i >= Array.length toks then fail tok.line tok.column "unclosed parenthesis"
+        else if toks.(!i).text = ")" then (incr i; EList (List.rev acc))
         else items (one () :: acc)
       in items []
-    else if t = ")" then failwith "unexpected )"
-    else EAtom t
+    else if tok.text = ")" then fail tok.line tok.column "unexpected )"
+    else EAtom tok.text
   in
   let e = one () in
-  if !i <> Array.length toks then failwith "trailing input";
+  if !i <> Array.length toks then (
+    let tok = toks.(!i) in fail tok.line tok.column "trailing input");
   e
 
 let atom = function EAtom x -> x | _ -> failwith "expected atom"

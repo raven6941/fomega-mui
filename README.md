@@ -40,6 +40,9 @@ reaches zero. For example:
 ./bootstrap --fuel 50 examples/fixpoint.fw
 ```
 
+Malformed parenthesis errors report the input line and column. Grammar-shape
+and type errors still need source spans.
+
 OCaml 5.4.1 is installed under `/workspace/.local`.
 
 ## Next research steps

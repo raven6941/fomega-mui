@@ -27,6 +27,17 @@ if "$root/bootstrap" --fuel 50 "$root/examples/fixpoint.fw" >"$tmp/fuel-fix.out"
 fi
 grep -Fq 'evaluation fuel exhausted' "$tmp/fuel-fix.err"
 
+if "$root/bootstrap" --check "$root/examples/unclosed-syntax.fw" >"$tmp/parse.out" 2>"$tmp/parse.err"; then
+  echo 'unclosed syntax unexpectedly parsed' >&2
+  exit 1
+fi
+grep -Fq 'line 1, column 1: unclosed parenthesis' "$tmp/parse.err"
+if "$root/bootstrap" --check "$root/examples/unexpected-close.fw" >"$tmp/parse.out" 2>"$tmp/parse.err"; then
+  echo 'unexpected close parenthesis unexpectedly parsed' >&2
+  exit 1
+fi
+grep -Fq 'line 1, column 1: unexpected )' "$tmp/parse.err"
+
 "$root/bootstrap" "$root/examples/capture-term.fw" >"$tmp/capture-term.out"
 grep -Fq '=> (lambda (y : (forall A:*. A)) (lambda (y_0 : (forall A:*. A)) y))' "$tmp/capture-term.out"
 

@@ -42,6 +42,7 @@ let () =
     | [_; "--quote-roundtrip"; filename] -> run_quote_roundtrip filename
     | _ -> Printf.printf "typed calculus bootstrap (Fωμi core)\nusage: %s [--check|--is-abstraction|--quote-roundtrip|--fuel STEPS] FILE\n" Sys.argv.(0)
   with
+  | Parser.Parse_error message -> prerr_endline ("error: " ^ message); exit 1
   | Calculus.Evaluation_fuel_exhausted ->
       prerr_endline "error: evaluation fuel exhausted"; exit 1
   | Calculus.Error message | Failure message -> prerr_endline ("error: " ^ message); exit 1
