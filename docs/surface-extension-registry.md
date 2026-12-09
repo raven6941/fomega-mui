@@ -15,6 +15,14 @@ Duplicate extension names are rejected. This validates typing and agreement
 with the supplied core term; it does not prove that the callback's core term
 matches the intended source semantics.
 
+Callbacks also receive `expected_type : ty option`. The `compile_closed`
+entrypoint accepts `~expected_type`; both registered expansions and ordinary
+core expressions are checked against it by `Calculus.check`. CI passes `Bool`
+through the registered `choose` callback and rejects the same expansion when
+the caller asks for a function type. Expected types are currently checked at
+the extension result boundary; propagation into nested operands and across
+bindings is not implemented.
+
 This is a host-OCaml registration API, not yet a user/library syntax API.
 Extensions still supply their own parsing/shape handling in the callback,
 there is no syntax-object hygiene or source-span mapping, and callbacks are

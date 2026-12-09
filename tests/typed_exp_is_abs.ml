@@ -200,8 +200,10 @@ let () =
       failwith (path ^ ": explicit conditional core evaluates incorrectly")
   in
   run_surface_if "examples/if-true.fw";
+  let choose_received_expected_type = ref false in
   Surface_expansion.register_extension "choose"
-    (fun ~fuel ~label syntax ->
+    (fun ~fuel ~label ~expected_type syntax ->
+      choose_received_expected_type := Option.is_some expected_type;
       match syntax with
       | EList (EAtom "choose" :: condition :: yes :: no :: []) ->
           let conditional = EList [EAtom "if"; condition; yes; no] in
@@ -222,12 +224,26 @@ let () =
          failwith "registered extension did not dispatch through the object-language if expander"
    | None -> failwith "registered extension was not dispatched");
   let compiled_choose, choose_type, choose_expanded =
-    Surface_expansion.compile_closed "registered-choose" choose_syntax in
+    Surface_expansion.compile_closed ~expected_type:bool_ty
+      "registered-choose" choose_syntax in
   if not choose_expanded || not (Calculus.type_equal choose_type bool_ty) ||
-     Calculus.eval compiled_choose <> bool_term true then
+     Calculus.eval compiled_choose <> bool_term true ||
+     not !choose_received_expected_type then
     failwith "registered extension did not compile through the common surface bridge";
+  let rejects_wrong_expected_type =
+    try
+      ignore (Surface_expansion.compile_closed ~expected_type:fn_type
+        "registered-choose-wrong-expected" choose_syntax);
+      false
+    with Failure message ->
+      let prefix = "registered-choose-wrong-expected: extension result" in
+      String.length message >= String.length prefix &&
+      String.sub message 0 (String.length prefix) = prefix
+  in
+  if not rejects_wrong_expected_type then
+    failwith "registered extension ignored an incompatible expected type";
   Surface_expansion.register_extension "bad-choice"
-    (fun ~fuel:_ ~label:_ _syntax ->
+    (fun ~fuel:_ ~label:_ ~expected_type:_ _syntax ->
       Some { Surface_expansion.form = "bad-choice";
         core_program = bool_term true; result_type = bool_ty;
         object_expansion = quote_exp (bool_term false) });
