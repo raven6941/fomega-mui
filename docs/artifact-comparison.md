@@ -96,7 +96,9 @@ evaluates the polymorphic operand, rebuilds its default, then uses `matchTAbs`
 and `Inst` to continue on the instantiated body. The unfold handler evaluates
 its operand, rebuilds an `unfold` default, then uses `matchFold`, `eqUnfold`,
 and transitivity to transport a fold payload and continue. These are the three
-weak-head redex families, and each has an executable CI case. The wrapper
+weak-head redex families, and each has an executable CI case. CI also directly
+checks that variables, both abstraction forms, and folds are retained, and
+that a neutral application remains an application. The wrapper
 quantifies the variable family `V` and applies `evalV` to the instantiation of
 `Exp A`, matching the artifact's `eval` wrapper.
 

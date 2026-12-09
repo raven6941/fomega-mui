@@ -1212,6 +1212,48 @@ let is_abs_at v a representation =
     [var_handler; abs_handler; app_handler; tabs_handler;
      tapp_handler; fold_handler; unfold_handler]
 
+let is_app_at v a representation =
+  let no = bool_term false and yes = bool_term true in
+  let var_handler = Lam ("app-test-var", TApp (v, a), no) in
+  let abs_handler = TyLam ("AppTestA1", Star,
+    TyLam ("AppTestA2", Star,
+      Lam ("app-test-eq",
+        eq_ty (arrow (TVar "AppTestA1") (TVar "AppTestA2")) a,
+        Lam ("app-test-body",
+          arrow (pexp_ty v (TVar "AppTestA1"))
+            (pexp_ty v (TVar "AppTestA2")), no)))) in
+  let app_handler = TyLam ("AppTestB", Star,
+    Lam ("app-test-fn", pexp_ty v (arrow (TVar "AppTestB") a),
+      Lam ("app-test-arg", pexp_ty v (TVar "AppTestB"), yes))) in
+  let tabs_handler = Lam ("app-test-is-all", is_all_ty a,
+    Lam ("app-test-strip", strip_all_ty a,
+      Lam ("app-test-under", under_all_ty a,
+        Lam ("app-test-tabs-body", all_ty id_op (pexp_family v) a, no)))) in
+  let tapp_handler = TyLam ("AppTestTApp", Star,
+    Lam ("app-test-tapp-is-all", is_all_ty (TVar "AppTestTApp"),
+      Lam ("app-test-inst", inst_ty (TVar "AppTestTApp") a,
+        Lam ("app-test-tapp-body", pexp_ty v (TVar "AppTestTApp"), no)))) in
+  let fold_handler = TyLam ("AppTestFoldF", kmuop,
+    TyLam ("AppTestFoldA", Star,
+      Lam ("app-test-fold-eq",
+        eq_ty (TMu (TVar "AppTestFoldF", TVar "AppTestFoldA")) a,
+        Lam ("app-test-fold-body",
+          pexp_ty v
+            (mu_unfolded (TVar "AppTestFoldF") (TVar "AppTestFoldA")),
+          no)))) in
+  let unfold_handler = TyLam ("AppTestUnfoldF", kmuop,
+    TyLam ("AppTestUnfoldA", Star,
+      Lam ("app-test-unfold-eq",
+        eq_ty
+          (mu_unfolded (TVar "AppTestUnfoldF") (TVar "AppTestUnfoldA")) a,
+        Lam ("app-test-unfold-body",
+          pexp_ty v (TMu (TVar "AppTestUnfoldF", TVar "AppTestUnfoldA")),
+          no)))) in
+  let matcher = App (TyApp (TyApp (match_exp, v), a), representation) in
+  apps (TyApp (matcher, bool_ty))
+    [var_handler; abs_handler; app_handler; tabs_handler;
+     tapp_handler; fold_handler; unfold_handler]
+
 let is_abs =
   let v = TLam ("X", Star, bool_ty) in
   TyLam ("A", Star,
@@ -1537,6 +1579,55 @@ let () =
   if not rejected_bad_let then
     failwith "typed let bridge accepted an application of a non-function binding";
   let v_bool = TLam ("X", Star, bool_ty) in
+  let check_weak_head_retains label a represented =
+    let evaluated =
+      Calculus.eval_weak_head
+        (App (TyApp (TyApp (weak_head_program, v_bool), a), represented))
+    in
+    let expected = Calculus.eval_weak_head represented in
+    if not (quotation_alpha_equal evaluated expected) then
+      failwith ("weakHeadV changed a retained " ^ label ^ " node")
+  in
+  let weak_variable = make_var v_bool base (bool_term true) in
+  let weak_abstraction =
+    make_abs v_bool base base
+      (Lam ("weak-retained-x", pexp_ty v_bool base, Var "weak-retained-x"))
+  in
+  let weak_poly_type = Forall ("WeakTypeX", Star, fn_type) in
+  let weak_type_abstraction =
+    make_tabs v_bool weak_poly_type
+      (is_all_term weak_poly_type)
+      (strip_all_term weak_poly_type)
+      (under_all_term weak_poly_type)
+      (TyLam ("WeakTypeX", Star,
+        make_var v_bool fn_type (bool_term true)))
+  in
+  let weak_fold_family =
+    TLam ("WeakFoldArg", kstarfun,
+      TLam ("WeakFoldIndex", Star, fn_type))
+  in
+  let weak_fold =
+    make_fold v_bool weak_fold_family base
+      (make_var v_bool fn_type (bool_term true))
+  in
+  check_weak_head_retains "variable" base weak_variable;
+  check_weak_head_retains "abstraction" fn_type weak_abstraction;
+  check_weak_head_retains "type abstraction" weak_poly_type weak_type_abstraction;
+  check_weak_head_retains "fold" (TMu (weak_fold_family, base)) weak_fold;
+  let weak_neutral_fn = make_var v_bool fn_type (bool_term true) in
+  let weak_neutral_arg = make_var v_bool base (bool_term false) in
+  let weak_neutral_application =
+    make_app v_bool base base weak_neutral_fn weak_neutral_arg
+  in
+  let weak_neutral_result =
+    Calculus.eval_weak_head
+      (App
+        (TyApp (TyApp (weak_head_program, v_bool), base),
+          weak_neutral_application))
+  in
+  if Calculus.eval_weak_head
+       (is_app_at v_bool base weak_neutral_result) <> bool_term true then
+    failwith "weakHeadV did not preserve a non-redex application";
   let poly_type = Forall ("PolyX", Star, fn_type) in
   if Calculus.type_equal
        (Forall ("X", Star, TVar "B")) (Forall ("B", Star, TVar "B")) then
