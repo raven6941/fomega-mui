@@ -1,0 +1,20 @@
+(module
+  (import "list-lib.fw")
+  (main
+    (app
+      (app
+        (app (tapp (tapp caseList Bool) Bool)
+          (app
+            (app (tapp (tapp map Bool) Bool) not)
+            (app (app (tapp cons Bool) true)
+              (app (app (tapp cons Bool) false) (tapp nil Bool)))))
+        (lam (first Bool)
+          (lam (rest (tapp List Bool))
+            (app
+              (app
+                (app (tapp (tapp caseList Bool) Bool) rest)
+                (lam (second Bool)
+                  (lam (tail (tapp List Bool))
+                    (app (app (tapp second Bool) true) false))))
+              false))))
+      false)))
