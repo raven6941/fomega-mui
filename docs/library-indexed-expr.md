@@ -11,8 +11,10 @@ transport (`subst`) to return a result at the requested index.
 `indexed-expr-bool.fw` evaluates a Boolean literal through the imported library.
 `indexed-expr-add.fw` and `indexed-expr-add-even.fw` check the parity of `1 + 2`
 and `1 + 1` respectively. `indexed-expr-bad-index.fw` tries to declare an
-integer literal as an `Expr Bool`; the checked module loader rejects the
-declaration because its inferred recursive type is indexed by `Nat`.
+integer literal as an `Expr Bool`, and `indexed-expr-bad-add-child.fw` tries to
+pass a Boolean literal to `Add`. The checked module loader rejects both: the
+first has the wrong result index and the second supplies a child outside the
+constructor's `Expr Nat` domain.
 
 This GADT-like encoding uses only Fωμi types, recursive types, polymorphism,
 and library equality witnesses. It adds no compiler or kernel form. The

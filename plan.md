@@ -56,7 +56,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | Extensibility parity | Not demonstrated | OCaml test adapters recognize restricted `let`/`if` shapes and supply typed operands; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, Church-encoded `LetSyntax`/`IfSyntax`, and a `when` expander built by calling the `if` expander run as Fωμi terms; host test adapters still recognize restricted forms, quote operands, and invoke expanders. |
 | Compositionality | Early evidence | `when` composes the object-language `if` expander, and `list-map-lib.fw`/`list-filter-lib.fw` compose through `foldList`. These are small demonstrations, not independently authored syntax-extension modules or user/standard-library parity. |
-| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and recursive `Expr A` uses equality witnesses for Nat/Bool literals and addition. CI checks type preservation, addition parity, and rejection of an integer literal at `Expr Bool`. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. The branch-by-branch Figure 13 correspondence is now recorded in
+| Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and recursive `Expr A` uses equality witnesses for Nat/Bool literals and addition. CI checks type preservation, addition parity, rejection of an integer literal at `Expr Bool`, and rejection of a Boolean child passed to `Add`. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. The branch-by-branch Figure 13 correspondence is now recorded in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
 comparison with executable coverage, not a semantic-equivalence proof.
 Object-language quotation remains outstanding. |
@@ -487,7 +487,8 @@ boundary primitive. The indexed `Expr` library experiment also defines
 eliminator transports values to the requested index. Its recursive `Add` case
 accepts two `Expr Nat` children and carries evidence that the enclosing index is
 `Nat`. CI evaluates Boolean literals and checks odd/even addition parity, while
-rejecting an integer literal declared at `Expr Bool`. This is a useful
+rejecting an integer literal declared at `Expr Bool` and a Boolean child passed
+to `Add`. This is a useful
 GADT-like library encoding, but it has no source `data` syntax, general
 constructor declaration mechanism, or pattern matching form. The object-language
 `typed_apply_exp` also builds an
