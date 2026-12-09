@@ -13,21 +13,26 @@ let compile_surface session ~fuel filename syntax =
         (if nested_expansion then Some "nested" else None), None)
 
 let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~evaluate filename =
-  let expansion_session = Surface_expansion.create_session () in
   let ic = open_in filename in
   let input = really_input_string ic (in_channel_length ic) in
   close_in ic;
   let located = Parser.parse_located input in
-  let syntax = Parser.erase_locations located in
+  let source_origins = Source_origin.create () in
+  let syntax = Parser.erase_locations ~origin_map:source_origins ~source:filename located in
+  let expansion_session = Surface_expansion.create_session
+      ~source_origins () in
   let source_label span = Printf.sprintf "%s:%d:%d" filename
       span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column in
   let root_label = source_label located.Parser.span in
   let compile_at label syntax =
-    let syntax = Parser.resolve_lexical_ids syntax in
+    let syntax = Parser.resolve_lexical_ids
+        ?origin_map:expansion_session.Surface_expansion.source_origins syntax in
     try compile_surface expansion_session
         ~fuel:(Option.value expansion_fuel ~default:1_000_000) label syntax
     with
     | Calculus.Error message | Failure message -> failwith (label ^ ": " ^ message)
+    | Calculus.Located_error (origin, message) ->
+        failwith (Source_origin.string_of_origin origin ^ ": " ^ message)
     | Surface_expansion.Expansion_fuel_exhausted { limit; consumed } ->
         failwith (Printf.sprintf "%s: expansion fuel exhausted after %d/%d term-node visits"
           label consumed limit)
@@ -35,9 +40,13 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
   let t, ty, expansion_form, object_expansion = match syntax with
     | EList (EAtom "module" :: _) ->
         let loaded, ty = Module_system.load_file filename in
+        expansion_session.Surface_expansion.source_origins <-
+          Some loaded.Module_system.source_origins;
         List.iter (fun extension ->
           let reference = List.fold_left (fun expression definition ->
-            Module_system.substitute_surface_term definition.Module_system.name
+            Module_system.substitute_surface_term
+              ~source_origins:loaded.Module_system.source_origins
+              definition.Module_system.name
               definition.Module_system.value expression)
               extension.Module_system.object_syntax_reference
               loaded.Module_system.definitions in

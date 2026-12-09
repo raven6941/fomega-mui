@@ -1,6 +1,7 @@
 open Syntax
 
 exception Error of string
+exception Located_error of Source_origin.origin * string
 let error s = raise (Error s)
 type kctx = (string * kind) list
 type tctx = (string * ty) list
@@ -150,31 +151,45 @@ let type_equal a b = alpha_equal [] (normalize a) (normalize b)
 
 let unfold_mu_operator f a = TApp (TApp (f,TApp (TMuOp,f)),a)
 
-let rec rename_term_ty_var old_name new_name = function
-  | Var _ as t -> t
-  | Lam (x,ty,body) -> Lam (x,rename_ty_var old_name new_name ty,
-      rename_term_ty_var old_name new_name body)
-  | App (f,a) -> App (rename_term_ty_var old_name new_name f,
-      rename_term_ty_var old_name new_name a)
-  | TyLam (x,k,body) when x <> old_name ->
-      TyLam (x,k,rename_term_ty_var old_name new_name body)
-  | TyLam _ as t -> t
-  | TyApp (f,a) -> TyApp (rename_term_ty_var old_name new_name f,
-      rename_ty_var old_name new_name a)
-  | Fold (f,a,e) -> Fold (rename_ty_var old_name new_name f,
-      rename_ty_var old_name new_name a,
-      rename_term_ty_var old_name new_name e)
-  | Unfold (f,a,e) -> Unfold (rename_ty_var old_name new_name f,
-      rename_ty_var old_name new_name a,
-      rename_term_ty_var old_name new_name e)
+let rec rename_term_ty_var ?origin_map old_name new_name term =
+  let rewritten = match term with
+    | Var _ as t -> t
+    | Lam (x,ty,body) -> Lam (x,rename_ty_var old_name new_name ty,
+        rename_term_ty_var ?origin_map old_name new_name body)
+    | App (f,a) -> App (rename_term_ty_var ?origin_map old_name new_name f,
+        rename_term_ty_var ?origin_map old_name new_name a)
+    | TyLam (x,k,body) when x <> old_name ->
+        TyLam (x,k,rename_term_ty_var ?origin_map old_name new_name body)
+    | TyLam _ as t -> t
+    | TyApp (f,a) -> TyApp (rename_term_ty_var ?origin_map old_name new_name f,
+        rename_ty_var old_name new_name a)
+    | Fold (f,a,e) -> Fold (rename_ty_var old_name new_name f,
+        rename_ty_var old_name new_name a,
+        rename_term_ty_var ?origin_map old_name new_name e)
+    | Unfold (f,a,e) -> Unfold (rename_ty_var old_name new_name f,
+        rename_ty_var old_name new_name a,
+        rename_term_ty_var ?origin_map old_name new_name e)
+  in
+  Option.iter (fun origins -> ignore (Source_origin.inherit_term origins term rewritten))
+    origin_map;
+  rewritten
 
 let free_context_type_vars ctx =
   List.concat_map (fun (_,ty) -> free_ty_vars ty) ctx
   |> List.sort_uniq String.compare
 
-let type_of kctx ctx term =
+let type_of ?origin_map kctx ctx term =
   validate_term_context kctx ctx;
-  let rec infer kctx ctx = function
+  let rec infer kctx ctx expression =
+    try infer_node kctx ctx expression with
+    | Error message ->
+        (match origin_map with
+         | Some origins ->
+             (match Source_origin.find_term origins expression with
+              | Some origin -> raise (Located_error (origin, message))
+              | None -> raise (Error message))
+         | None -> raise (Error message))
+  and infer_node kctx ctx = function
     | Var x -> (try List.assoc x ctx with Not_found -> error ("unbound term variable " ^ x))
     | Lam (x, annotation, body) ->
         if kind_of kctx annotation <> Star then error "lambda annotation is not a proper type";
@@ -191,7 +206,7 @@ let type_of kctx ctx term =
           if List.mem x (free_context_type_vars ctx) then
             let used = free_context_type_vars ctx @ List.map fst kctx in
             let fresh = fresh_like x used in
-            fresh, rename_term_ty_var x fresh body
+            fresh, rename_term_ty_var ?origin_map x fresh body
           else x, body
         in
         let body_type = infer ((x',k)::kctx) ctx body in
@@ -222,7 +237,17 @@ let type_of kctx ctx term =
 (* Bidirectional checking for introduction forms. Inference remains [type_of];
    callers provide the expected result type and this function checks binders
    and fold payloads under that expectation. *)
-let rec check kctx ctx term expected =
+let rec check ?origin_map kctx ctx term expected =
+  try check_node ?origin_map kctx ctx term expected with
+  | Error message ->
+      (match origin_map with
+       | Some origins ->
+           (match Source_origin.find_term origins term with
+            | Some origin -> raise (Located_error (origin, message))
+            | None -> raise (Error message))
+       | None -> raise (Error message))
+
+and check_node ?origin_map kctx ctx term expected =
   validate_term_context kctx ctx;
   if kind_of kctx expected <> Star then error "expected type is not a proper type";
   match term, normalize expected with
@@ -231,7 +256,7 @@ let rec check kctx ctx term expected =
       if not (type_equal annotation domain) then
         error ("lambda annotation mismatch: got " ^ string_of_ty (normalize annotation)
           ^ ", expected " ^ string_of_ty domain);
-      check kctx ((x, domain) :: ctx) body codomain
+      check ?origin_map kctx ((x, domain) :: ctx) body codomain
   | TyLam (x, kind, body), Forall (expected_x, expected_kind, expected_body) ->
       if kind <> expected_kind then error "type abstraction kind mismatch";
       let expected_free =
@@ -239,14 +264,14 @@ let rec check kctx ctx term expected =
       in
       let used = free_context_type_vars ctx @ expected_free @ List.map fst kctx in
       let x' = if List.mem x used then fresh_like x used else x in
-      let body = if x = x' then body else rename_term_ty_var x x' body in
+      let body = if x = x' then body else rename_term_ty_var ?origin_map x x' body in
       let body_expected = subst_ty expected_x (TVar x') expected_body in
-      check ((x', kind) :: kctx) ctx body body_expected
+      check ?origin_map ((x', kind) :: kctx) ctx body body_expected
   | Fold (f, a, payload), TMu (expected_f, expected_a)
       when type_equal f expected_f && type_equal a expected_a ->
-      check kctx ctx payload (unfold_mu_operator f a)
+      check ?origin_map kctx ctx payload (unfold_mu_operator f a)
   | _ ->
-      let actual = type_of kctx ctx term in
+      let actual = type_of ?origin_map kctx ctx term in
       if not (type_equal actual expected) then
         error ("type mismatch: inferred " ^ string_of_ty (normalize actual)
           ^ ", expected " ^ string_of_ty (normalize expected))
@@ -259,16 +284,23 @@ let rec free_term_vars = function
   | TyApp (f,_) -> free_term_vars f
   | Fold (_,_,body) | Unfold (_,_,body) -> free_term_vars body
 
-let rec rename_term_var old_name new_name = function
-  | Var x when x = old_name -> Var new_name
-  | Var _ as t -> t
-  | Lam (x,ty,body) when x <> old_name -> Lam (x,ty,rename_term_var old_name new_name body)
-  | Lam _ as t -> t
-  | App (f,a) -> App (rename_term_var old_name new_name f,rename_term_var old_name new_name a)
-  | TyLam (x,k,body) -> TyLam (x,k,rename_term_var old_name new_name body)
-  | TyApp (f,a) -> TyApp (rename_term_var old_name new_name f,a)
-  | Fold (f,a,body) -> Fold (f,a,rename_term_var old_name new_name body)
-  | Unfold (f,a,body) -> Unfold (f,a,rename_term_var old_name new_name body)
+let rec rename_term_var ?origin_map old_name new_name term =
+  let rewritten = match term with
+    | Var x when x = old_name -> Var new_name
+    | Var _ as t -> t
+    | Lam (x,ty,body) when x <> old_name ->
+        Lam (x,ty,rename_term_var ?origin_map old_name new_name body)
+    | Lam _ as t -> t
+    | App (f,a) -> App (rename_term_var ?origin_map old_name new_name f,
+        rename_term_var ?origin_map old_name new_name a)
+    | TyLam (x,k,body) -> TyLam (x,k,rename_term_var ?origin_map old_name new_name body)
+    | TyApp (f,a) -> TyApp (rename_term_var ?origin_map old_name new_name f,a)
+    | Fold (f,a,body) -> Fold (f,a,rename_term_var ?origin_map old_name new_name body)
+    | Unfold (f,a,body) -> Unfold (f,a,rename_term_var ?origin_map old_name new_name body)
+  in
+  Option.iter (fun origins -> ignore (Source_origin.inherit_term origins term rewritten))
+    origin_map;
+  rewritten
 
 let rec free_term_ty_vars = function
   | Var _ -> []
@@ -279,24 +311,32 @@ let rec free_term_ty_vars = function
   | Fold (f,a,e) | Unfold (f,a,e) ->
       List.sort_uniq String.compare (free_ty_vars f @ free_ty_vars a @ free_term_ty_vars e)
 
-let rec subst_term x replacement = function
-  | Var y when x = y -> replacement
-  | Var _ as t -> t
-  | Lam (y,ty,body) when x <> y && List.mem y (free_term_vars replacement) ->
-      let y' = fresh_like y (free_term_vars body @ free_term_vars replacement @ [x]) in
-      Lam (y',ty,subst_term x replacement (rename_term_var y y' body))
-  | Lam (y,ty,body) when x <> y -> Lam (y,ty,subst_term x replacement body)
-  | Lam _ as t -> t
-  | App (f,a) -> App (subst_term x replacement f, subst_term x replacement a)
-  | TyLam (y,k,body) when List.mem x (free_term_vars body)
-      && List.mem y (free_term_ty_vars replacement) ->
-      let y' = fresh_like y (free_term_ty_vars body @ free_term_ty_vars replacement @ [x]) in
-      TyLam (y',k,subst_term x replacement
-        (rename_term_ty_var y y' body))
-  | TyLam (y,k,body) -> TyLam (y,k,subst_term x replacement body)
-  | TyApp (f,a) -> TyApp (subst_term x replacement f,a)
-  | Fold (f,a,e) -> Fold (f,a,subst_term x replacement e)
-  | Unfold (f,a,e) -> Unfold (f,a,subst_term x replacement e)
+let rec subst_term ?origin_map x replacement term =
+  let rewritten = match term with
+    | Var y when x = y -> replacement
+    | Var _ as t -> t
+    | Lam (y,ty,body) when x <> y && List.mem y (free_term_vars replacement) ->
+        let y' = fresh_like y (free_term_vars body @ free_term_vars replacement @ [x]) in
+        Lam (y',ty,subst_term ?origin_map x replacement
+          (rename_term_var ?origin_map y y' body))
+    | Lam (y,ty,body) when x <> y ->
+        Lam (y,ty,subst_term ?origin_map x replacement body)
+    | Lam _ as t -> t
+    | App (f,a) -> App (subst_term ?origin_map x replacement f,
+        subst_term ?origin_map x replacement a)
+    | TyLam (y,k,body) when List.mem x (free_term_vars body)
+        && List.mem y (free_term_ty_vars replacement) ->
+        let y' = fresh_like y (free_term_ty_vars body @ free_term_ty_vars replacement @ [x]) in
+        TyLam (y',k,subst_term ?origin_map x replacement
+          (rename_term_ty_var ?origin_map y y' body))
+    | TyLam (y,k,body) -> TyLam (y,k,subst_term ?origin_map x replacement body)
+    | TyApp (f,a) -> TyApp (subst_term ?origin_map x replacement f,a)
+    | Fold (f,a,e) -> Fold (f,a,subst_term ?origin_map x replacement e)
+    | Unfold (f,a,e) -> Unfold (f,a,subst_term ?origin_map x replacement e)
+  in
+  Option.iter (fun origins -> ignore (Source_origin.inherit_term origins term rewritten))
+    origin_map;
+  rewritten
 
 let rec subst_term_ty x replacement = function
   | Var _ as t -> t

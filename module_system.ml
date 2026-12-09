@@ -28,6 +28,7 @@ type loaded = {
   main_syntax : expr option;
   main_origin : (string * Parser.span) option;
   main_expansion_traces : string list;
+  source_origins : Source_origin.t;
 }
 
 exception Module_error of string
@@ -66,16 +67,25 @@ let expand_type aliases ty =
   List.fold_left (fun ty alias ->
     Calculus.subst_ty alias.type_name alias.body ty) ty aliases
 
-let rec expand_term_types aliases = function
-  | Var _ as term -> term
-  | Lam (x, ty, body) -> Lam (x, expand_type aliases ty, expand_term_types aliases body)
-  | App (fn, arg) -> App (expand_term_types aliases fn, expand_term_types aliases arg)
-  | TyLam (x, k, body) -> TyLam (x, k, expand_term_types aliases body)
-  | TyApp (fn, ty) -> TyApp (expand_term_types aliases fn, expand_type aliases ty)
-  | Fold (f, a, body) -> Fold (expand_type aliases f, expand_type aliases a,
-      expand_term_types aliases body)
-  | Unfold (f, a, body) -> Unfold (expand_type aliases f, expand_type aliases a,
-      expand_term_types aliases body)
+let rec expand_term_types ?source_origins aliases term =
+  let rewritten = match term with
+    | Var _ as term -> term
+    | Lam (x, ty, body) -> Lam (x, expand_type aliases ty,
+        expand_term_types ?source_origins aliases body)
+    | App (fn, arg) -> App (expand_term_types ?source_origins aliases fn,
+        expand_term_types ?source_origins aliases arg)
+    | TyLam (x, k, body) -> TyLam (x, k,
+        expand_term_types ?source_origins aliases body)
+    | TyApp (fn, ty) -> TyApp (expand_term_types ?source_origins aliases fn,
+        expand_type aliases ty)
+    | Fold (f, a, body) -> Fold (expand_type aliases f, expand_type aliases a,
+        expand_term_types ?source_origins aliases body)
+    | Unfold (f, a, body) -> Unfold (expand_type aliases f, expand_type aliases a,
+        expand_term_types ?source_origins aliases body)
+  in
+  Option.iter (fun origins -> ignore (Source_origin.inherit_term origins term rewritten))
+    source_origins;
+  rewritten
 
 let rec expr_of_kind = function
   | Star -> EAtom "*"
@@ -135,8 +145,14 @@ let rec expr_of_term = function
   | Unfold (family, index, body) ->
       EList [EAtom "unfold"; expr_of_ty family; expr_of_ty index; expr_of_term body]
 
-let substitute_surface_term name value =
-  let rec substitute = function
+let substitute_surface_term ?source_origins name value =
+  let inherit_origin original rewritten =
+    Option.iter (fun origins -> ignore
+      (Source_origin.inherit_expr origins original rewritten)) source_origins;
+    rewritten
+  in
+  let rec substitute expression =
+    let rewritten = match expression with
     | EAtom atom when atom = name -> expr_of_term value
     | EAtom _ as expression -> expression
     | EVar _ as expression -> expression
@@ -165,10 +181,12 @@ let substitute_surface_term name value =
         (match forms with
          | EAtom head :: operands -> EList (EAtom head :: List.map substitute operands)
          | _ -> EList (List.map substitute forms))
+    in
+    inherit_origin expression rewritten
   in
   substitute
 
-let expand_syntax ?source_span path definitions source =
+let expand_syntax ?source_span ?source_origins path definitions source =
   let fuel = ref 10_000 in
   let next_fresh = ref 0 in
   let reserved = ref [] in
@@ -337,6 +355,18 @@ let expand_syntax ?source_span path definitions source =
               | [] -> ")"
               | _ -> "; use sites: " ^ String.concat " -> " use_sites ^ ")"))
   in
+  let parser_location source span =
+    Source_origin.make_location ~source
+      ~start_line:span.Parser.start_pos.Parser.line
+      ~start_column:span.Parser.start_pos.Parser.column
+      ~end_line:span.Parser.end_pos.Parser.line
+      ~end_column:span.Parser.end_pos.Parser.column
+  in
+  let add_origin_from_children expression fallback =
+    Option.iter (fun origins ->
+      Source_origin.fill_missing_expr_origins origins fallback expression)
+      source_origins
+  in
   let expansion_traces = ref [] in
   let spend trace name =
     decr fuel;
@@ -358,24 +388,57 @@ let expand_syntax ?source_span path definitions source =
              List.for_all2 (match_pattern bindings) patterns inputs
          | _ -> false)
   in
-  let instantiate trace rule bindings =
+  let instantiate trace rule call_expression bindings =
     let name = rule.syntax_name in
-    let template = expand_surface_term_types rule.syntax_type_environment
-        rule.syntax_template in
-    let template = hygienize_template template in
+    let call_origin = match source_origins with
+      | None -> None
+      | Some origins -> Source_origin.find_expr origins call_expression
+    in
+    let frame = {
+      Source_origin.syntax_name = name;
+      definition = Some (parser_location rule.syntax_source_path
+        rule.syntax_template_span);
+      use_site = Option.map (fun origin -> origin.Source_origin.location) call_origin;
+    } in
+    let expansion_chain = Option.fold ~none:[] ~some:(fun origin ->
+      origin.Source_origin.expansions) call_origin @ [frame] in
+    let transfer_origins original rewritten =
+      Option.iter (fun origins -> ignore
+        (Source_origin.transfer_expr_origins origins original rewritten))
+        source_origins;
+      rewritten
+    in
+    let template = match source_origins with
+      | None -> rule.syntax_template
+      | Some origins -> Source_origin.clone_expr_with_expansions origins
+          expansion_chain rule.syntax_template
+    in
+    let expanded_template = expand_surface_term_types rule.syntax_type_environment template in
+    let template = transfer_origins template expanded_template in
+    let hygienic_template = hygienize_template template in
+    let template = transfer_origins template hygienic_template in
     let template = List.fold_left (fun template (term_name, value) ->
-      substitute_surface_term term_name value template)
+      let substituted = substitute_surface_term ?source_origins term_name value template in
+      transfer_origins template substituted)
         template rule.syntax_term_environment in
     let fresh_bindings = ref [] in
     let rec go = function
       | EAtom variable when String.length variable > 1 && variable.[0] = '$' ->
           (match List.assoc_opt variable bindings with
-           | Some value -> value
+           | Some value ->
+               (match source_origins with
+                | None -> value
+                | Some origins -> Source_origin.clone_expr_with_expansions origins
+                    expansion_chain value)
            | None -> fail path ("syntax " ^ name ^ " template uses unbound " ^ variable ^
                trace_suffix (trace @ [name])))
       | EList [EAtom "bind"; EAtom variable] when is_placeholder variable ->
           (match List.assoc_opt variable bindings with
-           | Some (EAtom _ as identifier) -> identifier
+           | Some (EAtom _ as identifier) ->
+               (match source_origins with
+                | None -> identifier
+                | Some origins -> Source_origin.clone_expr_with_expansions origins
+                    expansion_chain identifier)
            | Some _ -> fail path ("syntax " ^ name ^ " bind target " ^ variable ^
                " must be an identifier" ^ trace_suffix (trace @ [name]))
            | None -> fail path ("syntax " ^ name ^ " template binds unbound " ^ variable ^
@@ -392,7 +455,8 @@ let expand_syntax ?source_span path definitions source =
       | EList forms -> EList (List.map go forms)
       | expression -> expression
     in
-    go template
+    let instantiated = go template in
+    transfer_origins template instantiated
   in
   let rec expand trace expression =
     match expression with
@@ -405,12 +469,31 @@ let expand_syntax ?source_span path definitions source =
                fail path ("syntax " ^ name ^ " does not match " ^ debug_expr expression ^
                  trace_suffix (trace @ [name]));
              expansion_traces := !expansion_traces @ [trace @ [name]];
-             expand (trace @ [name]) (instantiate trace rule !bindings)
-         | None -> EList (List.map (expand trace) forms))
-    | EList forms -> EList (List.map (expand trace) forms)
+             let instantiated = instantiate trace rule expression !bindings in
+             let call_origin = match source_origins with
+               | Some origins -> Source_origin.find_expr origins expression
+               | None -> None
+             in
+             add_origin_from_children instantiated call_origin;
+             expand (trace @ [name]) instantiated
+         | None ->
+             let expanded = EList (List.map (expand trace) forms) in
+             Option.iter (fun origins -> ignore
+               (Source_origin.transfer_expr_origins origins expression expanded)) source_origins;
+             expanded)
+    | EList forms ->
+        let expanded = EList (List.map (expand trace) forms) in
+        Option.iter (fun origins -> ignore
+          (Source_origin.transfer_expr_origins origins expression expanded)) source_origins;
+        expanded
     | atom -> atom
   in
-  let expanded = expand [] source in
+    let expanded = expand [] source in
+    let fallback = match source_origins with
+      | Some origins -> Source_origin.find_expr origins source
+      | None -> None
+    in
+    add_origin_from_children expanded fallback;
   let trace_text trace =
     let suffix = trace_suffix trace in
     String.sub suffix 2 (String.length suffix - 3)
@@ -580,7 +663,7 @@ let expand_recursive_data_form path name parameter_forms constructor_forms =
       expr_of_term case_body] in
   generated_type :: generated_constructors @ [generated_case]
 
-let rec load_internal stack path =
+let rec load_internal stack path source_origins =
   let path = canonical_module_path path in
   if List.mem path stack then fail path "cyclic module import";
   let located =
@@ -588,7 +671,7 @@ let rec load_internal stack path =
     | Parser.Parse_error message -> fail path message
     | Failure message -> fail path message
   in
-  let syntax = Parser.erase_locations located in
+  let syntax = Parser.erase_locations ~origin_map:source_origins ~source:path located in
   let forms = match syntax with
     | EList (EAtom "module" :: forms) -> forms
     | _ -> fail path "expected (module ... )"
@@ -638,14 +721,25 @@ let rec load_internal stack path =
              fail path ("type and term declarations share the name " ^ definition.name);
            if Calculus.kind_of [] definition.ty <> Star then
              fail path ("declaration type is not proper: " ^ definition.name);
-           Calculus.check [] !context definition.value definition.ty
-         with Calculus.Error message -> fail path ("declaration " ^ definition.name ^ ": " ^ message));
+           Calculus.check ~origin_map:source_origins [] !context
+             definition.value definition.ty
+         with
+         | Calculus.Located_error (origin, message) ->
+             raise (Module_error (Source_origin.string_of_origin origin ^
+               ": declaration " ^ definition.name ^ ": " ^ message))
+         | Calculus.Error message ->
+             fail path ("declaration " ^ definition.name ^ ": " ^ message));
         let expanded_value = List.fold_left
-            (fun term (name, value) -> Calculus.subst_term name value term)
+            (fun term (name, value) -> Calculus.subst_term
+              ~origin_map:source_origins name value term)
             definition.value !runtime_values in
         if Calculus.free_term_vars expanded_value <> [] then
           fail path ("module substitution left free term variables in " ^ definition.name);
-        (try Calculus.check [] [] expanded_value definition.ty with
+        (try Calculus.check ~origin_map:source_origins [] [] expanded_value definition.ty with
+         | Calculus.Located_error (origin, message) ->
+             raise (Module_error (Source_origin.string_of_origin origin ^
+               ": module substitution changed the type of " ^ definition.name ^
+               ": " ^ message))
          | Calculus.Error message ->
              fail path ("module substitution changed the type of " ^ definition.name ^ ": " ^ message));
         let expanded = { definition with value = expanded_value } in
@@ -701,7 +795,7 @@ let rec load_internal stack path =
       type_source_path = source;
     } in
     let make_definition name value = {
-      name; ty = Calculus.type_of [] [] value; value;
+      name; ty = Calculus.type_of ~origin_map:source_origins [] [] value; value;
       definition_source_path = source;
     } in
     List.iter (add_type_definition ~deduplicate_import:true)
@@ -719,7 +813,8 @@ let rec load_internal stack path =
     | EList [EAtom "import"; EAtom child] ->
         if strip_quotes child = "builtin:typed-exp" then import_typed_exp_prelude ()
         else (
-          let imported = load_internal (path :: stack) (imported_path path child) in
+          let imported = load_internal (path :: stack) (imported_path path child)
+              source_origins in
           List.iter (add_type_definition ~deduplicate_import:true) imported.type_definitions;
           List.iter (add_definition ~deduplicate_import:true) imported.definitions;
           import_syntax_definitions imported.syntax_definitions;
@@ -734,9 +829,10 @@ let rec load_internal stack path =
     | EList [EAtom "def"; EAtom name; declared_type; expression] ->
         let ty = (try Parser.ty declared_type with Failure message -> fail path message)
           |> expand_type !type_definitions in
-        let expression = Parser.resolve_lexical_ids expression in
-        let value = (try Parser.term expression with Failure message -> fail path (message ^ " in " ^ debug_expr expression))
-          |> expand_term_types !type_definitions in
+        let expression = Parser.resolve_lexical_ids ~origin_map:source_origins expression in
+        let value = (try Parser.term_with_origins source_origins expression
+          with Failure message -> fail path (message ^ " in " ^ debug_expr expression))
+          |> expand_term_types ~source_origins !type_definitions in
         let definition : definition = { name; ty; value; definition_source_path = path } in
         add_definition definition
     | EList [EAtom "syntax"; EAtom name; pattern; template] ->
@@ -806,7 +902,7 @@ let rec load_internal stack path =
     | EList [EAtom "main"; expression] ->
         let expression, expansion_traces =
           let source_span = Option.map snd !current_main_origin in
-          try expand_syntax ?source_span path !syntax_definitions expression with
+          try expand_syntax ?source_span ~source_origins path !syntax_definitions expression with
           | (Failure message | Module_error message) ->
               let prefix = match !current_main_origin with
                 | Some (source, span) -> Printf.sprintf "%s:%d:%d: " source
@@ -825,16 +921,18 @@ let rec load_internal stack path =
         main_expansion_traces := expansion_traces;
         let expression = List.fold_left
             (fun expression (name, value) ->
-              substitute_surface_term name value expression)
+              substitute_surface_term ~source_origins name value expression)
             expression !runtime_values in
-        let expression = Parser.resolve_lexical_ids expression in
+        let expression = Parser.resolve_lexical_ids ~origin_map:source_origins expression in
         main_syntax := Some expression;
-        (match try Some (Parser.term expression) with Failure _ -> None with
+        (match try Some (Parser.term_with_origins source_origins expression)
+          with Failure _ -> None with
          | None -> ()
          | Some term ->
-             let term = expand_term_types !type_definitions term in
+             let term = expand_term_types ~source_origins !type_definitions term in
              let term = List.fold_left
-                 (fun term (name, value) -> Calculus.subst_term name value term)
+                 (fun term (name, value) -> Calculus.subst_term
+                   ~origin_map:source_origins name value term)
                  term !runtime_values in
              main := Some term);
         saw_main := true
@@ -874,17 +972,23 @@ let rec load_internal stack path =
     syntax_definitions = !syntax_definitions;
     object_syntax_definitions = !object_syntax_definitions;
     main = !main; main_syntax = !main_syntax; main_origin = !main_origin;
-    main_expansion_traces = !main_expansion_traces }
+    main_expansion_traces = !main_expansion_traces;
+    source_origins }
 
 let load_file path =
-  let loaded = load_internal [] path in
+  let source_origins = Source_origin.create () in
+  let loaded = load_internal [] path source_origins in
   match loaded.main with
   | None -> loaded, None
   | Some main ->
       (try
-         let ty = Calculus.type_of [] [] main in
+         let ty = Calculus.type_of ~origin_map:source_origins [] [] main in
          loaded, Some ty
-       with Calculus.Error message ->
+       with
+       | Calculus.Located_error (origin, message) ->
+         raise (Module_error (Source_origin.string_of_origin origin ^
+           ": main: " ^ message))
+       | Calculus.Error message ->
          let location = match loaded.main_origin with
            | Some (source, span) -> Printf.sprintf "%s:%d:%d: " source
                span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column

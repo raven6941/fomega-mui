@@ -1,0 +1,3 @@
+(module
+  (syntax identity (identity $value) $value)
+  (main (identity missing)))

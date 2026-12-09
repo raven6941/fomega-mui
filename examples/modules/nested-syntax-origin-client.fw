@@ -1,0 +1,3 @@
+(module
+  (import "nested-syntax-origin-lib.fw")
+  (main (outer)))

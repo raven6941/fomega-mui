@@ -5,8 +5,8 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
-# Parsed spans must survive the CLI/module boundary and identify the source
-# expression that failed compilation.
+# Parsed spans must survive lexical resolution, syntax expansion, and type
+# checking, selecting the failing node and retaining its expansion frames.
 cat >"$tmp/located-error.fw" <<'EOF'
 (app (lam (x *) x) (lam (y *) y))
 EOF
@@ -14,7 +14,18 @@ if "$root/bootstrap" --check "$tmp/located-error.fw" >"$tmp/located.out" 2>"$tmp
   echo 'ill-typed located expression unexpectedly compiled' >&2
   exit 1
 fi
-grep -Fq "$tmp/located-error.fw:1:1:" "$tmp/located.err"
+grep -Fq "$tmp/located-error.fw:1:6:" "$tmp/located.err"
+cat >"$tmp/located-nested-error.fw" <<'EOF'
+(app
+ (lam (x (forall (A *) A)) x)
+ missing)
+EOF
+if "$root/bootstrap" --check "$tmp/located-nested-error.fw" >"$tmp/located-nested.out" 2>"$tmp/located-nested.err"; then
+  echo 'ill-typed nested source expression unexpectedly compiled' >&2
+  exit 1
+fi
+grep -Fq "$tmp/located-nested-error.fw:3:2: unbound term variable missing" \
+  "$tmp/located-nested.err"
 cat >"$tmp/located-module-error.fw" <<'EOF'
 (module
  (import "builtin:typed-exp")
@@ -24,7 +35,7 @@ if "$root/bootstrap" --check "$tmp/located-module-error.fw" >"$tmp/located-modul
   echo 'ill-typed module main unexpectedly compiled' >&2
   exit 1
 fi
-grep -Fq "$tmp/located-module-error.fw:3:8:" "$tmp/located-module.err"
+grep -Fq "$tmp/located-module-error.fw:3:13:" "$tmp/located-module.err"
 
 "$root/bootstrap" "$root/examples/identity.fw" >"$tmp/identity.out"
 grep -Fq ': ((forall X:*. X) -> (forall X:*. X))' "$tmp/identity.out"
@@ -193,9 +204,26 @@ if "$root/bootstrap" --check "$root/examples/modules/bad-syntax-typed-output.fw"
   echo 'ill-typed syntax expansion unexpectedly typechecked' >&2
   exit 1
 fi
-grep -Fq "$root/examples/modules/bad-syntax-typed-output.fw:3:9: main: unbound term variable missing" "$tmp/bad-syntax-output.err"
-grep -Fq 'expansion trace: bad; definitions: bad defined at' "$tmp/bad-syntax-output.err"
-grep -Fq "use sites: bad used at $root/examples/modules/bad-syntax-typed-output.fw:3:9" "$tmp/bad-syntax-output.err"
+grep -Fq "$root/examples/modules/bad-syntax-typed-output.fw:2:21 (expansion origin: bad defined at $root/examples/modules/bad-syntax-typed-output.fw:2:21 used at $root/examples/modules/bad-syntax-typed-output.fw:3:9): main: unbound term variable missing" \
+  "$tmp/bad-syntax-output.err"
+if "$root/bootstrap" --check "$root/examples/modules/nested-syntax-type-origin.fw" >"$tmp/nested-syntax-type-origin.out" 2>"$tmp/nested-syntax-type-origin.err"; then
+  echo 'nested generated unbound variable unexpectedly typechecked' >&2
+  exit 1
+fi
+grep -Fq "$root/examples/modules/nested-syntax-type-origin.fw:2:25 (expansion origin: outer defined at $root/examples/modules/nested-syntax-type-origin.fw:3:25 used at $root/examples/modules/nested-syntax-type-origin.fw:4:9 -> inner defined at $root/examples/modules/nested-syntax-type-origin.fw:2:25 used at $root/examples/modules/nested-syntax-type-origin.fw:3:25): main: unbound term variable missing-inner" \
+  "$tmp/nested-syntax-type-origin.err"
+if "$root/bootstrap" --check "$root/examples/modules/nested-syntax-origin-client.fw" >"$tmp/imported-nested-syntax-origin.out" 2>"$tmp/imported-nested-syntax-origin.err"; then
+  echo 'ill-typed imported nested syntax unexpectedly typechecked' >&2
+  exit 1
+fi
+grep -Fq "$root/examples/modules/nested-syntax-origin-lib.fw:2:25 (expansion origin: outer defined at $root/examples/modules/nested-syntax-origin-lib.fw:3:25 used at $root/examples/modules/nested-syntax-origin-client.fw:3:9 -> inner defined at $root/examples/modules/nested-syntax-origin-lib.fw:2:25 used at $root/examples/modules/nested-syntax-origin-lib.fw:3:25): main: unbound term variable missing-imported" \
+  "$tmp/imported-nested-syntax-origin.err"
+if "$root/bootstrap" --check "$root/examples/modules/caller-operand-origin.fw" >"$tmp/caller-operand-origin.out" 2>"$tmp/caller-operand-origin.err"; then
+  echo 'unbound caller operand unexpectedly typechecked' >&2
+  exit 1
+fi
+grep -Fq "$root/examples/modules/caller-operand-origin.fw:3:19 (expansion origin: identity defined at $root/examples/modules/caller-operand-origin.fw:2:38 used at $root/examples/modules/caller-operand-origin.fw:3:9): main: unbound term variable missing" \
+  "$tmp/caller-operand-origin.err"
 "$root/bootstrap" --trace-expansion "$root/examples/modules/object-unless-true.fw" >"$tmp/object-unless-true.out"
 grep -Fq 'Fωμi unless expander: verified typed Exp result against host lowering' "$tmp/object-unless-true.out"
 grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/object-unless-true.out"
