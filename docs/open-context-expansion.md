@@ -44,6 +44,11 @@ the generated functions with `typed_apply_exp` and checks the Boolean results.
 The same open compiler handles surface forms in function and argument
 positions of applications.
 
+`examples/nested-open-let.fw` tests a library binding inside the same open
+context. Its `let_pexp` worker applies the represented abstraction to the
+represented rhs; the continuation receives a PExp binder, and its body composes
+`when` with `if`. CI checks both inputs through the generated function.
+
 This remains a bootstrap bridge rather than an extension API: the host
 recognizes `if`/`when`, builds typed quotations, and invokes the object-language
 workers. Nested term lambdas and applications are supported; nested type

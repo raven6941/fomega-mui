@@ -1,0 +1,6 @@
+(lam (x (forall (C *) (-> C (-> C C))))
+  (let (y (forall (C *) (-> C (-> C C))) x)
+    (lam (z (forall (C *) (-> C (-> C C))))
+      (when y (if x z
+        (tlam (C *) (lam (yes C) (lam (no C) no)))))))
+)

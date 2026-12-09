@@ -288,6 +288,10 @@ let () =
     [bool_term true, bool_term true, bool_term true;
      bool_term true, bool_term false, bool_term false;
      bool_term false, bool_term true, bool_term false];
+  run_nested_open_demo "examples/nested-open-let.fw"
+    [bool_term true, bool_term true, bool_term true;
+     bool_term true, bool_term false, bool_term false;
+     bool_term false, bool_term true, bool_term false];
   let compiled_open, compiled_open_ty, open_expanded =
     Surface_expansion.compile_closed "if-under-lambda" under_lambda_syntax in
   if not open_expanded || not (Calculus.type_equal compiled_open_ty function_ty) ||
