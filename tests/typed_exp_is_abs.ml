@@ -173,6 +173,12 @@ let () =
     ignore (check (path ^ " host-lowered program") result.Surface_expansion.core_program)
   in
   run_surface_let "examples/let-identity.fw";
+  let let_boolean = Surface_expansion.expand_let "examples/let-bool.fw"
+      (Parser.parse (read_file "examples/let-bool.fw")) in
+  if Surface_expansion.execute_object_boolean ~fuel:1_000_000
+      let_boolean.Surface_expansion.result_type let_boolean.Surface_expansion.object_expansion
+      <> Some (bool_term true) then
+    failwith "object-language execution did not decode the let expansion's Boolean result";
   run_surface_let "examples/let-apply.fw";
   run_surface_let "examples/let-lambda-call.fw";
   run_surface_let "examples/let-lambda-apply.fw";

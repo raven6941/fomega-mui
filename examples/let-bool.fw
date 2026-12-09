@@ -1,0 +1,4 @@
+(let
+  (flag (forall (C *) (-> C (-> C C)))
+    (tlam (C *) (lam (yes C) (lam (no C) yes))))
+  flag)
