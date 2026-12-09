@@ -89,6 +89,52 @@ let maybe_case =
           Lam ("on-nothing", TVar "MaybeCaseResult",
             apps (TyApp (Unfold (maybe_f, TVar "MaybeCaseA", Var "maybe-value"),
               TVar "MaybeCaseResult")) [Var "on-just"; Var "on-nothing"])))))
+
+let list_f =
+  TLam ("ListRec", kstarfun,
+    TLam ("ListA", Star,
+      Forall ("ListResult", Star,
+        arrow
+          (arrow (TVar "ListA")
+            (arrow (TApp (TVar "ListRec", TVar "ListA"))
+              (TVar "ListResult")))
+          (arrow (TVar "ListResult") (TVar "ListResult")))))
+
+let list_ty a = TMu (list_f, a)
+
+let list_nil =
+  TyLam ("ListNilA", Star,
+    Fold (list_f, TVar "ListNilA",
+      TyLam ("ListNilResult", Star,
+        Lam ("on-cons",
+          arrow (TVar "ListNilA") (arrow (list_ty (TVar "ListNilA"))
+            (TVar "ListNilResult")),
+          Lam ("on-nil", TVar "ListNilResult", Var "on-nil")))))
+
+let list_cons =
+  TyLam ("ListConsA", Star,
+    Lam ("list-head", TVar "ListConsA",
+      Lam ("list-tail", list_ty (TVar "ListConsA"),
+        Fold (list_f, TVar "ListConsA",
+          TyLam ("ListConsResult", Star,
+            Lam ("on-cons",
+              arrow (TVar "ListConsA")
+                (arrow (list_ty (TVar "ListConsA")) (TVar "ListConsResult")),
+              Lam ("on-nil", TVar "ListConsResult",
+                apps (Var "on-cons") [Var "list-head"; Var "list-tail"])))))))
+
+let list_case =
+  TyLam ("ListCaseA", Star,
+    TyLam ("ListCaseResult", Star,
+      Lam ("list-value", list_ty (TVar "ListCaseA"),
+        Lam ("on-cons",
+          arrow (TVar "ListCaseA")
+            (arrow (list_ty (TVar "ListCaseA")) (TVar "ListCaseResult")),
+          Lam ("on-nil", TVar "ListCaseResult",
+            apps
+              (TyApp (Unfold (list_f, TVar "ListCaseA", Var "list-value"),
+                TVar "ListCaseResult"))
+              [Var "on-cons"; Var "on-nil"])))))
 let id_op = TLam ("IdX", Star, TVar "IdX")
 let constant_op value = TLam ("ConstX", Star, value)
 let eq_ty left right =
@@ -1139,6 +1185,27 @@ let () =
     failwith "Maybe eliminator failed to select the Just branch";
   if Quotation.quote (Calculus.eval inspect_none) <> Quotation.quote (bool_term false) then
     failwith "Maybe eliminator failed to select the Nothing branch";
+  ignore (check "recursive List empty constructor" list_nil);
+  ignore (check "recursive List cons constructor" list_cons);
+  ignore (check "recursive List one-layer eliminator" list_case);
+  let empty_list = TyApp (list_nil, base) in
+  let nonempty_list = apps (TyApp (list_cons, base))
+      [bool_term true; empty_list] in
+  if not (Calculus.type_equal (check "List nil type" empty_list) (list_ty base)) ||
+     not (Calculus.type_equal (check "List cons type" nonempty_list) (list_ty base)) then
+    failwith "List constructors have the wrong recursive type";
+  let on_list_cons = Lam ("list-item", base,
+    Lam ("list-rest", list_ty base, Var "list-item")) in
+  let inspect_nonempty = apps (tyapps list_case [base; bool_ty])
+      [nonempty_list; on_list_cons; bool_term false] in
+  let inspect_empty = apps (tyapps list_case [base; bool_ty])
+      [empty_list; on_list_cons; bool_term false] in
+  if Quotation.quote (Calculus.eval inspect_nonempty) <>
+       Quotation.quote (bool_term true) then
+    failwith "List eliminator failed to expose the cons case";
+  if Quotation.quote (Calculus.eval inspect_empty) <>
+       Quotation.quote (bool_term false) then
+    failwith "List eliminator failed to select the nil case";
   ignore (check "object-language matchTAbs" match_t_abs);
   ignore (check "object-language matchFold" match_fold);
   ignore (check "object-language recursive weak-head evaluator" weak_head);
@@ -1668,4 +1735,4 @@ let () =
       failwith ("typed object-language isAbs failed on " ^ label)
   ) ["fold", recursive_type, folded_representation;
      "unfold", fn_type, unfolded_representation];
-  print_endline "matchExp, matchAbs, library let and if, Church pair, iso-recursive Maybe, seven Exp cases, quotation, and isAbs checks passed."
+  print_endline "matchExp, matchAbs, library let and if, Church pair, iso-recursive Maybe/List, seven Exp cases, quotation, and isAbs checks passed."

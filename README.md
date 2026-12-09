@@ -72,6 +72,7 @@ representation and `isAbs` over term and type abstractions/applications; see
 bridge that emits `Exp A` for closed core terms. It also checks a
 Church-encoded `LetSyntax A B` constructor and expander, a typed conditional
 syntax node/expander, Church pairs, and iso-recursive `Maybe` constructors and
+elimination, and a recursive `List` with `nil`, `cons`, and one-layer
 elimination. The `let` bridge covers four restricted source shapes. Conditional
 examples pass through a test-only adapter that packages typed operands and
 invokes the object-language expander. The CLI does not yet dispatch these

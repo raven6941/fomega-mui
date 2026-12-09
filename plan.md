@@ -52,7 +52,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | Criterion | Status | Current evidence |
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds evaluation visits. Rule correspondence and completeness against the artifact still need review. |
-| Language minimality | Early fragment | Typed `let` and typed `if` have narrow S-expression adapters; pair and `Maybe` are library terms. General reader-defined forms, recursive `List`, and source declarations remain absent. |
+| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, and recursive `List` encodings are library terms. General reader-defined forms and declaration syntax remain absent. |
 | Extensibility parity | Not demonstrated | OCaml test adapters recognize restricted `let`/`if` shapes and supply typed operands; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and Church-encoded `LetSyntax`/conditional expanders run as Fωμi terms; host adapters still recognize restricted forms, quote operands, create continuations, and invoke expanders. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
@@ -394,9 +394,11 @@ with explicit core conditionals, then evaluates the corresponding core
 programs. `Parser.term` does not yet parse `if`. CI also
 typechecks a Church pair and an iso-recursive `Maybe` encoding with `Just`,
 `Nothing`, and an object-language eliminator, then executes both pair
-projections and both Maybe branches. These library encodings add no kernel
-forms, but do not provide source-level `data` declarations, recursive `List`,
-or GADT-like type refinement.
+projections and both Maybe branches. A recursive `List A` is also encoded with
+`μ`, `fold`, and `unfold`; CI checks `nil`, `cons`, and its one-layer
+eliminator on empty/nonempty values. These library encodings add no kernel
+forms, but do not provide source-level `data` declarations, recursive list
+programs such as `fold`/`map`, or GADT-like type refinement.
 
 **Work**
 
