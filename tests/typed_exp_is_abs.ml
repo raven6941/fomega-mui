@@ -490,6 +490,20 @@ let unfold_constructor =
 let make_var v a value = apps (tyapps var_constructor [v; a]) [value]
 let make_abs v a b body = apps (tyapps abs_constructor [v; a; b]) [body]
 let make_app v a b fn arg = apps (tyapps app_constructor [v; a; b]) [fn; arg]
+
+(* Typed application elaboration is an ordinary Fωμi term over Exp. Its
+   indices enforce that the argument has the function's domain and the result
+   has the function's codomain. *)
+let typed_apply_exp =
+  TyLam ("ApplyA", Star,
+    TyLam ("ApplyB", Star,
+      Lam ("function-exp", exp_ty (arrow (TVar "ApplyA") (TVar "ApplyB")),
+        Lam ("argument-exp", exp_ty (TVar "ApplyA"),
+          TyLam ("ApplyV", kstarfun,
+            make_app (TVar "ApplyV") (TVar "ApplyA") (TVar "ApplyB")
+              (TyApp (Var "function-exp", TVar "ApplyV"))
+              (TyApp (Var "argument-exp", TVar "ApplyV")))))))
+
 let make_tabs v a is_all strip under body =
   apps (tyapps tabs_constructor [v; a]) [is_all; strip; under; body]
 let make_tapp v a b is_all inst body =
@@ -1255,12 +1269,32 @@ let () =
   ignore (check "object-language matchExp" match_exp);
   ignore (check "object-language matchAbs" match_abs);
   ignore (check "object-language typed let" let_exp);
+  ignore (check "object-language typed application elaborator" typed_apply_exp);
   ignore (check "object-language let syntax constructor" make_let_syntax);
   ignore (check "object-language let syntax expander" expand_let_syntax);
   ignore (check "object-language conditional expander" if_exp);
   ignore (check "object-language conditional syntax constructor" make_if_syntax);
   ignore (check "object-language conditional syntax expander" expand_if_syntax);
   ignore (check "object-language when expander composed from if" when_expander);
+  let source_identity = Lam ("apply-source-x", bool_ty, Var "apply-source-x") in
+  let source_true = bool_term true in
+  let typed_application = apps (tyapps typed_apply_exp [bool_ty; bool_ty])
+      [quote_exp source_identity; quote_exp source_true] in
+  if not (Calculus.type_equal (check "typed application expansion" typed_application)
+      (exp_ty bool_ty)) then
+    failwith "typed application elaborator changed the result index";
+  let expected_application = quote_exp (App (source_identity, source_true)) in
+  if not (quotation_alpha_equal (Calculus.eval typed_application)
+      (Calculus.eval expected_application)) then
+    failwith "typed application elaborator emitted the wrong represented application";
+  let ill_typed_application = apps (tyapps typed_apply_exp [bool_ty; bool_ty])
+      [quote_exp source_identity; quote_exp source_identity] in
+  let rejected_wrong_index =
+    try ignore (Calculus.type_of [] [] ill_typed_application); false
+    with Calculus.Error _ -> true
+  in
+  if not rejected_wrong_index then
+    failwith "typed application elaborator accepted an argument at the wrong index";
   let read_file path =
     let channel = open_in path in
     let contents = really_input_string channel (in_channel_length channel) in
@@ -1775,4 +1809,4 @@ let () =
       failwith ("typed object-language isAbs failed on " ^ label)
   ) ["fold", recursive_type, folded_representation;
      "unfold", fn_type, unfolded_representation];
-  print_endline "matchExp, matchAbs, library let and if, Church pair, iso-recursive Maybe/List, seven Exp cases, quotation, and isAbs checks passed."
+  print_endline "matchExp, matchAbs, typed application elaboration, library let/if/when, Church pair, iso-recursive Maybe/List, seven Exp cases, quotation, and isAbs checks passed."

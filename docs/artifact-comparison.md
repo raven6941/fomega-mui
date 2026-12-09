@@ -54,6 +54,15 @@ values, not raw syntax: OCaml still recognizes the source shape and constructs
 the macro arguments. It does not establish user/standard-library
 extensibility parity.
 
+The typed representation now also supports a small object-language application
+elaborator: `typed_apply_exp` consumes `Exp (A -> B)` and `Exp A`, then returns
+`Exp B` using the indexed application constructor. CI checks that the result
+index is preserved, that the generated representation agrees with a quoted
+core application, and that an argument at the wrong index is rejected by the
+object-language checker. This demonstrates a narrow type-directed library
+operation; it does not implement general inference, existential packaging, or
+user-defined typing rules.
+
 The seven Brown `Exp A` constructors are represented, and a host-side checked
 quotation bridge covers closed terms at type kind `*`. This does not port the
 paper's object-language quotation operation. The full
