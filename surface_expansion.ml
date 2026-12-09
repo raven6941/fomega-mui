@@ -1,6 +1,8 @@
 open Syntax
 open Typed_exp
 
+exception Expansion_fuel_exhausted
+
 type verified_expansion = {
   form : string;
   core_program : term;
@@ -8,10 +10,14 @@ type verified_expansion = {
   object_expansion : term;
 }
 
+let eval_expansion fuel term =
+  try Calculus.eval_with_fuel fuel term with
+  | Calculus.Evaluation_fuel_exhausted -> raise Expansion_fuel_exhausted
+
 (* The object-language expander produces an Exp value. Until an object-language
    unquoter is available, this bootstrap bridge checks that value against the
    host's known let desugaring and returns that core term for execution. *)
-let expand_let label syntax =
+let expand_let ?(fuel = 1_000_000) label syntax =
   let host_expansion = Parser.term syntax in
   let binder, annotation, rhs_syntax, body_syntax =
     match syntax with
@@ -81,8 +87,8 @@ let expand_let label syntax =
   if not (Calculus.type_equal object_type (exp_ty b)) then
     failwith (label ^ ": object-language macro changed the result type");
   let expected_repr = quote_exp host_expansion in
-  if not (quotation_alpha_equal (Calculus.eval object_expansion)
-      (Calculus.eval expected_repr)) then
+  if not (quotation_alpha_equal (eval_expansion fuel object_expansion)
+      (eval_expansion fuel expected_repr)) then
     failwith (label ^ ": object-language expansion disagrees with host desugaring");
   let actual_type = Calculus.type_of [] [] host_expansion in
   if not (Calculus.type_equal actual_type b) then
@@ -99,26 +105,26 @@ let supported_body binder = function
     when y = binder && body = y -> true
   | _ -> false
 
-let try_expand_let label syntax =
+let try_expand_let ?(fuel = 1_000_000) label syntax =
   match syntax with
   | EList [EAtom "let"; EList [EAtom binder; _; _]; body]
-    when supported_body binder body -> Some (expand_let label syntax)
+    when supported_body binder body -> Some (expand_let ~fuel label syntax)
   | _ -> None
 
-let verified_result label form core_program result_type object_expansion =
+let verified_result ?(fuel = 1_000_000) label form core_program result_type object_expansion =
   let object_type = Calculus.type_of [] [] object_expansion in
   if not (Calculus.type_equal object_type (exp_ty result_type)) then
     failwith (label ^ ": object-language expansion changed its result type");
   let expected = quote_exp core_program in
-  if not (quotation_alpha_equal (Calculus.eval object_expansion)
-      (Calculus.eval expected)) then
+  if not (quotation_alpha_equal (eval_expansion fuel object_expansion)
+      (eval_expansion fuel expected)) then
     failwith (label ^ ": object-language expansion disagrees with explicit core");
   let core_type = Calculus.type_of [] [] core_program in
   if not (Calculus.type_equal core_type result_type) then
     failwith (label ^ ": host lowering has an unexpected result type");
   { form; core_program; result_type; object_expansion }
 
-let expand_if label syntax =
+let expand_if ?(fuel = 1_000_000) label syntax =
   let condition_syntax, yes_syntax, no_syntax = match syntax with
     | EList [EAtom "if"; condition; yes; no] -> condition, yes, no
     | _ -> failwith (label ^ ": expected an if form")
@@ -136,9 +142,9 @@ let expand_if label syntax =
   in
   let object_expansion = App (TyApp (expand_if_syntax, result_type), syntax_node) in
   let core_program = App (App (TyApp (condition, result_type), yes), no) in
-  verified_result label "if" core_program result_type object_expansion
+  verified_result ~fuel label "if" core_program result_type object_expansion
 
-let expand_when label syntax =
+let expand_when ?(fuel = 1_000_000) label syntax =
   let condition_syntax, body_syntax = match syntax with
     | EList [EAtom "when"; condition; body] -> condition, body
     | _ -> failwith (label ^ ": expected a when form")
@@ -150,11 +156,11 @@ let expand_when label syntax =
     failwith (label ^ ": when body must have type Bool");
   let object_expansion = apps when_expander [quote_exp condition; quote_exp body] in
   let core_program = App (App (TyApp (condition, bool_ty), body), bool_term false) in
-  verified_result label "when" core_program bool_ty object_expansion
+  verified_result ~fuel label "when" core_program bool_ty object_expansion
 
-let try_expand label syntax =
+let try_expand ?(fuel = 1_000_000) label syntax =
   match syntax with
-  | EList (EAtom "let" :: _) -> try_expand_let label syntax
-  | EList (EAtom "if" :: _) -> Some (expand_if label syntax)
-  | EList (EAtom "when" :: _) -> Some (expand_when label syntax)
+  | EList (EAtom "let" :: _) -> try_expand_let ~fuel label syntax
+  | EList (EAtom "if" :: _) -> Some (expand_if ~fuel label syntax)
+  | EList (EAtom "when" :: _) -> Some (expand_when ~fuel label syntax)
   | _ -> None

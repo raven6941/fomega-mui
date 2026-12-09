@@ -41,6 +41,12 @@ trace option reports that check. Execution still uses the host-lowered core
 term because an object-language unquoter has not been implemented yet; nested
 and module-local syntax expansion are not wired into this path.
 
+`--expansion-fuel STEPS FILE` bounds each object-language expansion evaluation
+used for checking the generated representation against the host lowering.
+Expansion and runtime fuel are separate budgets; parsing and type checking do
+not yet use this budget. This currently limits the fixed `let`/`if`/`when`
+expanders; arbitrary recursive user macros are not available yet.
+
 Evaluation uses full β-reduction and therefore may not terminate for programs
 using `fix`. `--check` checks a program without evaluating it. Use
 `--fuel STEPS FILE` to bound full evaluation. The budget counts visited term
