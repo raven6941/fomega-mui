@@ -291,7 +291,7 @@ let expand_open_surface_under_lambda ?(fuel = 1_000_000) ?expected_type label sy
         core, bool_ty, represented
     | EList [EAtom "let"; EList [EAtom name; annotation; rhs]; body] ->
         let binding_ty = Parser.ty annotation in
-        if Calculus.kind_of [] binding_ty <> Star then
+        if Calculus.kind_of kctx binding_ty <> Star then
           failwith (label ^ ": let annotation must have kind *");
         let rhs_core, rhs_ty, rhs_repr = compile kctx context repr_env rhs in
         if not (Calculus.type_equal binding_ty rhs_ty) then
@@ -316,6 +316,42 @@ let expand_open_surface_under_lambda ?(fuel = 1_000_000) ?expected_type label sy
              failwith (label ^ ": application argument has type " ^
                string_of_ty arg_ty ^ ", expected " ^ string_of_ty domain)
          | _ -> failwith (label ^ ": application function is not a function"))
+    | EList [EAtom "tapp"; fn; argument_ty_syntax] ->
+        let argument_ty = Parser.ty argument_ty_syntax in
+        if Calculus.kind_of kctx argument_ty <> Star then
+          failwith (label ^ ": type application argument must have kind *");
+        let fn_core, fn_ty, fn_repr = compile kctx context repr_env fn in
+        (match Calculus.normalize fn_ty with
+         | Forall (name, _, body_ty) ->
+             let result_ty = Calculus.subst_ty name argument_ty body_ty in
+             let core = TyApp (fn_core, argument_ty) in
+             let represented = make_tapp v fn_ty result_ty
+                 (is_all_term fn_ty) (inst_term fn_ty argument_ty) fn_repr in
+             core, result_ty, represented
+         | _ -> failwith (label ^ ": type application function is not polymorphic"))
+    | EList [EAtom "fold"; family_syntax; index_syntax; payload] ->
+        let family = Parser.ty family_syntax and index = Parser.ty index_syntax in
+        if Calculus.kind_of kctx family <> kmuop ||
+           Calculus.kind_of kctx index <> Star then
+          failwith (label ^ ": fold expects a recursive family and a type index");
+        let payload_core, payload_ty, payload_repr =
+          compile kctx context repr_env payload in
+        let expected_payload = mu_unfolded family index in
+        if not (Calculus.type_equal payload_ty expected_payload) then
+          failwith (label ^ ": fold payload has the wrong unfolded type");
+        Fold (family, index, payload_core), TMu (family, index),
+        make_fold v family index payload_repr
+    | EList [EAtom "unfold"; family_syntax; index_syntax; payload] ->
+        let family = Parser.ty family_syntax and index = Parser.ty index_syntax in
+        if Calculus.kind_of kctx family <> kmuop ||
+           Calculus.kind_of kctx index <> Star then
+          failwith (label ^ ": unfold expects a recursive family and a type index");
+        let payload_core, payload_ty, payload_repr =
+          compile kctx context repr_env payload in
+        if not (Calculus.type_equal payload_ty (TMu (family, index))) then
+          failwith (label ^ ": unfold payload has the wrong recursive type");
+        Unfold (family, index, payload_core), mu_unfolded family index,
+        make_unfold v family index payload_repr
     | _ ->
         if contains_surface_extension syntax then
           failwith (label ^ ": unsupported open surface form in binder context");

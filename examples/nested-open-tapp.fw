@@ -1,0 +1,7 @@
+(tlam (A *)
+  (tapp
+    (tlam (X *)
+      (if (tlam (C *) (lam (yes C) (lam (no C) yes)))
+          (lam (x X) x)
+          (lam (y X) y)))
+    A))

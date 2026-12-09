@@ -1,8 +1,0 @@
-(tlam (C *)
-  (tapp
-    (tlam (X *)
-      (if
-        (tlam (B *) (lam (yes B) (lam (no B) yes)))
-        (tlam (Y *) (lam (value Y) value))
-        (tlam (Z *) (lam (value Z) value))))
-    C))
