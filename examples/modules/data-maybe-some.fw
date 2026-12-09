@@ -1,0 +1,10 @@
+(module
+  (import "data-maybe-lib.fw")
+  (main
+    (app
+      (app
+        (tapp
+          (app (tapp Just Bool) true)
+          Bool)
+        false)
+      (lam (payload Bool) true))))

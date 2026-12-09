@@ -1,0 +1,8 @@
+(module
+  (type Bool * (forall (C *) (-> C (-> C C))))
+  (def true Bool
+    (tlam (C *) (lam (yes C) (lam (no C) yes))))
+  (def false Bool
+    (tlam (C *) (lam (yes C) (lam (no C) no))))
+  (data Maybe ((A *)) (Nothing) (Just A))
+  (main false))

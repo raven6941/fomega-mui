@@ -1,0 +1,4 @@
+(module
+  (type Bool * (forall (C *) (-> C (-> C C))))
+  (data Capture ((__data_result *)) (Pack __data_result))
+  (main (tapp Pack Bool)))
