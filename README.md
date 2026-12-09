@@ -8,6 +8,9 @@ support user-defined language features.
 The implementation uses ordinary, tagged OCaml algebraic data types for kinds,
 types, and terms. The object-language kind checker and type checker are explicit;
 the host type system does not decide whether object-language terms are valid.
+The checker uses capture-avoiding operations over its named AST; the P0 binding
+regressions and their current invariants are documented in
+[`docs/binding-invariants.md`](docs/binding-invariants.md).
 
 ## Current core
 

@@ -141,11 +141,14 @@ quantified-type witness `All`. `calculus.ml` now gives `TMuOp` the family
 constructor kind, and the typed representation regression checks this
 application. The full existing suite passes after the correction.
 
-The same debugging pass found a free/bound variable collision in the
-checker’s alpha-equivalence relation: a free variable could compare equal to
-a bound variable with the same spelling on the other side. `alpha_equal` now
-checks both binding environments, with regressions for that case and for
-nested shadowing. These cases pass in `make test`.
+An earlier debugging pass found a free/bound variable collision in the
+checker’s alpha-equivalence relation. A later P0 review found that nested
+binder spellings could still compare at the wrong depth. The current
+implementation compares nearest paired binder depths, with focused coverage
+for both cases and the reported outer-versus-inner shadowing counterexample.
+Type abstraction inference/checking and term substitution across type binders
+also have focused capture regressions. The full suite and hosted checks remain
+the acceptance gate for these changes.
 
 The derivation-guided quoter's arbitrary-kind witness generation remains
 incompletely reproduced by the current kind-`*` host bridge. The

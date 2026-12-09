@@ -40,6 +40,11 @@ let rec kind_of ctx = function
       | KArrow _ -> error "type-level argument has the wrong kind"
       | _ -> error "type-level application expects a type operator")
 
+let validate_term_context kctx ctx =
+  List.iter (fun (_,ty) ->
+    if kind_of kctx ty <> Star then error "term context contains a non-proper type"
+  ) ctx
+
 let rec free_ty_vars = function
   | TVar x -> [x]
   | Arrow (a,b) | TApp (a,b) | TMu (a,b) -> List.sort_uniq String.compare (free_ty_vars a @ free_ty_vars b)
@@ -117,11 +122,21 @@ let rec normalize = function
        | _ -> Typecase (arr',out',inside',rec_case',t'))
   | TMuOp | TTypecase as t -> t
 
+let binder_depth name side env =
+  let rec find depth = function
+    | [] -> None
+    | pair :: rest ->
+        let candidate = if side = `Left then fst pair else snd pair in
+        if candidate = name then Some depth else find (depth + 1) rest
+  in
+  find 0 env
+
 let rec alpha_equal env a b = match a,b with
   | TVar x,TVar y ->
-      (match List.assoc_opt x env with
-       | Some mapped -> mapped = y
-       | None -> x = y && not (List.exists (fun (_, bound) -> bound = y) env))
+      (match binder_depth x `Left env, binder_depth y `Right env with
+       | Some left, Some right -> left = right
+       | None, None -> x = y
+       | _ -> false)
   | Arrow (a1,a2),Arrow (b1,b2) | TApp (a1,a2),TApp (b1,b2) -> alpha_equal env a1 b1 && alpha_equal env a2 b2
   | TMu (a1,a2),TMu (b1,b2) -> alpha_equal env a1 b1 && alpha_equal env a2 b2
   | Typecase (a,b,c,d,t),Typecase (a',b',c',d',t') ->
@@ -135,46 +150,81 @@ let type_equal a b = alpha_equal [] (normalize a) (normalize b)
 
 let unfold_mu_operator f a = TApp (TApp (f,TApp (TMuOp,f)),a)
 
-let rec type_of kctx ctx = function
-  | Var x -> (try List.assoc x ctx with Not_found -> error ("unbound term variable " ^ x))
-  | Lam (x, annotation, body) ->
-      if kind_of kctx annotation <> Star then error "lambda annotation is not a proper type";
-      Arrow (annotation, type_of kctx ((x,annotation)::ctx) body)
-  | App (f,a) -> (match normalize (type_of kctx ctx f) with
-      | Arrow (domain,codomain) ->
-          let actual = type_of kctx ctx a in
-          if type_equal domain actual then codomain
-          else error ("function argument type mismatch: got " ^ string_of_ty (normalize actual)
-            ^ ", expected " ^ string_of_ty (normalize domain))
-      | _ -> error "application expects a function")
-  | TyLam (x,k,body) ->
-      let body_type = type_of ((x,k)::kctx) ctx body in
-      if kind_of ((x,k)::kctx) body_type <> Star then error "type abstraction body does not have a proper type";
-      Forall (x,k,body_type)
-  | TyApp (f,a) ->
-      let arg_kind = kind_of kctx a in
-      (match normalize (type_of kctx ctx f) with
-       | Forall (x,k,body) when arg_kind = k -> normalize (subst_ty x a body)
-       | Forall _ -> error "term-level type application argument has the wrong kind"
-       | _ -> error "type application expects a polymorphic term")
-  | Fold (f,a,e) ->
-      if kind_of kctx f <> mu_operator_kind || kind_of kctx a <> Star then error "fold expects a recursive type and a proper index";
-      let recursive = TMu (f,a) in
-      let unfolded = unfold_mu_operator f a in
-      let actual = type_of kctx ctx e in
-      if type_equal actual unfolded then recursive
-      else error ("fold payload type mismatch: got " ^ string_of_ty (normalize actual)
-        ^ ", expected " ^ string_of_ty (normalize unfolded))
-  | Unfold (f,a,e) ->
-      if kind_of kctx f <> mu_operator_kind || kind_of kctx a <> Star then error "unfold expects a recursive type and a proper index";
-      let actual = type_of kctx ctx e in
-      if type_equal actual (TMu (f,a)) then unfold_mu_operator f a
-      else error "unfold expects a value of the corresponding recursive type"
+let rec rename_term_ty_var old_name new_name = function
+  | Var _ as t -> t
+  | Lam (x,ty,body) -> Lam (x,rename_ty_var old_name new_name ty,
+      rename_term_ty_var old_name new_name body)
+  | App (f,a) -> App (rename_term_ty_var old_name new_name f,
+      rename_term_ty_var old_name new_name a)
+  | TyLam (x,k,body) when x <> old_name ->
+      TyLam (x,k,rename_term_ty_var old_name new_name body)
+  | TyLam _ as t -> t
+  | TyApp (f,a) -> TyApp (rename_term_ty_var old_name new_name f,
+      rename_ty_var old_name new_name a)
+  | Fold (f,a,e) -> Fold (rename_ty_var old_name new_name f,
+      rename_ty_var old_name new_name a,
+      rename_term_ty_var old_name new_name e)
+  | Unfold (f,a,e) -> Unfold (rename_ty_var old_name new_name f,
+      rename_ty_var old_name new_name a,
+      rename_term_ty_var old_name new_name e)
+
+let free_context_type_vars ctx =
+  List.concat_map (fun (_,ty) -> free_ty_vars ty) ctx
+  |> List.sort_uniq String.compare
+
+let type_of kctx ctx term =
+  validate_term_context kctx ctx;
+  let rec infer kctx ctx = function
+    | Var x -> (try List.assoc x ctx with Not_found -> error ("unbound term variable " ^ x))
+    | Lam (x, annotation, body) ->
+        if kind_of kctx annotation <> Star then error "lambda annotation is not a proper type";
+        Arrow (annotation, infer kctx ((x,annotation)::ctx) body)
+    | App (f,a) -> (match normalize (infer kctx ctx f) with
+        | Arrow (domain,codomain) ->
+            let actual = infer kctx ctx a in
+            if type_equal domain actual then codomain
+            else error ("function argument type mismatch: got " ^ string_of_ty (normalize actual)
+              ^ ", expected " ^ string_of_ty (normalize domain))
+        | _ -> error "application expects a function")
+    | TyLam (x,k,body) ->
+        let x', body =
+          if List.mem x (free_context_type_vars ctx) then
+            let used = free_context_type_vars ctx @ List.map fst kctx in
+            let fresh = fresh_like x used in
+            fresh, rename_term_ty_var x fresh body
+          else x, body
+        in
+        let body_type = infer ((x',k)::kctx) ctx body in
+        if kind_of ((x',k)::kctx) body_type <> Star then error "type abstraction body does not have a proper type";
+        Forall (x',k,body_type)
+    | TyApp (f,a) ->
+        let arg_kind = kind_of kctx a in
+        (match normalize (infer kctx ctx f) with
+         | Forall (x,k,body) when arg_kind = k -> normalize (subst_ty x a body)
+         | Forall _ -> error "term-level type application argument has the wrong kind"
+         | _ -> error "type application expects a polymorphic term")
+    | Fold (f,a,e) ->
+        if kind_of kctx f <> mu_operator_kind || kind_of kctx a <> Star then error "fold expects a recursive type and a proper index";
+        let recursive = TMu (f,a) in
+        let unfolded = unfold_mu_operator f a in
+        let actual = infer kctx ctx e in
+        if type_equal actual unfolded then recursive
+        else error ("fold payload type mismatch: got " ^ string_of_ty (normalize actual)
+          ^ ", expected " ^ string_of_ty (normalize unfolded))
+    | Unfold (f,a,e) ->
+        if kind_of kctx f <> mu_operator_kind || kind_of kctx a <> Star then error "unfold expects a recursive type and a proper index";
+        let actual = infer kctx ctx e in
+        if type_equal actual (TMu (f,a)) then unfold_mu_operator f a
+        else error "unfold expects a value of the corresponding recursive type"
+  in
+  infer kctx ctx term
 
 (* Bidirectional checking for introduction forms. Inference remains [type_of];
    callers provide the expected result type and this function checks binders
    and fold payloads under that expectation. *)
 let rec check kctx ctx term expected =
+  validate_term_context kctx ctx;
+  if kind_of kctx expected <> Star then error "expected type is not a proper type";
   match term, normalize expected with
   | Lam (x, annotation, body), Arrow (domain, codomain) ->
       if kind_of kctx annotation <> Star then error "lambda annotation is not a proper type";
@@ -184,8 +234,14 @@ let rec check kctx ctx term expected =
       check kctx ((x, domain) :: ctx) body codomain
   | TyLam (x, kind, body), Forall (expected_x, expected_kind, expected_body) ->
       if kind <> expected_kind then error "type abstraction kind mismatch";
-      let body_expected = subst_ty expected_x (TVar x) expected_body in
-      check ((x, kind) :: kctx) ctx body body_expected
+      let expected_free =
+        List.filter ((<>) expected_x) (free_ty_vars expected_body)
+      in
+      let used = free_context_type_vars ctx @ expected_free @ List.map fst kctx in
+      let x' = if List.mem x used then fresh_like x used else x in
+      let body = if x = x' then body else rename_term_ty_var x x' body in
+      let body_expected = subst_ty expected_x (TVar x') expected_body in
+      check ((x', kind) :: kctx) ctx body body_expected
   | Fold (f, a, payload), TMu (expected_f, expected_a)
       when type_equal f expected_f && type_equal a expected_a ->
       check kctx ctx payload (unfold_mu_operator f a)
@@ -214,6 +270,15 @@ let rec rename_term_var old_name new_name = function
   | Fold (f,a,body) -> Fold (f,a,rename_term_var old_name new_name body)
   | Unfold (f,a,body) -> Unfold (f,a,rename_term_var old_name new_name body)
 
+let rec free_term_ty_vars = function
+  | Var _ -> []
+  | Lam (_,ty,body) -> List.sort_uniq String.compare (free_ty_vars ty @ free_term_ty_vars body)
+  | App (f,a) -> List.sort_uniq String.compare (free_term_ty_vars f @ free_term_ty_vars a)
+  | TyLam (x,_,body) -> List.filter ((<>) x) (free_term_ty_vars body)
+  | TyApp (f,a) -> List.sort_uniq String.compare (free_term_ty_vars f @ free_ty_vars a)
+  | Fold (f,a,e) | Unfold (f,a,e) ->
+      List.sort_uniq String.compare (free_ty_vars f @ free_ty_vars a @ free_term_ty_vars e)
+
 let rec subst_term x replacement = function
   | Var y when x = y -> replacement
   | Var _ as t -> t
@@ -223,29 +288,15 @@ let rec subst_term x replacement = function
   | Lam (y,ty,body) when x <> y -> Lam (y,ty,subst_term x replacement body)
   | Lam _ as t -> t
   | App (f,a) -> App (subst_term x replacement f, subst_term x replacement a)
+  | TyLam (y,k,body) when List.mem x (free_term_vars body)
+      && List.mem y (free_term_ty_vars replacement) ->
+      let y' = fresh_like y (free_term_ty_vars body @ free_term_ty_vars replacement @ [x]) in
+      TyLam (y',k,subst_term x replacement
+        (rename_term_ty_var y y' body))
   | TyLam (y,k,body) -> TyLam (y,k,subst_term x replacement body)
   | TyApp (f,a) -> TyApp (subst_term x replacement f,a)
   | Fold (f,a,e) -> Fold (f,a,subst_term x replacement e)
   | Unfold (f,a,e) -> Unfold (f,a,subst_term x replacement e)
-
-let rec rename_term_ty_var old_name new_name = function
-  | Var _ as t -> t
-  | Lam (x,ty,body) -> Lam (x,rename_ty_var old_name new_name ty,rename_term_ty_var old_name new_name body)
-  | App (f,a) -> App (rename_term_ty_var old_name new_name f,rename_term_ty_var old_name new_name a)
-  | TyLam (x,k,body) when x <> old_name -> TyLam (x,k,rename_term_ty_var old_name new_name body)
-  | TyLam _ as t -> t
-  | TyApp (f,a) -> TyApp (rename_term_ty_var old_name new_name f,rename_ty_var old_name new_name a)
-  | Fold (f,a,e) -> Fold (rename_ty_var old_name new_name f,rename_ty_var old_name new_name a,rename_term_ty_var old_name new_name e)
-  | Unfold (f,a,e) -> Unfold (rename_ty_var old_name new_name f,rename_ty_var old_name new_name a,rename_term_ty_var old_name new_name e)
-
-let rec free_term_ty_vars = function
-  | Var _ -> []
-  | Lam (_,ty,body) -> List.sort_uniq String.compare (free_ty_vars ty @ free_term_ty_vars body)
-  | App (f,a) -> List.sort_uniq String.compare (free_term_ty_vars f @ free_term_ty_vars a)
-  | TyLam (x,_,body) -> List.filter ((<>) x) (free_term_ty_vars body)
-  | TyApp (f,a) -> List.sort_uniq String.compare (free_term_ty_vars f @ free_ty_vars a)
-  | Fold (f,a,e) | Unfold (f,a,e) ->
-      List.sort_uniq String.compare (free_ty_vars f @ free_ty_vars a @ free_term_ty_vars e)
 
 let rec subst_term_ty x replacement = function
   | Var _ as t -> t
