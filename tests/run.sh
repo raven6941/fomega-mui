@@ -61,6 +61,9 @@ expect_module_failure() {
 
 expect_module_failure duplicate.fw 'duplicate declaration flag'
 expect_module_failure duplicate-type.fw 'duplicate type declaration Flag'
+expect_module_failure type-term-name-collision.fw 'type and term declarations share the name Flag'
+expect_module_failure bad-alias-kind.fw 'type declaration kind mismatch: Identity'
+expect_module_failure unknown-alias.fw 'unbound type variable UnknownType'
 expect_module_failure unknown-name.fw 'unbound term variable missing'
 expect_module_failure missing-import.fw 'not-found.fw'
 expect_module_failure cycle-a.fw 'cyclic module import'

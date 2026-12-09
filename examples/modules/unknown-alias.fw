@@ -1,0 +1,3 @@
+(module
+  (type MissingAlias * UnknownType)
+  (main (tlam (A *) (lam (x A) x))))
