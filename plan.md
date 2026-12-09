@@ -480,8 +480,12 @@ introductions against an expected type, while `type_of` remains the inference
 entry point. `tests/elaboration_test.ml` checks positive examples for all three
 introduction forms and rejects forged result types, incompatible lambda/type
 lambda bodies, and a malformed fold payload. This establishes a small checked
-boundary primitive; it is not yet an extension protocol, existential type
-packaging API, or type-declaration facility.
+boundary primitive. The object-language `typed_apply_exp` also builds an
+`Exp B` application from `Exp (A -> B)` and `Exp A`; CI checks its result index,
+compares its output to the quoted core application, and rejects an argument at
+the wrong type index. This is an initial type-directed extension, not yet a
+general extension protocol, existential type packaging API, or type-declaration
+facility.
 
 **Work**
 
