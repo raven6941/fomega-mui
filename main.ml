@@ -5,20 +5,21 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
   let input = really_input_string ic (in_channel_length ic) in
   close_in ic;
   let syntax = Parser.parse input in
-  let t, ty, expansion_form = match syntax with
+  let t, ty, expansion_form, object_expansion = match syntax with
     | EList (EAtom "module" :: _) ->
         let loaded, ty = Module_system.load_file filename in
         let term = match loaded.Module_system.main with
           | Some main -> main
           | None -> failwith "module has no main expression"
         in
-        term, ty, None
+        term, ty, None, None
     | _ ->
         (match Surface_expansion.try_expand
             ~fuel:(Option.value expansion_fuel ~default:1_000_000)
             filename syntax with
          | Some result -> result.Surface_expansion.core_program,
-             result.Surface_expansion.result_type, Some result.Surface_expansion.form
+             result.Surface_expansion.result_type, Some result.Surface_expansion.form,
+             Some result.Surface_expansion.object_expansion
          | None ->
              let term, result_type, nested_expansion = Surface_expansion.compile_closed
                  ~fuel:(Option.value expansion_fuel ~default:1_000_000)
@@ -27,7 +28,7 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
                if nested_expansion
                then Some "nested" else None
              in
-             term, result_type, expansion_form)
+             term, result_type, expansion_form, None)
   in
   let ty = Calculus.normalize ty in
   Printf.printf "%s : %s\n" (string_of_term t) (string_of_ty ty);
@@ -35,12 +36,22 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
     Option.iter (fun form ->
       Printf.printf "Fωμi %s expander: verified typed Exp result against host lowering\n" form)
       expansion_form;
+  let object_boolean_result = match object_expansion with
+    | Some expansion when evaluate ->
+        Surface_expansion.execute_object_boolean
+          ~fuel:(Option.value expansion_fuel ~default:1_000_000) ty expansion
+    | _ -> None
+  in
+  if trace_expansion && object_boolean_result <> None then
+    Printf.printf "Fωμi object evaluator: decoded Boolean result\n";
   if evaluate then
-    let value = match weak_head, fuel with
-      | true, Some budget -> Calculus.eval_weak_head_with_fuel budget t
-      | true, None -> Calculus.eval_weak_head t
-      | false, Some budget -> Calculus.eval_with_fuel budget t
-      | false, None -> Calculus.eval t
+    let value = match object_boolean_result with
+      | Some result -> result
+      | None -> match weak_head, fuel with
+        | true, Some budget -> Calculus.eval_weak_head_with_fuel budget t
+        | true, None -> Calculus.eval_weak_head t
+        | false, Some budget -> Calculus.eval_with_fuel budget t
+        | false, None -> Calculus.eval t
     in Printf.printf "=> %s\n" (string_of_term value)
 
 let run_is_abs filename =
