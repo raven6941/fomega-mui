@@ -100,6 +100,10 @@ constructors and quantified-type witnesses. Regression cases cover term and
 type abstraction/application plus fold/unfold; each checks the result type and
 runs the object-language `isAbs` predicate on the generated representation.
 The bridge currently supports type abstraction at kind `*` and closed terms.
+Before returning, it checks the generated term with the trusted checker and
+compares its inferred type to `Exp A`, where `A` is the source term's inferred
+type. This makes the result-index claim an executable invariant on every call,
+not only a property checked by selected test callers.
 
 This is a host-side quotation algorithm that emits and checks an
 object-language representation. It is not the paper's object-language
