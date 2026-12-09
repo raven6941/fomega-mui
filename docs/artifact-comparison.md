@@ -66,7 +66,8 @@ user-defined typing rules.
 The seven Brown `Exp A` constructors are represented. A host-side checked
 quotation bridge covers closed terms at type kind `*`; `quote_exp_in_context`
 represents open terms as `∀V. V A₁ -> ... -> PExp V B` using the variable
-constructor. Context types must be closed and have kind `*`. This does not port the
+constructor; CI supplies a typed variable value and runs object-language
+`isAbs` on the result. Context types must be closed and have kind `*`. This does not port the
 paper's object-language quotation operation. The full
 `Repr.fw` library is not a drop-in input: it uses named declarations, `load`,
 equality helpers, quantified-type witnesses, and object-language fold/unfold

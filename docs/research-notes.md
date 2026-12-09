@@ -104,8 +104,9 @@ The closed-term bridge supports type abstraction at kind `*`. The companion
 of kind `*` and returns `∀V. V A₁ -> ... -> PExp V B`. Each free source
 variable is supplied as a value in `V` and inserted with the object-language
 variable constructor. CI checks this representation's inferred context and
-result indices. This is an open, context-parameterized representation rather
-than a closed `Exp B`.
+result indices, then instantiates it with a typed variable and runs an
+object-language `isAbs` specialization on the resulting `PExp`. This is an
+open, context-parameterized representation rather than a closed `Exp B`.
 Before returning, it checks the generated term with the trusted checker and
 compares its inferred type to the expected closed `Exp A` or context-indexed
 representation type. This makes the result-index claim an executable invariant
