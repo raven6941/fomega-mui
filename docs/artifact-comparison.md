@@ -30,7 +30,8 @@ The bootstrap and the artifact overlap on the core calculus, but the artifact
 already contains most of the representation operation the project needs to
 reproduce. More OCaml-only representation machinery would duplicate that
 result without answering whether Fωμi programs can use it. The current
-type-indexed port is in `tests/typed_exp_is_abs.ml`: it constructs
+type-indexed port is in `typed_exp.ml` and its checks are in
+`tests/typed_exp_is_abs.ml`: it constructs
 `PExpF`/`PExp`/`Exp A` for variables, term/type abstractions, and term/type
 applications, includes explicit equality and quantified-type witnesses, and
 builds `isAbs` as an Fωμi term. A checked host traversal now converts closed
@@ -86,7 +87,7 @@ broader checks of Theorem 3.5.1 remain future work.
 ## Evaluator port: branch comparison
 
 The artifact's `WeakHeadNormalForm.fw` Figure 13 was compared branch-by-branch
-with `weakHeadV` in `tests/typed_exp_is_abs.ml`. Both dispatch on all seven
+with `weakHeadV` in `typed_exp.ml`. Both dispatch on all seven
 `PExpF` constructors. The variable, term-abstraction, type-abstraction, and
 fold handlers return the original node. The application handler recursively
 evaluates only the function, rebuilds the default application, then uses
@@ -156,12 +157,12 @@ is recorded above.
 The paper defines `Unfold` by Typecase: it maps `μ F A` to `F (μ F) A`, and
 `eqUnfold` follows by applying `eqApp` to that type function. The bootstrap
 now implements this definition as `unfold_type_operator` and `eq_unfold` in
-`tests/typed_exp_is_abs.ml`. CI checks the unfolding equation and that
+`typed_exp.ml`. CI checks the unfolding equation and that
 reflexive equality at a recursive type transports to reflexive equality at
 its unfolding.
 
 The first slice, **object-language `matchExp`**, is now implemented in
-`tests/typed_exp_is_abs.ml` as a reusable Fωμi term. `isAbs` calls this
+`typed_exp.ml` as a reusable Fωμi term. `isAbs` calls this
 eliminator rather than embedding a private fold. CI typechecks `matchExp` and
 executes `isAbs` over host-quoted examples for each of the seven constructors;
 the abstraction and type-abstraction handlers return true, while the remaining
