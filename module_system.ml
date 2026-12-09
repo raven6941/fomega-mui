@@ -6,6 +6,8 @@ type syntax_definition = {
   syntax_name : string;
   syntax_pattern : expr;
   syntax_template : expr;
+  syntax_term_environment : (string * term) list;
+  syntax_type_environment : type_definition list;
   syntax_source_path : string;
 }
 type object_syntax_definition = {
@@ -90,6 +92,32 @@ let rec expr_of_ty = function
   | TMuOp -> EAtom "mu"
   | TTypecase -> EAtom "Typecase"
 
+let expand_surface_term_types aliases expression =
+  let expand = fun syntax -> expr_of_ty (expand_type aliases (Parser.ty syntax)) in
+  let rec go = function
+    | EList [EAtom "lam"; EList [EAtom name; annotation]; body] ->
+        EList [EAtom "lam"; EList [EAtom name; expand annotation]; go body]
+    | EList [EAtom "app"; fn; argument] ->
+        EList [EAtom "app"; go fn; go argument]
+    | EList [EAtom "let"; EList [EAtom name; annotation; rhs]; body] ->
+        EList [EAtom "let"; EList [EAtom name; expand annotation; go rhs]; go body]
+    | EList [EAtom "tlam"; EList [EAtom name; kind]; body] ->
+        EList [EAtom "tlam"; EList [EAtom name; kind]; go body]
+    | EList [EAtom "tapp"; fn; annotation] ->
+        EList [EAtom "tapp"; go fn; expand annotation]
+    | EList [EAtom ("fold" | "unfold" as head); family; index; body] ->
+        EList [EAtom head; expand family; expand index; go body]
+    | EList [EAtom "fix"; annotation; fn] ->
+        EList [EAtom "fix"; expand annotation; go fn]
+    | EList [EAtom "if"; condition; yes; no] ->
+        EList [EAtom "if"; go condition; go yes; go no]
+    | EList [EAtom "when"; condition; body] ->
+        EList [EAtom "when"; go condition; go body]
+    | EList forms -> EList (List.map go forms)
+    | atom -> atom
+  in
+  go expression
+
 let rec expr_of_term = function
   | Var name -> EAtom name
   | Lam (name, annotation, body) ->
@@ -158,9 +186,14 @@ let expand_syntax path definitions source =
     in
     choose ()
   in
-  let spend name =
+  let trace_suffix trace = match trace with
+    | [] -> ""
+    | _ -> " (expansion trace: " ^ String.concat " -> " trace ^ ")"
+  in
+  let spend trace name =
     decr fuel;
-    if !fuel < 0 then fail path ("syntax expansion fuel exhausted near " ^ name)
+    if !fuel < 0 then fail path ("syntax expansion fuel exhausted near " ^ name ^
+      trace_suffix trace)
   in
   let rec match_pattern bindings pattern input =
     match pattern with
@@ -177,13 +210,20 @@ let expand_syntax path definitions source =
              List.for_all2 (match_pattern bindings) patterns inputs
          | _ -> false)
   in
-  let instantiate path name bindings template =
+  let instantiate trace rule bindings =
+    let name = rule.syntax_name in
+    let template = expand_surface_term_types rule.syntax_type_environment
+        rule.syntax_template in
+    let template = List.fold_left (fun template (term_name, value) ->
+      substitute_surface_term term_name value template)
+        template rule.syntax_term_environment in
     let fresh_bindings = ref [] in
     let rec go = function
       | EAtom variable when String.length variable > 1 && variable.[0] = '$' ->
           (match List.assoc_opt variable bindings with
            | Some value -> value
-           | None -> fail path ("syntax " ^ name ^ " template uses unbound " ^ variable))
+           | None -> fail path ("syntax " ^ name ^ " template uses unbound " ^ variable ^
+               trace_suffix (trace @ [name])))
       | EList [EAtom "fresh"; EAtom hint] ->
           let identifier = match List.assoc_opt hint !fresh_bindings with
             | Some identifier -> identifier
@@ -198,21 +238,22 @@ let expand_syntax path definitions source =
     in
     go template
   in
-  let rec expand expression =
+  let rec expand trace expression =
     match expression with
     | EList (EAtom name :: _ as forms) ->
         (match List.find_opt (fun rule -> rule.syntax_name = name) definitions with
          | Some rule ->
-             spend name;
+             spend trace name;
              let bindings = ref [] in
              if not (match_pattern bindings rule.syntax_pattern expression) then
-               fail path ("syntax " ^ name ^ " does not match " ^ debug_expr expression);
-             expand (instantiate path name !bindings rule.syntax_template)
-         | None -> EList (List.map expand forms))
-    | EList forms -> EList (List.map expand forms)
+               fail path ("syntax " ^ name ^ " does not match " ^ debug_expr expression ^
+                 trace_suffix (trace @ [name]));
+             expand (trace @ [name]) (instantiate trace rule !bindings)
+         | None -> EList (List.map (expand trace) forms))
+    | EList forms -> EList (List.map (expand trace) forms)
     | atom -> atom
   in
-  expand source
+  expand [] source
 
 let expand_data_form path name parameter_forms constructor_forms =
   let parameters = List.map (function
@@ -454,7 +495,9 @@ let rec load_internal stack path =
           !syntax_definitions with
       | Some existing when existing.syntax_source_path = syntax.syntax_source_path
         && existing.syntax_pattern = syntax.syntax_pattern
-        && existing.syntax_template = syntax.syntax_template -> ()
+        && existing.syntax_template = syntax.syntax_template
+        && existing.syntax_term_environment = syntax.syntax_term_environment
+        && existing.syntax_type_environment = syntax.syntax_type_environment -> ()
       | Some _ -> fail path ("duplicate syntax declaration " ^ syntax.syntax_name)
       | None -> syntax_definitions := !syntax_definitions @ [syntax]
     ) imported
@@ -540,7 +583,10 @@ let rec load_internal stack path =
          | None ->
              syntax_definitions := !syntax_definitions @
                [{ syntax_name = name; syntax_pattern = pattern;
-                  syntax_template = template; syntax_source_path = path }])
+                  syntax_template = template;
+                  syntax_term_environment = !runtime_values;
+                  syntax_type_environment = !type_definitions;
+                  syntax_source_path = path }])
     | EList [EAtom "syntax-object"; EAtom name; pattern;
         EAtom handler_name; reference] ->
         if List.exists (fun existing -> existing.syntax_name = name)

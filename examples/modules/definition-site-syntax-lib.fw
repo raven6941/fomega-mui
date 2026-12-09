@@ -1,0 +1,6 @@
+(module
+  (import "prelude.fw")
+  (def helper Bool choose-true)
+  (syntax with-helper
+    (with-helper $body)
+    (app (lam (ignored Bool) helper) $body)))

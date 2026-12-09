@@ -124,6 +124,13 @@ grep -Fq 'syntax expansion fuel exhausted near loop' "$tmp/module-syntax-fuel.er
 "$root/bootstrap" "$root/examples/modules/hygiene-syntax.fw" >"$tmp/module-hygiene.out"
 grep -Fq '__syntax_temp_0' "$tmp/module-hygiene.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/module-hygiene.out"
+"$root/bootstrap" "$root/examples/modules/definition-site-syntax.fw" >"$tmp/definition-site-syntax.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/definition-site-syntax.out"
+if "$root/bootstrap" --check "$root/examples/modules/nested-syntax-origin.fw" >"$tmp/nested-syntax-origin.out" 2>"$tmp/nested-syntax-origin.err"; then
+  echo 'nested syntax mismatch unexpectedly expanded' >&2
+  exit 1
+fi
+grep -Fq 'expansion trace: outer -> inner' "$tmp/nested-syntax-origin.err"
 "$root/bootstrap" --trace-expansion "$root/examples/modules/object-unless-true.fw" >"$tmp/object-unless-true.out"
 grep -Fq 'Fωμi unless expander: verified typed Exp result against host lowering' "$tmp/object-unless-true.out"
 grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/object-unless-true.out"
