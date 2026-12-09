@@ -119,7 +119,9 @@ in the bootstrap. CI covers its application, type-application, and
 unfold-of-fold redexes, and the branch structure has been compared with Figure
 13 of `WeakHeadNormalForm.fw`. A checked OCaml bridge quotes closed core terms
 into `Exp A` and open terms under explicit term contexts into
-`∀V. V A₁ -> ... -> PExp V B`; object-language quotation remains future work.
+`∀V. V A₁ -> ... -> PExp V B`. An object-language `isAbs` specialization
+classifies such an open representation after it receives a typed variable
+value. Object-language quotation remains future work.
 
 ## Architecture to investigate
 

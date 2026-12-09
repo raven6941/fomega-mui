@@ -1161,9 +1161,7 @@ let when_expander =
           [Var "when-condition"; Var "when-body"; default_false] in
       App (TyApp (expand_if_syntax, bool_ty), syntax)))
 
-let is_abs =
-  let v = TLam ("X", Star, bool_ty) in
-  let a = TVar "A" in
+let is_abs_at v a representation =
   let abs_handler =
     TyLam ("A1", Star,
       TyLam ("A2", Star,
@@ -1199,12 +1197,15 @@ let is_abs =
         Lam ("body", pexp_ty v (TMu (TVar "UnfoldF", TVar "UnfoldA")),
           bool_term false))))
   in
+  apps (TyApp (App (TyApp (TyApp (match_exp, v), a), representation), bool_ty))
+    [var_handler; abs_handler; app_handler; tabs_handler;
+     tapp_handler; fold_handler; unfold_handler]
+
+let is_abs =
+  let v = TLam ("X", Star, bool_ty) in
   TyLam ("A", Star,
-    Lam ("expression", exp_ty a,
-      let representation = TyApp (Var "expression", v) in
-      apps (TyApp (App (TyApp (TyApp (match_exp, v), a), representation), bool_ty))
-        [var_handler; abs_handler; app_handler; tabs_handler;
-         tapp_handler; fold_handler; unfold_handler]))
+    Lam ("expression", exp_ty (TVar "A"),
+      is_abs_at v (TVar "A") (TyApp (Var "expression", v))))
 
 let () =
   let check label term =
@@ -1330,6 +1331,15 @@ let () =
   if not (Calculus.type_equal open_quotation_type
       (check "open typed quotation" open_quotation)) then
     failwith "open quotation has an unexpected context or result index";
+  let open_variable_family = constant_op bool_ty in
+  let open_quotation_body =
+    App (TyApp (open_quotation, open_variable_family), bool_term true)
+  in
+  let open_quotation_classification =
+    is_abs_at open_variable_family fn_type open_quotation_body
+  in
+  if Calculus.eval open_quotation_classification <> bool_term true then
+    failwith "object-language isAbs failed on a contextual open-term quotation";
   let typed_application = apps (tyapps typed_apply_exp [bool_ty; bool_ty])
       [quote_exp source_identity; quote_exp source_true] in
   if not (Calculus.type_equal (check "typed application expansion" typed_application)
