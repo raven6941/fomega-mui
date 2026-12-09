@@ -33,7 +33,10 @@ types before using them.
 The regression suite includes the three P0 reproducers, nested-shadowing
 alpha-equivalence laws, higher-kinded binders, open type/term contexts,
 cross-sort substitution, free type-variable preservation, alpha-renaming, and
-type preservation for a beta step.
+type preservation for a beta step. `tests/binding_reference_test.ml` adds an
+independent locally nameless model for types and terms. It cross-checks bounded
+well-kinded type pairs, then compares source terms with quoted representations
+across all seven term constructors after checking their inferred types.
 
 Module term aliases are checked in their original declaration context, then
 substituted with previously accepted values. The loader now requires each
