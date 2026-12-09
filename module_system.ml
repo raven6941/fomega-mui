@@ -557,6 +557,7 @@ let rec load_internal stack path =
   let main = ref None in
   let main_syntax = ref None in
   let main_origin = ref None in
+  let current_main_origin = ref None in
   let saw_main = ref false in
   let add_type_definition ?(deduplicate_import = false) (definition : type_definition) =
     match List.find_opt (fun existing -> existing.type_name = definition.type_name)
@@ -748,7 +749,23 @@ let rec load_internal stack path =
          | Some _ -> fail path ("duplicate object syntax declaration " ^ name)
          | None -> object_syntax_definitions := !object_syntax_definitions @ [source])
     | EList [EAtom "main"; expression] ->
-        let expression = expand_syntax path !syntax_definitions expression in
+        let expression =
+          try expand_syntax path !syntax_definitions expression with
+          | (Failure message | Module_error message) ->
+              let prefix = match !current_main_origin with
+                | Some (source, span) -> Printf.sprintf "%s:%d:%d: " source
+                    span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column
+                | None -> path ^ ": "
+              in
+              let path_prefix = path ^ ": " in
+              let message =
+                if String.length message >= String.length path_prefix
+                    && String.sub message 0 (String.length path_prefix) = path_prefix
+                then String.sub message (String.length path_prefix)
+                    (String.length message - String.length path_prefix)
+                else message
+              in failwith (prefix ^ message)
+        in
         let expression = List.fold_left
             (fun expression (name, value) ->
               substitute_surface_term name value expression)
@@ -784,8 +801,10 @@ let rec load_internal stack path =
   List.iter2 (fun form located_form ->
     (match form, located_form.Parser.node with
      | EList [EAtom "main"; _], Parser.LList [_head; body] ->
-         main_origin := Some (path, body.Parser.span)
-     | _ -> ());
+         let origin = Some (path, body.Parser.span) in
+         main_origin := origin;
+         current_main_origin := origin
+     | _ -> current_main_origin := None);
     try process_form form with
     | Module_error message ->
         let span = located_form.Parser.span in

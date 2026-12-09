@@ -60,7 +60,9 @@ are for resolution only; diagnostics use the retained surface spelling.
 
 The current loader reports macro names in nested expansion-shape errors and
 the CLI reports a source location for a failing root expression or module
-main. The span attached to a module main is currently the whole expression;
+main. Module syntax-template failures now include the source span of the main
+call alongside the nested macro-name trace. The span attached to a module main
+is currently the whole expression;
 generated syntax nodes do not yet preserve per-node source spans or origin
 chains through typechecking. The location is therefore a useful call-site
 anchor, not a complete provenance implementation.
