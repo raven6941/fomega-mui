@@ -6,6 +6,7 @@ type loaded = {
   definitions : definition list;
   type_definitions : type_definition list;
   main : term option;
+  main_syntax : expr option;
 }
 
 exception Module_error of string
@@ -81,6 +82,38 @@ let rec expr_of_term = function
       EList [EAtom "fold"; expr_of_ty family; expr_of_ty index; expr_of_term body]
   | Unfold (family, index, body) ->
       EList [EAtom "unfold"; expr_of_ty family; expr_of_ty index; expr_of_term body]
+
+let substitute_surface_term name value =
+  let rec substitute = function
+    | EAtom atom when atom = name -> expr_of_term value
+    | EAtom _ as expression -> expression
+    | EVar _ as expression -> expression
+    | EList [EAtom "lam"; EList [EAtom binder; annotation]; body] ->
+        let body = if binder = name then body else substitute body in
+        EList [EAtom "lam"; EList [EAtom binder; annotation]; body]
+    | EList [EAtom "tlam"; EList [EAtom binder; kind]; body] ->
+        EList [EAtom "tlam"; EList [EAtom binder; kind]; substitute body]
+    | EList [EAtom "let"; EList [EAtom binder; annotation; rhs]; body] ->
+        let body = if binder = name then body else substitute body in
+        EList [EAtom "let"; EList [EAtom binder; annotation; substitute rhs]; body]
+    | EList [EAtom "app"; fn; arg] ->
+        EList [EAtom "app"; substitute fn; substitute arg]
+    | EList [EAtom "tapp"; fn; ty] -> EList [EAtom "tapp"; substitute fn; ty]
+    | EList [EAtom "fold"; family; index; body] ->
+        EList [EAtom "fold"; family; index; substitute body]
+    | EList [EAtom "unfold"; family; index; body] ->
+        EList [EAtom "unfold"; family; index; substitute body]
+    | EList [EAtom "fix"; ty; fn] -> EList [EAtom "fix"; ty; substitute fn]
+    | EList [EAtom "if"; condition; yes; no] ->
+        EList [EAtom "if"; substitute condition; substitute yes; substitute no]
+    | EList [EAtom "when"; condition; body] ->
+        EList [EAtom "when"; substitute condition; substitute body]
+    | EList forms ->
+        (match forms with
+         | EAtom head :: operands -> EList (EAtom head :: List.map substitute operands)
+         | _ -> EList (List.map substitute forms))
+  in
+  substitute
 
 let expand_data_form path name parameter_forms constructor_forms =
   let parameters = List.map (function
@@ -261,6 +294,7 @@ let rec load_internal stack path =
   let context = ref [] in
   let runtime_values = ref [] in
   let main = ref None in
+  let main_syntax = ref None in
   let saw_main = ref false in
   let add_type_definition ?(deduplicate_import = false) (definition : type_definition) =
     match List.find_opt (fun existing -> existing.type_name = definition.type_name)
@@ -325,12 +359,19 @@ let rec load_internal stack path =
         let definition : definition = { name; ty; value; definition_source_path = path } in
         add_definition definition
     | EList [EAtom "main"; expression] ->
-        let term = (try Parser.term expression with Failure message -> fail path (message ^ " in " ^ debug_expr expression))
-          |> expand_term_types !type_definitions in
-        let term = List.fold_left
-            (fun term (name, value) -> Calculus.subst_term name value term)
-            term !runtime_values in
-        main := Some term;
+        let expression = List.fold_left
+            (fun expression (name, value) ->
+              substitute_surface_term name value expression)
+            expression !runtime_values in
+        main_syntax := Some expression;
+        (match try Some (Parser.term expression) with Failure _ -> None with
+         | None -> ()
+         | Some term ->
+             let term = expand_term_types !type_definitions term in
+             let term = List.fold_left
+                 (fun term (name, value) -> Calculus.subst_term name value term)
+                 term !runtime_values in
+             main := Some term);
         saw_main := true
     | EList (EAtom "data" :: EAtom name :: EList parameters :: constructors) ->
         let recursive = List.exists (function
@@ -345,14 +386,15 @@ let rec load_internal stack path =
     | _ -> fail path "expected import, type, data, def, or final main form"
   in
   List.iter process_form forms;
-  { definitions = !definitions; type_definitions = !type_definitions; main = !main }
+  { definitions = !definitions; type_definitions = !type_definitions;
+    main = !main; main_syntax = !main_syntax }
 
 let load_file path =
   let loaded = load_internal [] path in
   match loaded.main with
-  | None -> fail path "module has no main expression"
+  | None -> loaded, None
   | Some main ->
       (try
          let ty = Calculus.type_of [] [] main in
-         loaded, ty
+         loaded, Some ty
        with Calculus.Error message -> fail path ("main: " ^ message))

@@ -1,0 +1,6 @@
+(module
+  (type Bool * (forall (C *) (-> C (-> C C))))
+  (def yes Bool (tlam (C *) (lam (yes C) (lam (no C) yes))))
+  (def no Bool (tlam (C *) (lam (yes C) (lam (no C) no))))
+  (main (if yes yes no))
+)
