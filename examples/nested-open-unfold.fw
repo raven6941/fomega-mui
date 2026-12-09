@@ -1,0 +1,10 @@
+(lam (flag (forall (C *) (-> C (-> C C))))
+  (unfold
+    (tlam (R (* -> *)) (tlam (Index *) Index))
+    (forall (C *) (-> C (-> C C)))
+    (fold
+      (tlam (R (* -> *)) (tlam (Index *) Index))
+      (forall (C *) (-> C (-> C C)))
+      (if flag
+          (tlam (C *) (lam (yes C) (lam (no C) yes)))
+          (tlam (C *) (lam (yes C) (lam (no C) no)))))))

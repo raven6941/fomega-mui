@@ -577,7 +577,7 @@ let quote_pexp_in_context ?(kind_context = []) v context repr_env term =
                (Lam (name, pexp_ty v arg_ty, body_repr))
          | _ -> failwith "quotation expected a function type for lambda")
     | App (fn, arg) ->
-        (match Calculus.type_of kctx source_ctx fn with
+        (match Calculus.normalize (Calculus.type_of kctx source_ctx fn) with
          | Arrow (arg_ty, result_ty) ->
              make_app v arg_ty result_ty
                (quote_p v kctx source_ctx repr_env depth fn)

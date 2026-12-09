@@ -1,0 +1,4 @@
+(tlam (A *)
+  (if (lam (not-a-bool A) not-a-bool)
+      (lam (x A) x)
+      (lam (y A) y)))

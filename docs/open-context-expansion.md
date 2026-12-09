@@ -55,8 +55,16 @@ type. Its first branch is an ordinary type application of a polymorphic
 identity, so quotation traverses `TApp` under the bound kind context as well as
 building the outer `TAbs` representation.
 
+`examples/nested-open-tapp.fw` goes further: the function operand of a core
+type application contains a type abstraction whose body is an object-language
+conditional. The open compiler now recurses through core `tapp`, `fold`, and
+`unfold` operands. Each recursive branch checks its type or kind before
+constructing the typed representation. The derived `fix` surface abbreviation
+is not yet traversed recursively under binders.
+
 This remains a bootstrap bridge rather than an extension API: the host
 recognizes `if`/`when`, builds typed quotations, and invokes the object-language
-workers. Nested term and type lambdas and applications are supported; other
-surface extensions under binders, source-span tracking, hygienic macro
-introduction, and user-authored syntax modules remain open.
+workers. The current open bridge covers every core term constructor plus
+`if`, `when`, and `let` in the tested operand positions. Other surface
+extensions under binders, source-span tracking, hygienic macro introduction,
+and user-authored syntax modules remain open.

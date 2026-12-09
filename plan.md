@@ -387,11 +387,12 @@ exhaustion and negative budgets. Closed expression positions now recursively
 dispatch `if`, `when`, and supported `let` forms, with demos for nested
 conditionals, a macro in a `let` rhs, and a macro in an application argument.
 The open-surface compiler now recursively handles `if`/`when`, nested term and
-type lambdas, applications, and library `let` under binders. A type-binder
-demo branches between identity functions at the bound type; its polymorphic
-identity application exercises `TApp` quotation beneath `TAbs`. The open
-quotation traversal now accepts the kind context; coverage for arbitrary core
-operands under type binders still needs auditing. The object-language
+type lambdas, applications, `tapp`, `fold`, `unfold`, and library `let` under
+binders. A nested type-application demo contains an object-language
+conditional in its function operand. The open quotation traversal accepts the
+kind context and CI checks all seven constructors under an open type context.
+The derived `fix` abbreviation is not yet traversed beneath binders.
+The object-language
 `let_pexp` worker applies its rhs to a PExp continuation, whose body composes
 `when` with `if`. The checked `quote_pexp_in_context`
 traversal maps source variables to their `PExp` callback values, while
@@ -399,8 +400,8 @@ object-language `if_pexp` builds conditionals and `when_pexp` composes with
 false. CI applies generated functions at multiple Boolean arguments and checks
 the results. CLI `--check` covers nested extension calls in an application
 operand, a `when` composed with nested `if`, and a `let` binding that composes
-both forms. Other surface forms under binders, and a user-authored API remain
-open. See
+both forms. Other surface extensions under binders, and a user-authored API
+remain open. See
 [`docs/open-context-expansion.md`](docs/open-context-expansion.md). The CLI now runs a generated top-level `Exp Bool` through
 the object-language weak-head evaluator and uses a checked host decoder for
 canonical Church Booleans as the runtime result. CI asserts this path for both

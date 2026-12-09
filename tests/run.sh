@@ -35,6 +35,12 @@ grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-whe
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-let.out"
 "$root/bootstrap" --trace-expansion --check "$root/examples/type-binder-open-if.fw" >"$tmp/type-binder-open-if.out"
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/type-binder-open-if.out"
+"$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-tapp.fw" >"$tmp/nested-open-tapp.out"
+grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-tapp.out"
+"$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-fold.fw" >"$tmp/nested-open-fold.out"
+grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-fold.out"
+"$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-unfold.fw" >"$tmp/nested-open-unfold.out"
+grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-unfold.out"
 
 "$root/bootstrap" --fuel 1000 "$root/examples/identity.fw" >"$tmp/fuel-identity.out"
 grep -Fq '=> (lambda (x : (forall X:*. X)) x)' "$tmp/fuel-identity.out"
@@ -211,11 +217,11 @@ grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/let-nes
 "$root/bootstrap" --trace-expansion "$root/examples/application-nested-when.fw" >"$tmp/application-nested-when.out"
 grep -Fq 'Fωμi nested expander: verified typed Exp result against host lowering' "$tmp/application-nested-when.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/application-nested-when.out"
-if "$root/bootstrap" --check "$root/examples/nested-expansion-under-binder.fw" >"$tmp/nested-binder.out" 2>"$tmp/nested-binder.err"; then
-  echo 'nested expansion under a binder unexpectedly completed' >&2
+if "$root/bootstrap" --check "$root/examples/bad-if-under-type-binder.fw" >"$tmp/bad-if-type-binder.out" 2>"$tmp/bad-if-type-binder.err"; then
+  echo 'ill-typed nested extension under a type binder unexpectedly passed' >&2
   exit 1
 fi
-grep -Fq 'unsupported open surface form in binder context' "$tmp/nested-binder.err"
+grep -Fq 'if condition: expected a Bool expression' "$tmp/bad-if-type-binder.err"
 
 "$root/bootstrap" "$root/examples/let-apply.fw" >"$tmp/let-apply.out"
 grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/let-apply.out"
