@@ -78,8 +78,11 @@ macro environments, and expansion-origin propagation remain open under #64.
 PR #75 moves the mutable surface registry into a fresh per-compilation session.
 PR #76 snapshots syntax definitions' visible term/type environments, resolves
 template helpers before inserting caller operands, and includes a macro-name
-trace in nested expansion-shape errors. Scoped identities, per-node origin
-records, and source-located type errors remain separate #64 exit conditions.
+trace in nested expansion-shape errors. PR #78 adds automatic freshening for
+template-introduced `lam`, `let`, and `tlam` binders, plus explicit
+`(bind $name)` caller binding and rejection tests for implicit/malformed
+binding. These host rewrites use unique string names, not first-class lexical
+identities; per-node origin records and source-located type errors remain open.
 
 An imported `Maybe` library now defines a recursive type operator, `none` and
 `some`, and `caseMaybe` as ordinary typed declarations. Separate consumer
