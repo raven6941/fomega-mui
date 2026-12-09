@@ -200,6 +200,44 @@ let () =
       failwith (path ^ ": explicit conditional core evaluates incorrectly")
   in
   run_surface_if "examples/if-true.fw";
+  Surface_expansion.register_extension "choose"
+    (fun ~fuel ~label syntax ->
+      match syntax with
+      | EList (EAtom "choose" :: condition :: yes :: no :: []) ->
+          let conditional = EList [EAtom "if"; condition; yes; no] in
+          let result = Surface_expansion.expand_if ~fuel label conditional in
+          Some { result with Surface_expansion.form = "choose" }
+      | _ -> None);
+  let choose_syntax = match Parser.parse (read_file "examples/if-true.fw") with
+    | EList (_ :: operands) -> EList (EAtom "choose" :: operands)
+    | _ -> failwith "expected an if example to derive registered choose syntax"
+  in
+  let registered_expansion = Surface_expansion.try_expand "registered-choose" choose_syntax in
+  (match registered_expansion with
+   | Some result ->
+       if result.Surface_expansion.form <> "choose" ||
+          Surface_expansion.execute_object_boolean ~fuel:1_000_000
+            result.Surface_expansion.result_type result.Surface_expansion.object_expansion
+            <> Some (bool_term true) then
+         failwith "registered extension did not dispatch through the object-language if expander"
+   | None -> failwith "registered extension was not dispatched");
+  let compiled_choose, choose_type, choose_expanded =
+    Surface_expansion.compile_closed "registered-choose" choose_syntax in
+  if not choose_expanded || not (Calculus.type_equal choose_type bool_ty) ||
+     Calculus.eval compiled_choose <> bool_term true then
+    failwith "registered extension did not compile through the common surface bridge";
+  Surface_expansion.register_extension "bad-choice"
+    (fun ~fuel:_ ~label:_ _syntax ->
+      Some { Surface_expansion.form = "bad-choice";
+        core_program = bool_term true; result_type = bool_ty;
+        object_expansion = quote_exp (bool_term false) });
+  let rejects_unchecked_extension =
+    try ignore (Surface_expansion.try_expand "bad-choice" (EList [EAtom "bad-choice"])); false
+    with Failure message ->
+      message = "bad-choice: extension Exp disagrees with its checked core program"
+  in
+  if not rejects_unchecked_extension then
+    failwith "extension registry accepted an Exp result that disagrees with its core term";
   let conditional_result =
     Surface_expansion.expand_if "examples/if-true.fw"
       (Parser.parse (read_file "examples/if-true.fw"))

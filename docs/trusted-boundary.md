@@ -12,7 +12,7 @@ the same kind and term checker before they are accepted.
 | Core AST and parser | Represent kinds, types, and terms; parse the core and a few derived forms | [`syntax.ml`](../syntax.ml), [`parser.ml`](../parser.ml) |
 | Kind and term checker | Check kinds, infer terms, and check introductions against expected types | [`calculus.ml`](../calculus.ml), especially `kind_of`, `type_of`, and `check` |
 | Module loader | Resolve imports, expand earlier aliases/definitions, lower `data`, and check each generated declaration | [`module_system.ml`](../module_system.ml) |
-| Surface bridge | Recognize selected `let`, `if`, and `when` syntax, invoke object-language expanders on supported closed inputs, and compare their `Exp` output with host lowering | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml) |
+| Surface bridge | Dispatch registered host-OCaml callbacks, invoke object-language expanders on supported closed inputs, typecheck their core and `Exp A` results, and compare the represented output with a checked host core term | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml), [`surface-extension-registry.md`](surface-extension-registry.md) |
 | Evaluators | Reduce accepted core programs using full or weak-head evaluation, optionally with fuel | [`calculus.ml`](../calculus.ml) |
 
 The current core has two kind constructors, nine type AST constructors, and
@@ -22,11 +22,14 @@ APIs, and evaluator behavior also affect the effective language.
 
 ## Extension permissions today
 
-There is no general user-defined macro or elaboration API. The CLI owns three
-surface expansion cases (`let`, `if`, and `when`); the `let` path recognizes
-four body shapes, and recursive dispatch handles selected closed expression
-positions. It rejects macro expansion beneath binders and module-local syntax
-dispatch is absent. Modules own imports, aliases, definitions, `main`, and two
+There is no user/library-authored macro or elaboration API. A host-side
+registry routes the built-in `let`, `if`, and `when` callbacks plus extensions
+registered by OCaml code; the `let` path recognizes four body shapes, and
+recursive dispatch handles selected closed expression positions. CI registers
+`choose` through this protocol and rejects an object/core mismatch. This does
+not grant Fωμi library authors the same capability. The bridge rejects macro
+expansion beneath binders and module-local syntax dispatch is absent. Modules
+own imports, aliases, definitions, `main`, and two
 host-lowered `data` encodings: non-recursive Church sums and one restricted
 recursive, one-parameter `μ` data form. See
 [`library-data-syntax.md`](library-data-syntax.md).
@@ -47,8 +50,9 @@ extension isolation, or user/standard-library parity.
    chooses which object-language expander to run.
 3. The host module loader owns declaration expansion, import resolution,
    declaration ordering, and type/term environments.
-4. The object-language representation cannot yet be unquoted into the executed
-   core program; runtime execution still uses the host lowering.
+4. The object-language representation has a checked host decoder for canonical
+   Boolean results, but other result types cannot yet be unquoted into the
+   executed core program and use host lowering.
 5. The OCaml checker, substitution, and evaluator are trusted implementation
    code, and no machine-checked proof establishes their correspondence to the
    paper.
