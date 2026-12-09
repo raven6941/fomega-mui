@@ -24,6 +24,7 @@ type loaded = {
   object_syntax_definitions : object_syntax_definition list;
   main : term option;
   main_syntax : expr option;
+  main_origin : (string * Parser.span) option;
 }
 
 exception Module_error of string
@@ -537,11 +538,12 @@ let expand_recursive_data_form path name parameter_forms constructor_forms =
 let rec load_internal stack path =
   let path = canonical_module_path path in
   if List.mem path stack then fail path "cyclic module import";
-  let syntax =
-    try Parser.parse (read_file path) with
+  let located =
+    try Parser.parse_located (read_file path) with
     | Parser.Parse_error message -> fail path message
     | Failure message -> fail path message
   in
+  let syntax = Parser.erase_locations located in
   let forms = match syntax with
     | EList (EAtom "module" :: forms) -> forms
     | _ -> fail path "expected (module ... )"
@@ -554,6 +556,7 @@ let rec load_internal stack path =
   let runtime_values = ref [] in
   let main = ref None in
   let main_syntax = ref None in
+  let main_origin = ref None in
   let saw_main = ref false in
   let add_type_definition ?(deduplicate_import = false) (definition : type_definition) =
     match List.find_opt (fun existing -> existing.type_name = definition.type_name)
@@ -750,6 +753,19 @@ let rec load_internal stack path =
               substitute_surface_term name value expression)
             expression !runtime_values in
         main_syntax := Some expression;
+        (match located.Parser.node with
+         | Parser.LList (_ :: located_forms) ->
+             let rec find_main = function
+               | [] -> ()
+               | form :: rest ->
+                   (match form.Parser.node with
+                    | Parser.LList [head; body]
+                      when Parser.erase_locations head = EAtom "main"
+                           && Parser.erase_locations body = expression ->
+                        main_origin := Some (path, body.Parser.span)
+                    | _ -> find_main rest)
+             in find_main located_forms
+         | _ -> ());
         (match try Some (Parser.term expression) with Failure _ -> None with
          | None -> ()
          | Some term ->
@@ -772,11 +788,21 @@ let rec load_internal stack path =
     | _ -> fail path
         "expected import, type, data, def, syntax, syntax-object, or final main form"
   in
-  List.iter process_form forms;
+  let located_forms = match located.Parser.node with
+    | Parser.LList (_ :: forms) -> forms
+    | _ -> []
+  in
+  List.iter2 (fun form located_form ->
+    try process_form form with
+    | Module_error message ->
+        let span = located_form.Parser.span in
+        failwith (Printf.sprintf "%s:%d:%d: %s" path
+          span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column message)
+  ) forms located_forms;
   { definitions = !definitions; type_definitions = !type_definitions;
     syntax_definitions = !syntax_definitions;
     object_syntax_definitions = !object_syntax_definitions;
-    main = !main; main_syntax = !main_syntax }
+    main = !main; main_syntax = !main_syntax; main_origin = !main_origin }
 
 let load_file path =
   let loaded = load_internal [] path in
@@ -786,4 +812,9 @@ let load_file path =
       (try
          let ty = Calculus.type_of [] [] main in
          loaded, Some ty
-       with Calculus.Error message -> fail path ("main: " ^ message))
+       with Calculus.Error message ->
+         let location = match loaded.main_origin with
+           | Some (source, span) -> Printf.sprintf "%s:%d:%d: " source
+               span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column
+           | None -> path ^ ": "
+         in raise (Module_error (location ^ "main: " ^ message)))

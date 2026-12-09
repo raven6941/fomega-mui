@@ -1,10 +1,11 @@
 # Source spans, binding identity, and macro origins
 
 This document records the scoping contract being implemented for issue #64.
-The current parser step exposes `Parser.parse_located`, which retains a source
-span on every atom and list. `Parser.parse` remains a compatibility API that
-erases those spans; the compiler and module loader have not yet migrated to
-located forms.
+`Parser.parse_located` retains a source span on every atom and list. The CLI
+now uses it to report the source location for compilation failures, and module
+loading retains the main expression's path and span through typechecking and
+surface compilation. `Parser.parse` remains a compatibility API that erases
+spans. Nested generated nodes still lose their own spans before elaboration.
 
 ## Identifier identity
 
@@ -53,8 +54,12 @@ points to the token span; an elaboration/type error points to the original
 call site and includes the expansion chain. Generated internal identifiers
 are for resolution only; diagnostics use the retained surface spelling.
 
-The current loader reports macro names in nested expansion-shape errors, but
-does not preserve spans or origins through generated syntax and typechecking.
+The current loader reports macro names in nested expansion-shape errors and
+the CLI reports a source location for a failing root expression or module
+main. The span attached to a module main is currently the whole expression;
+generated syntax nodes do not yet preserve per-node source spans or origin
+chains through typechecking. The location is therefore a useful call-site
+anchor, not a complete provenance implementation.
 
 ## Compilation sessions
 
