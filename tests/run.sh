@@ -110,6 +110,8 @@ grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/module-
 grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/module-data-list-cons-check.out"
 "$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/data-list-cons.fw" >"$tmp/module-data-list-cons.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/module-data-list-cons.out"
+"$root/bootstrap" --check "$root/examples/modules/data-recursive-binder-name.fw" >"$tmp/module-data-recursive-binder-name.out"
+grep -Fq ': (mu ' "$tmp/module-data-recursive-binder-name.out"
 "$root/bootstrap" --check "$root/examples/modules/data-binder-capture.fw" >"$tmp/module-data-binder-capture.out"
 
 expect_module_failure() {

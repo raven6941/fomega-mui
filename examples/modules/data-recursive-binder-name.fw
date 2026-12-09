@@ -1,0 +1,3 @@
+(module
+  (data Weird ((__data_result *)) (Empty) (Next (rec __data_result)))
+  (main (tapp Empty (forall (C *) (-> C (-> C C))))))
