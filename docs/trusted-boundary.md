@@ -12,7 +12,7 @@ the same kind and term checker before they are accepted.
 | Core AST and parser | Represent kinds, types, and terms; parse the core and a few derived forms | [`syntax.ml`](../syntax.ml), [`parser.ml`](../parser.ml) |
 | Kind and term checker | Check kinds, infer terms, and check introductions against expected types | [`calculus.ml`](../calculus.ml), especially `kind_of`, `type_of`, and `check` |
 | Module loader | Resolve imports, expand earlier aliases/definitions, lower `data`, and check each generated declaration | [`module_system.ml`](../module_system.ml) |
-| Surface bridge | Dispatch registered host-OCaml callbacks, invoke object-language expanders on supported closed inputs, typecheck their core and `Exp A` results, and compare the represented output with a checked host core term | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml), [`surface-extension-registry.md`](surface-extension-registry.md) |
+| Surface bridge | Dispatch registered host-OCaml callbacks, recursively invoke object-language expanders for the documented open forms, typecheck their core and `Exp A` results, and compare represented output with a checked host core term | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml), [`open-context-expansion.md`](open-context-expansion.md), [`surface-extension-registry.md`](surface-extension-registry.md) |
 | Evaluators | Reduce accepted core programs using full or weak-head evaluation, optionally with fuel | [`calculus.ml`](../calculus.ml) |
 
 The current core has two kind constructors, nine type AST constructors, and
