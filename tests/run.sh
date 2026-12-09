@@ -123,6 +123,7 @@ fi
 grep -Fq 'syntax expansion fuel exhausted near loop' "$tmp/module-syntax-fuel.err"
 "$root/bootstrap" "$root/examples/modules/hygiene-syntax.fw" >"$tmp/module-hygiene.out"
 grep -Fq '__syntax_temp_0' "$tmp/module-hygiene.out"
+grep -Fq '__syntax_temp_1' "$tmp/module-hygiene.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/module-hygiene.out"
 "$root/bootstrap" "$root/examples/modules/definition-site-syntax.fw" >"$tmp/definition-site-syntax.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/definition-site-syntax.out"

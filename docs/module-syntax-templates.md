@@ -23,6 +23,8 @@ call gets a distinct one. The expander avoids every identifier found in the
 call's source expression and syntax declarations. The regression in
 `examples/modules/hygiene-syntax.fw` demonstrates that the inserted body still
 refers to an outer `temp` when the template introduces its own `temp` binder.
+It nests two calls to the same rule and checks that each expansion gets its
+own generated name.
 This gives these first-order templates a basic hygienic binder-introduction
 path, provided authors use `fresh` for introduced binders. Literal identifiers
 in templates remain the author's responsibility.

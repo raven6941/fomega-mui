@@ -7,5 +7,5 @@
     (app
       (lam ((fresh temp) Bool) $body)
       choose-true))
-  (main (app (lam (temp Bool) (with-temp temp)) choose-false))
+  (main (app (lam (temp Bool) (with-temp (with-temp temp))) choose-false))
 )
