@@ -692,11 +692,16 @@ chain is reproducible from a documented seed.
    Theorem 3.5.1; an independent derivation representation and stronger
    completeness evidence remain open.
 3. **Partial.** The CLI invokes Fωμi `let`/`if`/`when` expanders through
-   form-specific host adapters. Add an unquoter or checked decoder so the
-   generated `Exp` becomes the executed program, then generalize dispatch into
-   a protocol that does not require compiler-owned form matching.
-4. Extend the module-authored `Maybe` example toward generated ordinary `data`
-   syntax and record which declaration and import operations remain host-owned.
+   form-specific host adapters. CI runs the object-language evaluator on a
+   generated conditional `Exp` and checks its result against host evaluation.
+   Add an unquoter or checked decoder so the generated `Exp` becomes the
+   executed program, then generalize dispatch into a protocol that does not
+   require compiler-owned form matching.
+4. **Partial.** The module-authored recursive `Maybe` remains hand-written.
+   A host-owned `(data ...)` lowering now generates checked Church encodings
+   for non-recursive parameterized sums. Generalize it to recursive and
+   indexed declarations through library-visible mechanisms, and keep the
+   declaration/import host boundary explicit.
 5. Compare the indexed `Expr A` library's equality evidence and eliminator with
    the representation witnesses in the artifact; test whether pattern matching
    can be added as a library without new compiler hooks.
