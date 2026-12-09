@@ -72,3 +72,6 @@ elimination. The `let` bridge covers four restricted source shapes. Conditional
 examples pass through a test-only adapter that packages typed operands and
 invokes the object-language expander. The CLI does not yet dispatch these
 forms, and raw surface syntax is still host-owned.
+The checker also exposes `Calculus.check` for introduction forms against an
+expected type; CI covers lambda, type-abstraction, and fold checking plus
+forged elaboration rejection in `tests/elaboration_test.ml`.

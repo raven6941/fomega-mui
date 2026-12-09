@@ -171,6 +171,30 @@ let rec type_of kctx ctx = function
       if type_equal actual (TMu (f,a)) then unfold_mu_operator f a
       else error "unfold expects a value of the corresponding recursive type"
 
+(* Bidirectional checking for introduction forms. Inference remains [type_of];
+   callers provide the expected result type and this function checks binders
+   and fold payloads under that expectation. *)
+let rec check kctx ctx term expected =
+  match term, normalize expected with
+  | Lam (x, annotation, body), Arrow (domain, codomain) ->
+      if kind_of kctx annotation <> Star then error "lambda annotation is not a proper type";
+      if not (type_equal annotation domain) then
+        error ("lambda annotation mismatch: got " ^ string_of_ty (normalize annotation)
+          ^ ", expected " ^ string_of_ty domain);
+      check kctx ((x, domain) :: ctx) body codomain
+  | TyLam (x, kind, body), Forall (expected_x, expected_kind, expected_body) ->
+      if kind <> expected_kind then error "type abstraction kind mismatch";
+      let body_expected = subst_ty expected_x (TVar x) expected_body in
+      check ((x, kind) :: kctx) ctx body body_expected
+  | Fold (f, a, payload), TMu (expected_f, expected_a)
+      when type_equal f expected_f && type_equal a expected_a ->
+      check kctx ctx payload (unfold_mu_operator f a)
+  | _ ->
+      let actual = type_of kctx ctx term in
+      if not (type_equal actual expected) then
+        error ("type mismatch: inferred " ^ string_of_ty (normalize actual)
+          ^ ", expected " ^ string_of_ty (normalize expected))
+
 let rec free_term_vars = function
   | Var x -> [x]
   | Lam (x,_,body) -> List.filter ((<>) x) (free_term_vars body)

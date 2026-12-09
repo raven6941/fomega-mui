@@ -53,7 +53,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds evaluation visits. Rule correspondence and completeness against the artifact still need review. |
 | Language minimality | Early fragment | Typed `let` and typed `if` have narrow S-expression adapters; pair and `Maybe` are library terms. General reader-defined forms, recursive `List`, and source declarations remain absent. |
-| Extensibility parity | Not demonstrated | The OCaml adapter recognizes the restricted surface shape and supplies the typed continuation; there is no public extension API or user/standard-library parity test. |
+| Extensibility parity | Not demonstrated | OCaml test adapters recognize restricted `let`/`if` shapes and supply typed operands; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and Church-encoded `LetSyntax`/conditional expanders run as Fωμi terms; host adapters still recognize restricted forms, quote operands, create continuations, and invoke expanders. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
 | Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. Object-language `betaStep` and `weakHeadV` now cover the artifact's term-application, type-application, and unfold-of-fold weak-head cases. CI checks type indices, app-to-abstraction classification for term/type applications, and unfold-of-fold reduction. The branch-by-branch Figure 13 correspondence is now recorded in
@@ -439,6 +439,14 @@ For every demo, record whether it uses a host-only hook; those hooks count
 against extensibility parity even when the emitted core is well typed.
 
 ### 4. Add typed language extensions
+
+**Progress:** `Calculus.check` now checks term lambdas, type lambdas, and fold
+introductions against an expected type, while `type_of` remains the inference
+entry point. `tests/elaboration_test.ml` checks positive examples for all three
+introduction forms and rejects forged result types, incompatible lambda/type
+lambda bodies, and a malformed fold payload. This establishes a small checked
+boundary primitive; it is not yet an extension protocol, existential type
+packaging API, or type-declaration facility.
 
 **Work**
 

@@ -13,10 +13,14 @@ quotation-tests: syntax.ml parser.ml calculus.ml metaprogram.ml quotation.ml tes
 typed-exp-tests: syntax.ml parser.ml calculus.ml metaprogram.ml quotation.ml tests/typed_exp_is_abs.ml
 	$(OCAMLC) -w +a-4-70 -o $@ $^
 
-test: bootstrap quotation-tests typed-exp-tests
+elaboration-tests: syntax.ml parser.ml calculus.ml tests/elaboration_test.ml
+	$(OCAMLC) -w +a-4-70 -o $@ $^
+
+test: bootstrap quotation-tests typed-exp-tests elaboration-tests
 	sh tests/run.sh
 	./quotation-tests
 	./typed-exp-tests
+	./elaboration-tests
 
 clean:
-	rm -f bootstrap quotation-tests typed-exp-tests *.cmi *.cmo
+	rm -f bootstrap quotation-tests typed-exp-tests elaboration-tests *.cmi *.cmo
