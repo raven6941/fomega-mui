@@ -325,7 +325,8 @@ let expand_open_surface_under_lambda ?(fuel = 1_000_000) ?expected_type label sy
               failwith (label ^ ": unsupported open surface form in binder context")
         in
         let result_ty = Calculus.type_of kctx context core in
-        core, result_ty, quote_pexp_in_context v context repr_env core
+        core, result_ty,
+        quote_pexp_in_context ~kind_context:kctx v context repr_env core
   in
   let root_core, root_ty, root_repr = compile [] [] [] syntax in
   (match expected_type with
