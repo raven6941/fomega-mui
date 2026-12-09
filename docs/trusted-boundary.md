@@ -1,0 +1,59 @@
+# Trusted and compiler-owned boundaries
+
+This audit describes the current implementation, not a formal proof of its
+soundness. The host OCaml executable remains the trusted computing base. The
+project's claim is narrower: generated declarations and terms are checked by
+the same kind and term checker before they are accepted.
+
+## Trusted implementation
+
+| Component | Current responsibility | Evidence |
+| --- | --- | --- |
+| Core AST and parser | Represent kinds, types, and terms; parse the core and a few derived forms | [`syntax.ml`](../syntax.ml), [`parser.ml`](../parser.ml) |
+| Kind and term checker | Check kinds, infer terms, and check introductions against expected types | [`calculus.ml`](../calculus.ml), especially `kind_of`, `type_of`, and `check` |
+| Module loader | Resolve imports, expand earlier aliases/definitions, lower `data`, and check each generated declaration | [`module_system.ml`](../module_system.ml) |
+| Surface bridge | Recognize selected `let`, `if`, and `when` syntax, invoke object-language expanders on supported closed inputs, and compare their `Exp` output with host lowering | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml) |
+| Evaluators | Reduce accepted core programs using full or weak-head evaluation, optionally with fuel | [`calculus.ml`](../calculus.ml) |
+
+The current core has two kind constructors, nine type AST constructors, and
+seven term AST constructors. This is a syntax inventory, not a measure of
+language minimality: parser conveniences, host dispatch, module forms, library
+APIs, and evaluator behavior also affect the effective language.
+
+## Extension permissions today
+
+There is no general user-defined macro or elaboration API. The CLI owns three
+surface expansion cases (`let`, `if`, and `when`); the `let` path recognizes
+four body shapes, and recursive dispatch handles selected closed expression
+positions. It rejects macro expansion beneath binders and module-local syntax
+dispatch is absent. Modules own imports, aliases, definitions, `main`, and two
+host-lowered `data` encodings: non-recursive Church sums and one restricted
+recursive, one-parameter `μ` data form. See
+[`library-data-syntax.md`](library-data-syntax.md).
+
+These extensions cannot supply an unchecked `(term, type)` pair. The surface
+bridge validates the object expansion's `Exp A` index and compares the
+represented result with the selected host lowering; the CLI checks the core
+program's inferred type. The module loader kind-checks generated aliases and
+checks generated term definitions before adding them to scope. CI has positive
+and negative cases for both paths. These checks show that current host-owned
+features do not bypass the checker. They do not prove checker soundness,
+extension isolation, or user/standard-library parity.
+
+## What remains privileged
+
+1. The reader decides which core and surface forms can be written.
+2. The host bridge parses source shape, constructs typed macro arguments, and
+   chooses which object-language expander to run.
+3. The host module loader owns declaration expansion, import resolution,
+   declaration ordering, and type/term environments.
+4. The object-language representation cannot yet be unquoted into the executed
+   core program; runtime execution still uses the host lowering.
+5. The OCaml checker, substitution, and evaluator are trusted implementation
+   code, and no machine-checked proof establishes their correspondence to the
+   paper.
+
+The next extensibility test should move a capability from this host list into
+ordinary library code while keeping the kind and term checker as the gate for
+all produced core. A successful test should compare both user and standard
+library extension paths and reject a deliberately forged result.
