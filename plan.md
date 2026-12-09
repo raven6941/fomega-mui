@@ -383,15 +383,14 @@ reduction used to compare generated representations, with CLI tests for
 exhaustion and negative budgets. Closed expression positions now recursively
 dispatch `if`, `when`, and supported `let` forms, with demos for nested
 conditionals, a macro in a `let` rhs, and a macro in an application argument.
-The host bridge now handles direct `if`/`when` bodies beneath one term lambda,
-but still rejects other extension forms beneath `lam`/`tlam` and does not
-dispatch module-local syntax. The checked `quote_pexp_in_context` traversal
-encodes arbitrary core operands in the lambda's context, including nested term
-abstractions. Object-language `if_pexp` builds the body and `when_pexp`
-composes it with false. CI applies both generated `Exp (Bool -> Bool)` values
-to both Boolean inputs with object-language `typed_apply_exp` and checks the
-evaluated outputs. CLI `--check` exercises each demo. Nested surface macros,
-type binders, and a user-authored API remain open. See
+The open-surface compiler now recursively handles `if`/`when`, nested term
+lambdas, and applications under binders. The checked `quote_pexp_in_context`
+traversal maps source variables to their `PExp` callback values, while
+object-language `if_pexp` builds conditionals and `when_pexp` composes with
+false. CI applies generated functions at multiple Boolean arguments and checks
+the results. CLI `--check` covers nested extension calls in an application
+operand and a `when` composed with nested `if`. Type binders, other surface
+forms under binders, and a user-authored API remain open. See
 [`docs/open-context-expansion.md`](docs/open-context-expansion.md). The CLI now runs a generated top-level `Exp Bool` through
 the object-language weak-head evaluator and uses a checked host decoder for
 canonical Church Booleans as the runtime result. CI asserts this path for both
