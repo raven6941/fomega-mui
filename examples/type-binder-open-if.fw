@@ -1,0 +1,4 @@
+(tlam (A *)
+  (if (tlam (C *) (lam (yes C) (lam (no C) yes)))
+      (lam (x A) x)
+      (lam (y A) y)))
