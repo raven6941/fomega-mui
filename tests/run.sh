@@ -224,6 +224,15 @@ if "$root/bootstrap" --check "$root/examples/modules/caller-operand-origin.fw" >
 fi
 grep -Fq "$root/examples/modules/caller-operand-origin.fw:3:19 (expansion origin: identity defined at $root/examples/modules/caller-operand-origin.fw:2:38 used at $root/examples/modules/caller-operand-origin.fw:3:9): main: unbound term variable missing" \
   "$tmp/caller-operand-origin.err"
+if "$root/bootstrap" --check "$root/examples/modules/ill-typed-caller-operand-origin.fw" >"$tmp/ill-typed-caller-operand.out" 2>"$tmp/ill-typed-caller-operand.err"; then
+  echo 'ill-typed caller operand unexpectedly typechecked' >&2
+  exit 1
+fi
+grep -Fq "$root/examples/modules/ill-typed-caller-operand-origin.fw:6:7 (expansion origin: identity defined at $root/examples/modules/ill-typed-caller-operand-origin.fw:3:38 used at $root/examples/modules/ill-typed-caller-operand-origin.fw:5:5): main: function argument type mismatch" \
+  "$tmp/ill-typed-caller-operand.err"
+"$root/bootstrap" --check "$root/examples/modules/hygienic-origin-under-binders.fw" >"$tmp/hygienic-origin-under-binders.out"
+grep -Fq '(lambda (__syntax_temp_0 :' "$tmp/hygienic-origin-under-binders.out"
+grep -Fq ') temp)' "$tmp/hygienic-origin-under-binders.out"
 "$root/bootstrap" --trace-expansion "$root/examples/modules/object-unless-true.fw" >"$tmp/object-unless-true.out"
 grep -Fq 'Fωμi unless expander: verified typed Exp result against host lowering' "$tmp/object-unless-true.out"
 grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/object-unless-true.out"

@@ -1,0 +1,9 @@
+(module
+  (import "prelude.fw")
+  (syntax identity (identity $value) $value)
+  (main
+    (identity
+      (app (lam (x Bool) x)
+           (lam (y Bool) y))))
+
+)

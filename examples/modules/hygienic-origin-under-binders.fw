@@ -1,0 +1,14 @@
+(module
+  (import "prelude.fw")
+  (def choose-false Bool
+    (tlam (C *) (lam (yes C) (lam (no C) no))))
+  (syntax with-temp
+    (with-temp $body)
+    (app (lam (temp Bool) $body) choose-true))
+  (main
+    (tlam (A *)
+      (app
+        (lam (temp Bool) (with-temp temp))
+        choose-false)))
+
+)

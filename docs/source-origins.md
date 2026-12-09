@@ -27,6 +27,12 @@ The examples in `examples/modules/` exercise these paths:
   source files.
 - `caller-operand-origin.fw`: an unbound identifier inserted from the call
   operand points to the caller's operand span and retains the macro frame.
+- `ill-typed-caller-operand-origin.fw`: an ill-typed application inserted as
+  the operand points to the failing caller expression and retains the macro
+  frame.
+- `hygienic-origin-under-binders.fw`: a valid hygienic template compiles under
+  both a term binder and a type binder; the introduced binder is fresh while
+  the inserted caller reference still resolves to the outer binder.
 
 `tests/run.sh` asserts the stable source coordinates and trace fragments. A
 standalone nested source expression also verifies that ordinary (non-macro)
