@@ -254,6 +254,32 @@ let () =
   in
   if not rejects_nested_expected_type then
     failwith "nested extension did not reject an incompatible expected argument type";
+  choose_received_expected_type := false;
+  let let_rhs_choose = EList [EAtom "let";
+      EList [EAtom "bound-choice"; bool_type_syntax; choose_syntax];
+      EAtom "bound-choice"] in
+  (match Surface_expansion.try_expand "let-rhs-expected" let_rhs_choose with
+   | Some result ->
+       if not !choose_received_expected_type ||
+          Surface_expansion.execute_object_boolean ~fuel:1_000_000
+            result.Surface_expansion.result_type result.Surface_expansion.object_expansion
+            <> Some (bool_term true) then
+         failwith "let annotation did not reach its registered rhs extension"
+   | None -> failwith "let rhs extension was not dispatched");
+  choose_received_expected_type := false;
+  let identity_bool = EList [EAtom "lam";
+      EList [EAtom "identity-bool"; bool_type_syntax]; EAtom "identity-bool"] in
+  let let_argument_choose = EList [EAtom "let";
+      EList [EAtom "boolean-function"; function_type_syntax; identity_bool];
+      EList [EAtom "app"; EAtom "boolean-function"; choose_syntax]] in
+  (match Surface_expansion.try_expand "let-argument-expected" let_argument_choose with
+   | Some result ->
+       if not !choose_received_expected_type ||
+          Surface_expansion.execute_object_boolean ~fuel:1_000_000
+            result.Surface_expansion.result_type result.Surface_expansion.object_expansion
+            <> Some (bool_term true) then
+         failwith "let function domain did not reach its registered argument extension"
+   | None -> failwith "let argument extension was not dispatched");
   let rejects_wrong_expected_type =
     try
       ignore (Surface_expansion.compile_closed ~expected_type:fn_type

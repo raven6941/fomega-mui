@@ -539,8 +539,10 @@ and ordinary core terms with the trusted checker, and CI rejects a `choose`
 expansion when given an incompatible expected type. Expected types now
 propagate through application arguments and both branches of `if`; CI checks a
 nested `choose` under a function-domain expectation and rejects a mismatch.
-Binder/module contexts, general nested elaboration, existential packaging,
-and user-authored elaborators remain open. The indexed `Expr`
+The restricted `let` bridge also passes its annotation to an extension in the
+rhs and a bound function's domain to an extension argument. CI exercises both.
+General binder/module contexts, existential packaging, and user-authored
+elaborators remain open. The indexed `Expr`
 library experiment also defines
 `Expr Nat` and `Expr Bool` constructors using Leibniz equality witnesses; its
 eliminator transports values to the requested index. Its recursive `Add` case

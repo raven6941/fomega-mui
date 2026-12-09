@@ -66,7 +66,7 @@ let execute_object_boolean ~fuel result_type object_expansion =
    checks it against the host's known lowering. General result types still use
    that checked host term for execution; canonical Bool results have the
    object-language execution slice below. *)
-let expand_let ?(fuel = 1_000_000) label syntax =
+let expand_let ?(fuel = 1_000_000) ?expected_type:_ label syntax =
   let binder, annotation, rhs_syntax, body_syntax =
     match syntax with
     | EList [EAtom "let"; EList [EAtom binder; annotation; rhs]; body] ->
@@ -74,7 +74,7 @@ let expand_let ?(fuel = 1_000_000) label syntax =
     | _ -> failwith (label ^ ": expected a let binding")
   in
   let a = Parser.ty annotation in
-  let rhs, rhs_ty, _ = compile_closed ~fuel label rhs_syntax in
+  let rhs, rhs_ty, _ = compile_closed ~fuel ~expected_type:a label rhs_syntax in
   if not (Calculus.type_equal a rhs_ty) then
     failwith (label ^ ": annotation disagrees with rhs type");
   let check_host_application_body () =
@@ -89,7 +89,7 @@ let expand_let ?(fuel = 1_000_000) label syntax =
     | EList [EAtom "app"; EAtom fn; arg_syntax] when fn = binder ->
         (match Calculus.normalize rhs_ty with
          | Arrow (arg_ty, result_ty) ->
-             let arg, arg_actual, _ = compile_closed ~fuel label arg_syntax in
+             let arg, arg_actual, _ = compile_closed ~fuel ~expected_type:arg_ty label arg_syntax in
              if not (Calculus.type_equal arg_ty arg_actual) then
                failwith (label ^ ": let body argument has the wrong type");
              let arg_repr = quote_exp arg in
@@ -160,10 +160,10 @@ let supported_body binder = function
     when y = binder && body = y -> true
   | _ -> false
 
-let try_expand_let ?(fuel = 1_000_000) label syntax =
+let try_expand_let ?(fuel = 1_000_000) ?expected_type label syntax =
   match syntax with
   | EList [EAtom "let"; EList [EAtom binder; _; _]; body]
-    when supported_body binder body -> Some (expand_let ~fuel label syntax)
+    when supported_body binder body -> Some (expand_let ~fuel ?expected_type label syntax)
   | _ -> None
 
 let verified_result ?(fuel = 1_000_000) label form core_program result_type object_expansion =
@@ -310,7 +310,8 @@ let compile_closed_impl fuel label expected_type syntax =
 
 let () =
   register_extension "let"
-    (fun ~fuel ~label ~expected_type:_ syntax -> try_expand_let ~fuel label syntax);
+    (fun ~fuel ~label ~expected_type syntax ->
+      try_expand_let ~fuel ?expected_type label syntax);
   register_extension "if"
     (fun ~fuel ~label ~expected_type syntax ->
       Some (expand_if ~fuel ?expected_type label syntax));

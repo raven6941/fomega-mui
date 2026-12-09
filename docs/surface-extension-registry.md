@@ -24,8 +24,10 @@ the extension result boundary. An application uses the inferred function domain
 as the expected type for its argument, and an `if` passes an expected result
 type to both branches. CI checks a nested `choose` argument this way and rejects
 it when a function value is expected. This is limited propagation for closed
-expressions; expected types are not yet threaded through binders, modules, or
-general elaboration contexts.
+expressions. The restricted `let` bridge passes its annotation to an extension
+in the right-hand side and the bound function's domain to an extension in its
+argument position. CI checks both paths. Expected types are not yet threaded
+through general binders, modules, or elaboration contexts.
 
 This is a host-OCaml registration API, not yet a user/library syntax API.
 Extensions still supply their own parsing/shape handling in the callback,
