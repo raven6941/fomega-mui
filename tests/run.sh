@@ -50,6 +50,11 @@ grep -Fq ': (mu ' "$tmp/list-filter-check.out"
 "$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/list-filter-demo.fw" >"$tmp/list-filter.out"
 grep -Fq '[(forall C:*. (C -> (C -> C)))])' "$tmp/list-filter.out"
 
+"$root/bootstrap" --check "$root/examples/modules/query-demo.fw" >"$tmp/query-demo-check.out"
+grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/query-demo-check.out"
+"$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/query-demo.fw" >"$tmp/query-demo.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/query-demo.out"
+
 "$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/indexed-expr-bool.fw" >"$tmp/indexed-expr-bool.out"
 grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/indexed-expr-bool.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/indexed-expr-bool.out"

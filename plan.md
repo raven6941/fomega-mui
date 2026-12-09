@@ -52,10 +52,10 @@ minimality or extensibility parity. Report those outcomes separately.
 | Criterion | Status | Current evidence |
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds full reduction, and `--weak-head --fuel` bounds the opt-in weak-head strategy. Rule correspondence and completeness against the artifact still need review. |
-| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, recursive `List`, and indexed `Expr A` encodings are library terms. A restricted parameterized sum `data` declaration lowers through the host module loader to checked Church aliases and constructors. Imported `Maybe`, `List.length`, `List.foldList`, `List.map`, and `List.filter` modules run through the checked loader. Recursive/indexed data syntax and user-defined declaration forms remain absent. |
+| Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, recursive `List`, indexed `Expr A`, and a filter/map query pipeline are library terms. A restricted parameterized sum `data` declaration lowers through the host module loader to checked Church aliases and constructors. Recursive/indexed data syntax and user-defined declaration forms remain absent. |
 | Extensibility parity | Not demonstrated | The CLI/host bridge recognizes restricted top-level `let`/`if`/`when` forms and supplies typed operands; there is no public extension API or user/standard-library parity test. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, Church-encoded `LetSyntax`/`IfSyntax`, and a `when` expander built by calling the `if` expander run as Fωμi terms; host bridge code still recognizes restricted forms, quotes operands, and invokes expanders. |
-| Compositionality | Early evidence | `when` composes the object-language `if` expander, and `list-map-lib.fw`/`list-filter-lib.fw` compose through `foldList`. These are small demonstrations, not independently authored syntax-extension modules or user/standard-library parity. |
+| Compositionality | Early evidence | `when` composes the object-language `if` expander; `list-map-lib.fw` and `list-filter-lib.fw` build on `foldList`; and `query-lib.fw` composes filtering and mapping as an ordinary module-authored DSL. These are runtime library compositions, not independently authored syntax-extension modules or user/standard-library parity. |
 | Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and recursive `Expr A` uses equality witnesses for Nat/Bool literals and addition. CI checks type preservation, addition parity, rejection of an integer literal at `Expr Bool`, and rejection of a Boolean child passed to `Add`. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. The branch-by-branch Figure 13 correspondence is now recorded in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
 comparison with executable coverage, not a semantic-equivalence proof. The
@@ -444,6 +444,12 @@ filters a three-element Boolean list using identity, typechecks the resulting
 `List Bool`, and executes under bounded weak-head evaluation. A negative filter
 client with an ill-typed predicate is rejected by the checked module loader.
 This is runtime library composition, not syntax-extension composition.
+The separate [`query-lib.fw`](examples/modules/query-lib.fw) imports `List.map`,
+defines filtering through `foldList`, and exports a query function that
+composes predicate selection with projection. Its consumer checks a filtered
+and mapped Boolean list through the ordinary `caseList` eliminator; CI bounds
+evaluation and asserts the result. This is a small runtime DSL authored as a
+module, not a syntax extension.
 New module demos
 [`maybe-lib.fw`](examples/modules/maybe-lib.fw) and its `some`/`none` consumers
 define the recursive type operator, constructors, and eliminator as checked
@@ -714,5 +720,8 @@ chain is reproducible from a documented seed.
    complete GADT facility.
 6. Generalize to modules and public extension APIs only after the experiments
    expose concrete needs.
-7. Revisit the top-level question after an independently authored DSL composes
+7. **Partial.** `query-lib.fw` and `query-demo.fw` compose filtering and mapping
+   as an independently authored runtime DSL over the list libraries. This
+   demonstrates ordinary library composition, not macro composition. Revisit
+   the top-level question after an independently authored syntax DSL composes
    with those libraries and the trusted feature boundary is measurable.

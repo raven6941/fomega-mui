@@ -28,7 +28,9 @@ declaration lowered by the host loader to checked Church encodings. This is
 not yet a user-defined macro. See
 [`docs/library-data-syntax.md`](docs/library-data-syntax.md) and
 `examples/modules/main.fw`. Recursive/indexed type declarations and syntax
-declarations are not implemented. Examples:
+declarations are not implemented. The module libraries also include an
+ordinary `List` query pipeline composed from filtering and mapping; see
+[docs/library-query.md](docs/library-query.md). Examples:
 
 ```sh
 export PATH=/workspace/.local/bin:$PATH

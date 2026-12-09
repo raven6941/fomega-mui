@@ -1,0 +1,22 @@
+(module
+  (import "query-lib.fw")
+  (def projected (tapp List Bool)
+    (app
+      (app
+        (app (tapp (tapp query Bool) Bool)
+          (lam (value Bool) value))
+        (lam (value Bool)
+          (app (app (tapp value Bool) false) true)))
+      (app
+        (app (tapp cons Bool) true)
+        (app
+          (app (tapp cons Bool) false)
+          (app (app (tapp cons Bool) true) (tapp nil Bool))))))
+  (main
+    (app
+      (app
+        (app (tapp (tapp caseList Bool) Bool) projected)
+        (lam (head Bool)
+          (lam (tail (tapp List Bool))
+            (app (app (tapp head Bool) false) true))))
+      false)))
