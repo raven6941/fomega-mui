@@ -24,11 +24,11 @@ APIs, and evaluator behavior also affect the effective language.
 
 There is no user/library-authored macro or elaboration API. A host-side
 registry routes the built-in `let`, `if`, and `when` callbacks plus extensions
-registered by OCaml code; the `let` path recognizes four body shapes, and
-recursive dispatch handles selected closed expression positions. CI registers
-`choose` through this protocol and rejects an object/core mismatch. This does
-not grant Fωμi library authors the same capability. The bridge rejects macro
-expansion beneath binders and module-local syntax dispatch is absent. Modules
+registered by OCaml code; the top-level `let` path recognizes four body
+shapes, and the recursive open bridge handles selected forms through core
+constructors beneath term and type binders. CI registers `choose` through this
+protocol and rejects an object/core mismatch. This does not grant Fωμi library
+authors the same capability. Module-local syntax dispatch is absent. Modules
 own imports, aliases, definitions, `main`, and two
 host-lowered `data` encodings: non-recursive Church sums and one restricted
 recursive, one-parameter `μ` data form. See
