@@ -11,6 +11,8 @@
           body))))
   (syntax-object unless
     (unless $condition $body)
+    (args Bool Bool)
+    Bool
     expand-unless
     (if $condition false $body))
 )

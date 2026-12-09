@@ -1,0 +1,17 @@
+(module
+  (import "builtin:typed-exp")
+  (type Nat * (forall (N *) (-> (-> N N) (-> N N))))
+  (def zero Nat
+    (tlam (N *)
+      (lam (step (-> N N))
+        (lam (base N) base))))
+  (def identityNatExp
+    (-> (tapp Exp Nat) (tapp Exp Nat))
+    (lam (expression (tapp Exp Nat)) expression))
+  (syntax-object sameNat
+    (sameNat $value)
+    (args Nat)
+    Nat
+    identityNatExp
+    $value)
+)

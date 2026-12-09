@@ -11,8 +11,8 @@ the same kind and term checker before they are accepted.
 | --- | --- | --- |
 | Core AST and parser | Represent kinds, types, and terms; parse the core and a few derived forms | [`syntax.ml`](../syntax.ml), [`parser.ml`](../parser.ml) |
 | Kind and term checker | Check kinds, infer terms, and check introductions against expected types | [`calculus.ml`](../calculus.ml), especially `kind_of`, `type_of`, and `check` |
-| Module loader | Resolve imports, provide the explicit `builtin:typed-exp` prelude, expand bounded syntax templates (including fresh-name markers), load fixed-signature object syntax declarations, lower `data`, and check declarations | [`module_system.ml`](../module_system.ml), [`module-syntax-templates.md`](module-syntax-templates.md), [`object-language-syntax-modules.md`](object-language-syntax-modules.md) |
-| Surface bridge | Dispatch registered host-OCaml callbacks and module-authored two-Boolean handlers; quote arguments, compile their reference forms, typecheck `Exp Bool`, and compare output to checked core | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml), [`object-language-syntax-modules.md`](object-language-syntax-modules.md), [`surface-extension-registry.md`](surface-extension-registry.md) |
+| Module loader | Resolve imports, provide the explicit `builtin:typed-exp` prelude, expand bounded syntax templates (including fresh-name markers), load declared-signature object syntax, lower `data`, and check declarations | [`module_system.ml`](../module_system.ml), [`module-syntax-templates.md`](module-syntax-templates.md), [`object-language-syntax-modules.md`](object-language-syntax-modules.md) |
+| Surface bridge | Dispatch registered host-OCaml callbacks and module-authored handlers with declared proper operand/result types; quote closed arguments, compile their reference forms, and compare `Exp A` output to checked core | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml), [`object-language-syntax-modules.md`](object-language-syntax-modules.md), [`surface-extension-registry.md`](surface-extension-registry.md) |
 | Evaluators | Reduce accepted core programs using full or weak-head evaluation, optionally with fuel | [`calculus.ml`](../calculus.ml) |
 
 The current core has two kind constructors, nine type AST constructors, and
@@ -30,11 +30,11 @@ this protocol and rejects an object/core mismatch. Modules can declare and
 import bounded first-order syntax templates; `(fresh hint)` gives an author an
 explicit fresh identifier for a generated binder, but matching and substitution
 are host code and literal identifiers remain the author's responsibility.
-Modules can also bind a checked Fω handler to a two-Boolean `syntax-object`.
-The host still parses the fixed call shape, quotes closed arguments, compiles a
-reference expansion, and verifies the returned `Exp Bool`. This is a first
-object-language-authored expansion slice, not general user/standard-library
-parity. Modules own imports, aliases,
+Modules can also bind a checked Fω handler to a `syntax-object` with declared
+operand and result types. The host still parses the declared call shape, quotes
+closed arguments, compiles a reference expansion, and verifies the returned
+`Exp A`. This is a first object-language-authored expansion slice, not general
+user/standard-library parity. Modules own imports, aliases,
 definitions, `main`, and two
 host-lowered `data` encodings: non-recursive Church sums and one restricted
 recursive, one-parameter `μ` data form. See
@@ -53,8 +53,8 @@ extension isolation, or user/standard-library parity.
 
 1. The reader decides which core and surface forms can be written.
 2. The host bridge parses source shape, constructs typed macro arguments, and
-   chooses which object-language expander to run; module handlers are currently
-   fixed to two closed `Bool` operands and a reference expansion.
+   chooses which object-language expander to run; module handlers support only
+   closed operands and require a host-compiled reference expansion.
 3. The host module loader owns declaration expansion, import resolution,
    declaration ordering, and type/term environments.
 4. The object-language representation has a checked host decoder for canonical

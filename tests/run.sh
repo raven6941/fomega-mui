@@ -129,6 +129,14 @@ grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/object
 "$root/bootstrap" --trace-expansion "$root/examples/modules/object-unless-false.fw" >"$tmp/object-unless-false.out"
 grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/object-unless-false.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/object-unless-false.out"
+"$root/bootstrap" --trace-expansion "$root/examples/modules/object-same-nat.fw" >"$tmp/object-same-nat.out"
+grep -Fq 'Fωμi sameNat expander: verified typed Exp result against host lowering' "$tmp/object-same-nat.out"
+grep -Fq '=> (Λ(N : *). (lambda (step : (N -> N)) (lambda (base : N) base)))' "$tmp/object-same-nat.out"
+if "$root/bootstrap" --check "$root/examples/modules/bad-object-same-nat.fw" >"$tmp/object-same-nat-bad.out" 2>"$tmp/object-same-nat-bad.err"; then
+  echo 'object syntax argument with the wrong declared type unexpectedly accepted' >&2
+  exit 1
+fi
+grep -Fq 'lambda annotation mismatch' "$tmp/object-same-nat-bad.err"
 if "$root/bootstrap" --check "$root/examples/modules/bad-object-unless.fw" >"$tmp/object-unless-bad.out" 2>"$tmp/object-unless-bad.err"; then
   echo 'forged object-language syntax output unexpectedly accepted' >&2
   exit 1

@@ -27,8 +27,9 @@ nonrecursive term definitions, and a restricted parameterized sum `data`
 declaration lowered by the host loader to checked Church encodings. Modules
 also support bounded first-order syntax templates with explicit fresh-name
 markers and a narrow `(syntax-object ...)` form for object-language handlers.
-The latter accepts two closed `Bool` arguments and requires a host-compiled
-reference expansion. See
+The latter declares operand and result types, currently requires closed
+arguments and a host-compiled reference expansion, and checks a module-authored
+Fω handler. See
 [`docs/library-data-syntax.md`](docs/library-data-syntax.md) and
 `examples/modules/main.fw`. Recursive/indexed type declarations and syntax
 declarations beyond these restricted forms are not implemented. The module
@@ -49,12 +50,12 @@ For `if`, `when`, and four `let` body shapes, the CLI runs the Fωμi expander
 and checks its `Exp` result against trusted host lowering. These forms can
 also appear in closed expression positions such as conditional branches,
 `let` right-hand sides, and application arguments. The trace option reports
-that check. Imported modules can also define a Fω handler for a two-argument
-`syntax-object` form over closed Booleans. Its `Exp Bool` result is checked
-against a host-compiled reference, then the CLI uses the object-language
-evaluator and checked Boolean decoder for the runtime result. Other result
-types still use host-lowered core; a general `Exp` unquoter and module object
-syntax under binders are not implemented. See
+that check. Imported modules can also define a typed Fω handler for a
+`syntax-object` form over closed arguments. Its `Exp` result is checked against
+a host-compiled reference. For `Bool`, the CLI uses the object-language
+evaluator and checked Boolean decoder for the runtime result; other types are
+validated but still run through the host reference core. A general `Exp`
+unquoter and module object syntax under binders are not implemented. See
 [`docs/object-language-syntax-modules.md`](docs/object-language-syntax-modules.md).
 
 `--expansion-fuel STEPS FILE` bounds each object-language expansion evaluation
@@ -122,10 +123,10 @@ elimination. An imported `List.length` uses `foldList` and bounded weak-head
 evaluation to compute parity. `List.map` is defined through `foldList` in a
 separate module and tested over both elements. The `let` bridge covers four
 restricted source shapes. Conditional examples and the module-authored
-`unless` handler package typed operands and invoke object-language expanders.
-The `unless` protocol is restricted to closed Boolean arguments and checked
-against a host reference expansion; raw surface syntax and general module
-macro dispatch remain host-owned.
+`unless` and `sameNat` handlers package typed operands and invoke
+object-language expanders. The protocol declares operand/result types but is
+restricted to closed arguments and a host reference expansion; raw surface
+syntax and general module macro dispatch remain host-owned.
 The checker also exposes `Calculus.check` for introduction forms against an
 expected type; CI covers lambda, type-abstraction, and fold checking plus
 forged elaboration rejection in `tests/elaboration_test.ml`.

@@ -53,9 +53,9 @@ minimality or extensibility parity. Report those outcomes separately.
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds full reduction, and `--weak-head --fuel` bounds the opt-in weak-head strategy. Unit tests directly check Typecase arrow, universal-with-capture-avoidance, recursive, and unmatched cases. Rule correspondence and completeness against the artifact still need review. |
 | Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, recursive `List`, indexed `Expr A`, and a filter/map query pipeline are library terms. Host lowering supports non-recursive parameterized sums and restricted one-parameter recursive data with same-parameter recursion, checked μ aliases, constructors, and one-layer eliminators. CI exercises List and branching Tree with two recursive fields. Indexed data syntax and general user-defined declaration forms remain absent. |
-| Extensibility parity | Not demonstrated | [`docs/trusted-boundary.md`](docs/trusted-boundary.md) inventories the current kernel, host bridge, and module-loader responsibilities. Modules can associate a Fω function with a `syntax-object` form for closed Boolean operands, but require a host-compiled reference expansion and lack generic typed operands and a user/standard-library parity test. |
-| Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, `sizeExp`, `normalFormExp`, Church-encoded `LetSyntax`/`IfSyntax`, `when`, and the module-authored `expand-unless` run as Fω terms; the host still parses two-Boolean macro calls, quotes inputs, invokes handlers, and compares their `Exp` output against a reference expansion. |
-| Compositionality | Early evidence | `when` and module-authored `expand-unless` compose the object-language `if` expander; `list-map-lib.fw` and `list-filter-lib.fw` build on `foldList`; and `query-lib.fw` composes filtering and mapping as an ordinary module-authored DSL. The syntax protocol remains Boolean-specific and uses a host-compiled reference; user/standard-library parity is untested. |
+| Extensibility parity | Not demonstrated | [`docs/trusted-boundary.md`](docs/trusted-boundary.md) inventories the current kernel, host bridge, and module-loader responsibilities. Modules can associate a Fω function with `syntax-object` forms whose closed operands and result have declared proper types, but require a host-compiled reference expansion and lack polymorphic handler signatures and a user/standard-library parity test. |
+| Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, `sizeExp`, `normalFormExp`, Church-encoded `LetSyntax`/`IfSyntax`, `when`, and module-authored `expand-unless`/`sameNat` run as Fω terms; the host still parses declared call shapes, quotes closed inputs, invokes handlers, and compares their `Exp` output against a reference expansion. |
+| Compositionality | Early evidence | `when` and module-authored `expand-unless` compose the object-language `if` expander; module-authored `sameNat` demonstrates a non-Boolean typed result; `list-map-lib.fw` and `list-filter-lib.fw` build on `foldList`; and `query-lib.fw` composes filtering and mapping as an ordinary module-authored DSL. Syntax handlers still require host-compiled references; user/standard-library parity is untested. |
 | Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and recursive `Expr A` uses equality witnesses for Nat/Bool literals and addition. Object-language `sizeExp` folds over all seven represented term constructors; `normalFormExp` checks redexes at the root and recursively beneath binders. CI checks size parity across constructors, exact identity size, normal forms and nested redexes, type preservation, addition parity, rejection of an integer literal at `Expr Bool`, and rejection of a Boolean child passed to `Add`. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. The branch-by-branch Figure 13 correspondence is now recorded in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
 comparison with executable coverage, not a semantic-equivalence proof. The
@@ -418,15 +418,14 @@ rejected at the validation boundary. This is still compiler-trusted OCaml
 registration, not an extension API users can author in Fωμi. See
 [`docs/surface-extension-registry.md`](docs/surface-extension-registry.md).
 
-Modules can also import `builtin:typed-exp`, define a checked Fω function that
-consumes and returns `Exp Bool`, and bind it to a two-operand
-`(syntax-object ...)` declaration. The CLI quotes closed Boolean operands,
-invokes that module term, checks its output against a host-compiled reference
-expansion, and executes the resulting representation through the object
-evaluator. CI checks both branches of an imported `unless` extension and
-rejects a handler that returns a forged constant. This is object-language
-authored, but it is constrained to closed Boolean arguments and a required
-reference template; it is not a general syntax extension API. See
+Modules can also import `builtin:typed-exp`, define checked Fω functions over
+`Exp A`, and bind them to `syntax-object` declarations with declared proper
+operand/result types. The CLI quotes closed operands, invokes the module term,
+and checks its output against a host-compiled reference expansion. CI checks
+both branches of a Boolean `unless`, rejects a handler that returns a forged
+constant, and validates a non-Boolean `Exp Nat` identity handler. The object
+evaluator currently executes the Boolean result; other result types use the
+verified host reference core. See
 [`docs/object-language-syntax-modules.md`](docs/object-language-syntax-modules.md).
 This meets the minimal end-to-end extension criterion for a constrained
 two-Boolean form: a module-authored Fω term produces an `Exp Bool`, both
@@ -470,15 +469,16 @@ be expressed and checked safely in the object language.
 
 **Exit criteria**
 
-Met for the bounded two-Boolean module form described above: an Fωμi handler
+Met for the bounded Boolean module form described above: an Fωμi handler
 produces the checked `Exp Bool` result for a user-visible form, and the
 compiler-owned parsing, quotation, reference expansion, and checking steps are
-listed. This closes only the minimal mechanism experiment; it is not a general
-or fully hygienic macro system.
+listed. Typed `Exp Nat` results are now also checked. This closes only the
+minimal mechanism experiment; it is not a general or fully hygienic macro
+system.
 
 ### 3. Implement language capabilities as libraries
 
-**Progress:** The typed `let` builder and expander are ordinary Fωμi terms in `typed_exp.ml`; `surface_expansion.ml` provides a restricted host invocation bridge. The CLI invokes it for top-level `let`, `if`, and `when` forms. `if` expands through a Church-encoded `IfSyntax A`; `when` calls that expander with a quoted false default, providing evidence that object-language extensions compose. The dispatcher now accepts host-registered extension callbacks and validates their core/object results; CI registers `choose` as an alias that calls the object-language `if` expander and rejects an inconsistent result. For Boolean-valued top-level `if`/`when` and supported `let`, CLI execution now consumes the object evaluator's result through a checked Church-Boolean decoder. The module-authored `syntax-object` path covers one fixed closed-Boolean signature; other result types use host-lowered core, general module-local dispatch remains open, and nested expansion is limited to the recursively compiled forms documented below. CI also
+**Progress:** The typed `let` builder and expander are ordinary Fωμi terms in `typed_exp.ml`; `surface_expansion.ml` provides a restricted host invocation bridge. The CLI invokes it for top-level `let`, `if`, and `when` forms. `if` expands through a Church-encoded `IfSyntax A`; `when` calls that expander with a quoted false default, providing evidence that object-language extensions compose. The dispatcher now accepts host-registered extension callbacks and validates their core/object results; CI registers `choose` as an alias that calls the object-language `if` expander and rejects an inconsistent result. For Boolean-valued top-level `if`/`when` and supported `let`, CLI execution now consumes the object evaluator's result through a checked Church-Boolean decoder. The module-authored `syntax-object` path accepts an explicit list of proper operand types and a result type for closed expressions; the CLI executes the object evaluator only for Boolean results, while other types use the verified host reference core. Polymorphic signatures, open module calls, and nested expansion remain limited to the recursively compiled forms documented below. CI also
 typechecks a Church pair and an iso-recursive `Maybe` encoding with `Just`,
 `Nothing`, and an object-language eliminator, then executes both pair
 projections and both Maybe branches. A recursive `List A` is also encoded with
@@ -639,11 +639,11 @@ substitution, and detects import cycles. CI exercises imported aliases and
 terms, module scope, bound-name shadowing, duplicate type/term names, unknown
 names, missing imports, cycles, and a malformed imported module whose parse
 error retains the imported path and line/column. Modules now support bounded
-syntax templates with explicit fresh-name markers and fixed-signature
-`syntax-object` declarations backed by typechecked Fω handlers. The object
-handler is invoked on closed Boolean operands and compared against a
-host-compiled reference; general type constructors, arbitrary object-language
-syntax signatures, macro scopes, and source spans for expansions remain open.
+syntax templates with explicit fresh-name markers and typed `syntax-object`
+declarations backed by typechecked Fω handlers. The handler is invoked on
+closed operands at declared proper types and compared against a host-compiled
+reference; type-polymorphic signatures, macro scopes, and source spans for
+expansions remain open.
 The small indexed `Expr A` literal library is documented in
 [`docs/library-indexed-expr.md`](docs/library-indexed-expr.md). A separate
 `list-map-lib.fw` module imports `list-lib.fw`, defines `map` through its
@@ -667,10 +667,12 @@ feature does not meet the module-extension exit criteria; see
 [`docs/module-syntax-templates.md`](docs/module-syntax-templates.md).
 Modules can additionally declare `syntax-object` handlers written as Fω terms.
 The imported `object-unless-lib.fw` composes `ifExp` with `falseExp`, and the
-CLI checks the result against a reference expansion before running the object
-Boolean evaluator. CI checks both branches and rejects a forged handler result.
-The protocol currently supports two closed Boolean operands only; the compiler
-supplies the Exp library and the reference expansion remains host-compiled.
+CLI checks both branches against reference expansions before running the object
+Boolean evaluator. `object-same-nat.fw` verifies an `Exp Nat` identity handler
+against a host reference. CI rejects a forged handler result. The protocol
+supports closed operands with declared proper types but not type-polymorphic
+handlers; the compiler supplies the Exp library and the reference expansion
+remains host-compiled.
 
 **Work**
 
@@ -813,13 +815,14 @@ chain is reproducible from a documented seed.
    complete GADT facility.
 6. **Partial.** Modules can import bounded first-order templates with explicit
    fresh-name markers, and can associate a checked Fω function with a fixed
-   two-Boolean `syntax-object` call. The `unless` handler is executed as an
-   object-language term and its `Exp Bool` is checked against a host-compiled
-   reference expansion. Template matching, operand parsing/quotation, and the
-   reference compilation remain host-owned; the object API is closed/Bool-only,
-   has no source spans or full macro scope model, and is not at parity with
-   ordinary library capabilities. Generalize the typed operand protocol and
-   remove the reference-template restriction while preserving kernel checks.
+   typed `syntax-object` call with declared proper operand/result types. The
+   `unless` handler executes as an object-language term for `Bool`; `sameNat`
+   validates an `Exp Nat` against a host-compiled reference. Template matching,
+   operand parsing/quotation, and reference compilation remain host-owned;
+   handlers cannot abstract over types, have no source spans or full macro
+   scope model, and are not at parity with ordinary library capabilities.
+   Generalize the handler protocol and remove the reference-template
+   restriction while preserving kernel checks.
 7. **Partial.** `query-lib.fw` and `query-demo.fw` compose filtering and mapping
    as an independently authored runtime DSL over the list libraries. This
    demonstrates ordinary library composition, not macro composition. Revisit

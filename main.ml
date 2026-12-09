@@ -28,6 +28,8 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
           Surface_expansion.register_object_syntax
             ~name:extension.Module_system.object_syntax_name
             ~arguments:extension.Module_system.object_syntax_arguments
+            ~argument_types:extension.Module_system.object_syntax_argument_types
+            ~result_type:extension.Module_system.object_syntax_result_type
             ~handler:extension.Module_system.object_syntax_handler
             ~reference
         ) loaded.Module_system.object_syntax_definitions;

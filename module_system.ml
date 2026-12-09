@@ -11,6 +11,8 @@ type syntax_definition = {
 type object_syntax_definition = {
   object_syntax_name : string;
   object_syntax_arguments : string list;
+  object_syntax_argument_types : ty list;
+  object_syntax_result_type : ty;
   object_syntax_handler : term;
   object_syntax_reference : expr;
   object_syntax_source_path : string;
@@ -459,6 +461,9 @@ let rec load_internal stack path =
       | Some existing
         when existing.object_syntax_source_path = syntax.object_syntax_source_path
           && existing.object_syntax_arguments = syntax.object_syntax_arguments
+          && existing.object_syntax_argument_types = syntax.object_syntax_argument_types
+          && Calculus.type_equal existing.object_syntax_result_type
+               syntax.object_syntax_result_type
           && existing.object_syntax_handler = syntax.object_syntax_handler
           && existing.object_syntax_reference = syntax.object_syntax_reference -> ()
       | Some _ -> fail path
@@ -531,26 +536,38 @@ let rec load_internal stack path =
                [{ syntax_name = name; syntax_pattern = pattern;
                   syntax_template = template; syntax_source_path = path }])
     | EList [EAtom "syntax-object"; EAtom name; pattern;
+        EList (EAtom "args" :: argument_forms); result_form;
         EAtom handler_name; reference] ->
         if List.exists (fun existing -> existing.syntax_name = name)
             !syntax_definitions then
           fail path ("duplicate syntax declaration " ^ name);
         let arguments = match pattern with
           | EList (EAtom head :: variables)
-            when head = name && List.length variables = 2 ->
+            when head = name && List.length variables = List.length argument_forms ->
               let variables = List.map (function
                 | EAtom variable when String.length variable > 1
                     && variable.[0] = '$' -> variable
                 | _ -> fail path
-                    ("object syntax " ^ name ^ " requires two $argument placeholders"))
+                    ("object syntax " ^ name ^ " requires $argument placeholders"))
                   variables in
-              (match variables with
-               | [first; second] when first <> second -> variables
-               | _ -> fail path
-                   ("object syntax " ^ name ^ " requires two distinct arguments"))
+              if List.length (List.sort_uniq String.compare variables) <>
+                  List.length variables then
+                fail path ("object syntax " ^ name ^ " requires distinct arguments");
+              variables
           | _ -> fail path
-              ("object syntax " ^ name ^ " pattern must be (" ^ name ^ " $arg1 $arg2)")
+              ("object syntax " ^ name ^ " pattern has the wrong arity or head")
         in
+        let parse_proper_type expression =
+          let ty = (try Parser.ty expression with Failure message -> fail path message)
+            |> expand_type !type_definitions in
+          (try
+             if Calculus.kind_of [] ty <> Star then
+               fail path "object syntax argument and result types must have kind *"
+           with Calculus.Error message -> fail path message);
+          ty
+        in
+        let argument_types = List.map parse_proper_type argument_forms in
+        let result_type = parse_proper_type result_form in
         if List.mem name ["let"; "if"; "when"] then
           fail path ("object syntax cannot replace reserved form " ^ name);
         let handler = match List.find_opt (fun definition ->
@@ -558,12 +575,15 @@ let rec load_internal stack path =
           | Some definition -> definition
           | None -> fail path ("unknown object syntax handler " ^ handler_name)
         in
-        let exp_bool = Typed_exp.exp_ty Typed_exp.bool_ty in
-        let handler_type = Arrow (exp_bool, Arrow (exp_bool, exp_bool)) in
+        let handler_type = List.fold_right (fun argument_type result ->
+          Arrow (Typed_exp.exp_ty argument_type, result)) argument_types
+            (Typed_exp.exp_ty result_type) in
         if not (Calculus.type_equal handler.ty handler_type) then
           fail path ("object syntax handler " ^ handler_name ^
-            " must have type (Exp Bool) -> (Exp Bool) -> (Exp Bool)");
+            " has the wrong Exp signature");
         let source = { object_syntax_name = name; object_syntax_arguments = arguments;
+          object_syntax_argument_types = argument_types;
+          object_syntax_result_type = result_type;
           object_syntax_handler = handler.value; object_syntax_reference = reference;
           object_syntax_source_path = path } in
         (match List.find_opt (fun existing ->
