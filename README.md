@@ -45,12 +45,12 @@ OCaml 5.4.1 is installed under `/workspace/.local`.
 ## Next research steps
 
 The current executable is the OCaml seed, not yet the complete language vision.
-The next milestones are to reproduce the dissertation's typed self-
-representation and self-evaluator, add raw surface syntax and library-defined
-elaboration, and then move the checker and elaborator into the object language.
-Open syntax, dynamic packaging of inferred types, and the boundary between
-type-preserving transforms and meaning-preserving transforms remain design
-questions for that later layer.
+It includes the typed self-representation and a weak-head evaluator slice.
+Remaining milestones include object-language quotation, a public extension
+interface, recursive and GADT-like declarations, modules, richer diagnostics,
+and self-hosted expansion/elaboration. Open syntax, dynamic packaging of
+inferred types, and the boundary between type-preserving transforms and
+meaning-preserving transforms remain research questions.
 
 See [plan.md](plan.md) for the full research question, architecture options,
 implementation milestones, demos, regression tests, and decision gates.
@@ -63,10 +63,9 @@ representation and `isAbs` over term and type abstractions/applications; see
 [tests/typed_exp_is_abs.ml](tests/typed_exp_is_abs.ml). It covers all seven
 `PExpF` cases, including fold and unfold, and checks a host-side quotation
 bridge that emits `Exp A` for closed core terms. It also checks a
-Church-encoded `LetSyntax A B` constructor and an Fωμi expander that lowers its
-typed rhs and continuation to application of an abstraction. The test invokes
-it through a restricted parsed `let` bridge. The host currently recognizes
-returning the bound value, applying a bound function to a closed argument,
-using it under a new lambda, and shadowing the let name in that lambda; it
-still creates the typed continuation, and raw surface syntax is not yet an
-object-language datatype.
+Church-encoded `LetSyntax A B` constructor and expander, a typed conditional
+syntax node/expander, Church pairs, and iso-recursive `Maybe` constructors and
+elimination. The `let` bridge covers four restricted source shapes. Conditional
+examples pass through a test-only adapter that packages typed operands and
+invokes the object-language expander. The CLI does not yet dispatch these
+forms, and raw surface syntax is still host-owned.

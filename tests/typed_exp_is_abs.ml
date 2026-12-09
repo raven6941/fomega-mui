@@ -1265,50 +1265,50 @@ let () =
   run_surface_let "examples/let-apply.fw";
   run_surface_let "examples/let-lambda-call.fw";
   run_surface_let "examples/let-lambda-apply.fw";
-  let if_condition = quote_exp (bool_term true) in
-  let if_true_branch = quote_exp (bool_term true) in
-  let if_false_branch = quote_exp (bool_term false) in
-  let make_if_node condition yes no =
-    apps (TyApp (make_if_syntax, bool_ty)) [condition; yes; no]
+  let run_surface_if path =
+    let syntax = Parser.parse (read_file path) in
+    let condition_syntax, then_syntax, else_syntax = match syntax with
+      | EList [EAtom "if"; condition; yes; no] -> condition, yes, no
+      | _ -> failwith (path ^ ": expected an if form")
+    in
+    let condition = Parser.term condition_syntax in
+    let yes = Parser.term then_syntax and no = Parser.term else_syntax in
+    let condition_ty = Calculus.type_of [] [] condition in
+    if not (Calculus.type_equal condition_ty bool_ty) then
+      failwith (path ^ ": if condition must have type Bool");
+    let result_ty = Calculus.type_of [] [] yes in
+    if not (Calculus.type_equal result_ty (Calculus.type_of [] [] no)) then
+      failwith (path ^ ": if branches must have the same type");
+    let quoted_condition = quote_exp condition
+    and quoted_yes = quote_exp yes
+    and quoted_no = quote_exp no in
+    let syntax_node = apps (TyApp (make_if_syntax, result_ty))
+        [quoted_condition; quoted_yes; quoted_no] in
+    let expansion = App (TyApp (expand_if_syntax, result_ty), syntax_node) in
+    if not (Calculus.type_equal (check (path ^ " object expansion") expansion)
+        (exp_ty result_ty)) then
+      failwith (path ^ ": object-language expansion changed the result type");
+    let explicit_core = App (App (TyApp (condition, result_ty), yes), no) in
+    let expected = quote_exp explicit_core in
+    if not (quotation_alpha_equal (Calculus.eval expansion)
+        (Calculus.eval expected)) then
+      failwith (path ^ ": object-language expansion differs from explicit core");
+    let expected_value = if path = "examples/if-true.fw" then yes else no in
+    if not (Quotation.quote (Calculus.eval explicit_core) =
+        Quotation.quote (Calculus.eval expected_value)) then
+      failwith (path ^ ": explicit conditional core evaluates incorrectly")
   in
-  let expand_if node = App (TyApp (expand_if_syntax, bool_ty), node) in
-  let true_node = make_if_node if_condition if_true_branch if_false_branch in
-  let false_node = make_if_node (quote_exp (bool_term false))
-      if_true_branch if_false_branch in
-  let expanded_true = expand_if true_node in
-  let expanded_false = expand_if false_node in
-  if not (Calculus.type_equal (check "expanded true conditional" expanded_true)
-      (exp_ty bool_ty)) ||
-     not (Calculus.type_equal (check "expanded false conditional" expanded_false)
-      (exp_ty bool_ty)) then
-    failwith "conditional expansion changed its Exp result index";
-  let explicit_if condition yes no =
-    App (App (TyApp (condition, bool_ty), yes), no)
+  run_surface_if "examples/if-true.fw";
+  run_surface_if "examples/if-false.fw";
+  let rejects_bad_if path expected =
+    try run_surface_if path; false with Failure message -> message = path ^ expected
   in
-  let expected_true = quote_exp
-      (explicit_if (bool_term true) (bool_term true) (bool_term false)) in
-  let expected_false = quote_exp
-      (explicit_if (bool_term false) (bool_term true) (bool_term false)) in
-  let direct_true = apps (tyapps if_exp [bool_ty])
-      [if_condition; if_true_branch; if_false_branch] in
-  let direct_false = apps (tyapps if_exp [bool_ty])
-      [quote_exp (bool_term false); if_true_branch; if_false_branch] in
-  if not (quotation_alpha_equal (Calculus.eval expanded_true)
-      (Calculus.eval direct_true)) then
-    failwith "conditional syntax node did not invoke its object-language expander";
-  if not (quotation_alpha_equal (Calculus.eval direct_true)
-      (Calculus.eval expected_true)) then
-    failwith "object-language conditional expansion differs from explicit core";
-  if not (quotation_alpha_equal (Calculus.eval expanded_false)
-      (Calculus.eval direct_false)) ||
-     not (quotation_alpha_equal (Calculus.eval direct_false)
-      (Calculus.eval expected_false)) then
-    failwith "object-language conditional expansion differs from explicit core";
-  if Calculus.eval (explicit_if (bool_term true) (bool_term true) (bool_term false))
-       <> bool_term true ||
-     Calculus.eval (explicit_if (bool_term false) (bool_term true) (bool_term false))
-       <> bool_term false then
-    failwith "conditional explicit core did not evaluate both branches correctly";
+  if not (rejects_bad_if "examples/bad-if-condition.fw"
+      ": if condition must have type Bool") then
+    failwith "conditional bridge accepted a non-boolean condition";
+  if not (rejects_bad_if "examples/bad-if-branches.fw"
+      ": if branches must have the same type") then
+    failwith "conditional bridge accepted branches with different types";
   let rejected_bad_let =
     try
       run_surface_let "examples/bad-let-application.fw";

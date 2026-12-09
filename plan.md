@@ -52,9 +52,9 @@ minimality or extensibility parity. Report those outcomes separately.
 | Criterion | Status | Current evidence |
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds evaluation visits. Rule correspondence and completeness against the artifact still need review. |
-| Language minimality | Early fragment | A typed `let` over `Exp A` has a parsed but restricted bridge; conditional, pair, and `Maybe` encodings exist as libraries/test terms. General reader-defined forms, recursive `List`, and source declarations remain absent. |
+| Language minimality | Early fragment | Typed `let` and typed `if` have narrow S-expression adapters; pair and `Maybe` are library terms. General reader-defined forms, recursive `List`, and source declarations remain absent. |
 | Extensibility parity | Not demonstrated | The OCaml adapter recognizes the restricted surface shape and supplies the typed continuation; there is no public extension API or user/standard-library parity test. |
-| Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and Church-encoded `LetSyntax`/conditional expanders run as Fωμi terms; the let bridge still parses, recognizes a restricted shape, quotes its rhs, creates the continuation, and invokes the expander in OCaml. |
+| Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, and Church-encoded `LetSyntax`/conditional expanders run as Fωμi terms; host adapters still recognize restricted forms, quote operands, create continuations, and invoke expanders. |
 | Compositionality | Not demonstrated | No independently-authored extensions currently compose. |
 | Typed metaprogramming | Partial fragment | All seven `PExpF` cases and the equality/quantified-type witnesses are type-indexed and checked; typed `let` preserves its output index. Object-language `betaStep` and `weakHeadV` now cover the artifact's term-application, type-application, and unfold-of-fold weak-head cases. CI checks type indices, app-to-abstraction classification for term/type applications, and unfold-of-fold reduction. The branch-by-branch Figure 13 correspondence is now recorded in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
@@ -329,6 +329,14 @@ confirms the trusted core checker rejects the same ill-typed source program.
 The core `Parser.term` also accepts `let`. The object-language syntax node
 stores typed `Exp` values rather than raw syntax, and the host still owns
 source shape matching, quotation, continuation creation, and invocation.
+The same test adapter now reads `if` S-expressions from
+`examples/if-true.fw` and `examples/if-false.fw`, checks the Boolean condition
+and matching branch types, packages the operands as `IfSyntax A`, and calls the
+Fωμi expander. CI checks the returned `Exp A` index and compares the expanded
+representation with the explicit core conditional. Negative examples reject
+non-Boolean conditions and mismatched branch types. The generic S-expression
+reader accepts these forms, but the command-line `Parser.term` still does not;
+the test adapter owns dispatch and validation.
 
 Before designing a general macro API, establish the smallest end-to-end path
 for an Fωμi program to participate in expansion. Keep the reader and trusted
@@ -376,9 +384,10 @@ minimal mechanism experiment, not yet a complete hygienic macro system.
 `tests/typed_exp_is_abs.ml`; the previous milestone records its restricted
 surface invocation adapter and host-only boundaries. A second Church-encoded
 `if` syntax node and expander accepts typed condition/branch `Exp` values and
-returns `Exp A`. CI typechecks both result forms and compares their expanded
-representations with explicit core conditionals. The reader does not yet parse
-`if`, and core evaluation tests the corresponding explicit programs. CI also
+returns `Exp A`; S-expression examples pass through a test-only host adapter.
+CI typechecks both result forms and compares their expanded representations
+with explicit core conditionals, then evaluates the corresponding core
+programs. `Parser.term` does not yet parse `if`. CI also
 typechecks a Church pair and an iso-recursive `Maybe` encoding with `Just`,
 `Nothing`, and an object-language eliminator, then executes both pair
 projections and both Maybe branches. These library encodings add no kernel
