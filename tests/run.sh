@@ -114,6 +114,9 @@ if "$root/bootstrap" --check "$root/examples/modules/bad-syntax-no-match.fw" >"$
   exit 1
 fi
 grep -Fq 'syntax unless does not match (unless choose-true)' "$tmp/module-syntax.err"
+"$root/bootstrap" "$root/examples/modules/hygiene-syntax.fw" >"$tmp/module-hygiene.out"
+grep -Fq '__syntax_temp_0' "$tmp/module-hygiene.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/module-hygiene.out"
 "$root/bootstrap" --check "$root/examples/modules/main.fw" >"$tmp/module-check.out"
 if grep -Fq '=>' "$tmp/module-check.out"; then
   echo 'module --check unexpectedly evaluated its main expression' >&2

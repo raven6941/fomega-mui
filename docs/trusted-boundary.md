@@ -11,7 +11,7 @@ the same kind and term checker before they are accepted.
 | --- | --- | --- |
 | Core AST and parser | Represent kinds, types, and terms; parse the core and a few derived forms | [`syntax.ml`](../syntax.ml), [`parser.ml`](../parser.ml) |
 | Kind and term checker | Check kinds, infer terms, and check introductions against expected types | [`calculus.ml`](../calculus.ml), especially `kind_of`, `type_of`, and `check` |
-| Module loader | Resolve imports, expand earlier aliases/definitions, lower `data`, and check each generated declaration | [`module_system.ml`](../module_system.ml) |
+| Module loader | Resolve imports, expand earlier aliases/definitions, apply bounded syntax templates (including explicit fresh-name markers), lower `data`, and check each generated declaration | [`module_system.ml`](../module_system.ml), [`module-syntax-templates.md`](module-syntax-templates.md) |
 | Surface bridge | Dispatch registered host-OCaml callbacks, recursively invoke object-language expanders for the documented open forms, typecheck their core and `Exp A` results, and compare represented output with a checked host core term | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml), [`open-context-expansion.md`](open-context-expansion.md), [`surface-extension-registry.md`](surface-extension-registry.md) |
 | Evaluators | Reduce accepted core programs using full or weak-head evaluation, optionally with fuel | [`calculus.ml`](../calculus.ml) |
 
@@ -22,14 +22,18 @@ APIs, and evaluator behavior also affect the effective language.
 
 ## Extension permissions today
 
-There is no user/library-authored macro or elaboration API. A host-side
+There is no object-language-authored macro or elaboration API. A host-side
 registry routes the built-in `let`, `if`, and `when` callbacks plus extensions
 registered by OCaml code; the top-level `let` path recognizes four body
 shapes, and the recursive open bridge handles selected forms through core
 constructors beneath term and type binders. CI registers `choose` through this
-protocol and rejects an object/core mismatch. This does not grant Fωμi library
-authors the same capability. Module-local syntax dispatch is absent. Modules
-own imports, aliases, definitions, `main`, and two
+protocol and rejects an object/core mismatch. Modules can declare and import
+bounded first-order syntax templates; `(fresh hint)` gives an author an
+explicit, capture-avoiding identifier for a generated binder, but matching and
+substitution are host code and literal identifiers remain the author's
+responsibility. This does not grant Fωμi library authors the same capability as
+the built-in object-language expanders. Modules own imports, aliases,
+definitions, `main`, and two
 host-lowered `data` encodings: non-recursive Church sums and one restricted
 recursive, one-parameter `μ` data form. See
 [`library-data-syntax.md`](library-data-syntax.md).
