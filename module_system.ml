@@ -9,6 +9,7 @@ type syntax_definition = {
   syntax_term_environment : (string * term) list;
   syntax_type_environment : type_definition list;
   syntax_source_path : string;
+  syntax_source_span : Parser.span;
 }
 type object_syntax_definition = {
   object_syntax_name : string;
@@ -297,7 +298,20 @@ let expand_syntax path definitions source =
   in
   let trace_suffix trace = match trace with
     | [] -> ""
-    | _ -> " (expansion trace: " ^ String.concat " -> " trace ^ ")"
+    | _ ->
+        let definitions = List.filter_map (fun name ->
+          match List.find_opt (fun rule -> rule.syntax_name = name) definitions with
+          | None -> None
+          | Some rule ->
+              let span = rule.syntax_source_span in
+              Some (Printf.sprintf "%s defined at %s:%d:%d" name
+                rule.syntax_source_path span.Parser.start_pos.Parser.line
+                span.Parser.start_pos.Parser.column)
+        ) trace in
+        " (expansion trace: " ^ String.concat " -> " trace ^
+        (match definitions with
+         | [] -> ")"
+         | _ -> "; definitions: " ^ String.concat " -> " definitions ^ ")")
   in
   let spend trace name =
     decr fuel;
@@ -558,6 +572,7 @@ let rec load_internal stack path =
   let main_syntax = ref None in
   let main_origin = ref None in
   let current_main_origin = ref None in
+  let current_form_span = ref None in
   let saw_main = ref false in
   let add_type_definition ?(deduplicate_import = false) (definition : type_definition) =
     match List.find_opt (fun existing -> existing.type_name = definition.type_name)
@@ -707,7 +722,8 @@ let rec load_internal stack path =
                   syntax_template = template;
                   syntax_term_environment = !runtime_values;
                   syntax_type_environment = !type_definitions;
-                  syntax_source_path = path }])
+                  syntax_source_path = path;
+                  syntax_source_span = Option.value !current_form_span ~default:located.Parser.span }])
     | EList [EAtom "syntax-object"; EAtom name; pattern;
         EAtom handler_name; reference] ->
         if List.exists (fun existing -> existing.syntax_name = name)
@@ -799,6 +815,7 @@ let rec load_internal stack path =
     | _ -> []
   in
   List.iter2 (fun form located_form ->
+    current_form_span := Some located_form.Parser.span;
     (match form, located_form.Parser.node with
      | EList [EAtom "main"; _], Parser.LList [_head; body] ->
          let origin = Some (path, body.Parser.span) in
