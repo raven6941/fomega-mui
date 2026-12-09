@@ -255,6 +255,22 @@ let expand_open_surface_under_lambda ?(fuel = 1_000_000) ?expected_type label sy
         let core = App (App (TyApp (condition_core, bool_ty), body_core), bool_term false) in
         let represented = apps (tyapps when_pexp [v]) [condition_repr; body_repr] in
         core, bool_ty, represented
+    | EList [EAtom "let"; EList [EAtom name; annotation; rhs]; body] ->
+        let binding_ty = Parser.ty annotation in
+        if Calculus.kind_of [] binding_ty <> Star then
+          failwith (label ^ ": let annotation must have kind *");
+        let rhs_core, rhs_ty, rhs_repr = compile context repr_env rhs in
+        if not (Calculus.type_equal binding_ty rhs_ty) then
+          failwith (label ^ ": let annotation disagrees with rhs type");
+        let object_name = fresh_object_name ((name, binding_ty) :: context) repr_env in
+        let body_core, body_ty, body_repr =
+          compile ((name, binding_ty) :: context)
+            ((name, Var object_name) :: repr_env) body in
+        let core = App (Lam (name, binding_ty, body_core), rhs_core) in
+        let continuation = Lam (object_name, pexp_ty v binding_ty, body_repr) in
+        let represented = apps (tyapps let_pexp [binding_ty; body_ty; v])
+            [rhs_repr; continuation] in
+        core, body_ty, represented
     | EList [EAtom "app"; fn; arg] ->
         let fn_core, fn_ty, fn_repr = compile context repr_env fn in
         let arg_core, arg_ty, arg_repr = compile context repr_env arg in

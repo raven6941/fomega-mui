@@ -1205,6 +1205,21 @@ let let_exp =
             let body = TyApp (Var "body", v) in
             make_app v a b (make_abs v a b body) rhs)))))
 
+(* Open-context let is the same object-language desugaring, specialized to
+   PExp operands and a PExp-valued continuation. *)
+let let_pexp =
+  TyLam ("LetPExpA", Star,
+    TyLam ("LetPExpB", Star,
+      TyLam ("LetPExpV", kstarfun,
+        Lam ("let-rhs-pexp", pexp_ty (TVar "LetPExpV") (TVar "LetPExpA"),
+          Lam ("let-body-pexp",
+            arrow (pexp_ty (TVar "LetPExpV") (TVar "LetPExpA"))
+              (pexp_ty (TVar "LetPExpV") (TVar "LetPExpB")),
+            make_app (TVar "LetPExpV") (TVar "LetPExpA") (TVar "LetPExpB")
+              (make_abs (TVar "LetPExpV") (TVar "LetPExpA") (TVar "LetPExpB")
+                (Var "let-body-pexp"))
+              (Var "let-rhs-pexp"))))))
+
 (* Church encoding of the single surface form [let]. Both its constructor and
    expander are ordinary object-language terms. The node stores typed core
    data; source names and parsing remain part of the OCaml bridge. *)

@@ -384,12 +384,15 @@ exhaustion and negative budgets. Closed expression positions now recursively
 dispatch `if`, `when`, and supported `let` forms, with demos for nested
 conditionals, a macro in a `let` rhs, and a macro in an application argument.
 The open-surface compiler now recursively handles `if`/`when`, nested term
-lambdas, and applications under binders. The checked `quote_pexp_in_context`
+lambdas, applications, and library `let` under binders. The object-language
+`let_pexp` worker applies its rhs to a PExp continuation, whose body composes
+`when` with `if`. The checked `quote_pexp_in_context`
 traversal maps source variables to their `PExp` callback values, while
 object-language `if_pexp` builds conditionals and `when_pexp` composes with
 false. CI applies generated functions at multiple Boolean arguments and checks
 the results. CLI `--check` covers nested extension calls in an application
-operand and a `when` composed with nested `if`. Type binders, other surface
+operand, a `when` composed with nested `if`, and a `let` binding that composes
+both forms. Type binders, other surface
 forms under binders, and a user-authored API remain open. See
 [`docs/open-context-expansion.md`](docs/open-context-expansion.md). The CLI now runs a generated top-level `Exp Bool` through
 the object-language weak-head evaluator and uses a checked host decoder for

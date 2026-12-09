@@ -31,6 +31,8 @@ grep -Fq 'verified typed Exp result against host lowering' "$tmp/when-under-lamb
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-if.out"
 "$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-when.fw" >"$tmp/nested-open-when.out"
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-when.out"
+"$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-let.fw" >"$tmp/nested-open-let.out"
+grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-let.out"
 
 "$root/bootstrap" --fuel 1000 "$root/examples/identity.fw" >"$tmp/fuel-identity.out"
 grep -Fq '=> (lambda (x : (forall X:*. X)) x)' "$tmp/fuel-identity.out"
