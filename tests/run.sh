@@ -50,6 +50,10 @@ grep -Fq ': (mu ' "$tmp/list-filter-check.out"
 "$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/list-filter-demo.fw" >"$tmp/list-filter.out"
 grep -Fq '[(forall C:*. (C -> (C -> C)))])' "$tmp/list-filter.out"
 
+"$root/bootstrap" --fuel 100000 "$root/examples/modules/indexed-expr-bool.fw" >"$tmp/indexed-expr-bool.out"
+grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/indexed-expr-bool.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/indexed-expr-bool.out"
+
 if "$root/bootstrap" --check "$root/examples/unclosed-syntax.fw" >"$tmp/parse.out" 2>"$tmp/parse.err"; then
   echo 'unclosed syntax unexpectedly parsed' >&2
   exit 1
@@ -96,6 +100,7 @@ expect_module_failure bad-alias-kind.fw 'type declaration kind mismatch: Identit
 expect_module_failure unknown-alias.fw 'unbound type variable UnknownType'
 expect_module_failure unknown-name.fw 'unbound term variable missing'
 expect_module_failure list-filter-bad-predicate.fw 'application expects a function'
+expect_module_failure indexed-expr-bad-index.fw 'declaration bad-index: type mismatch'
 expect_module_failure missing-import.fw 'not-found.fw'
 expect_module_failure malformed-import-parent.fw 'malformed-import-child.fw: line 2, column 3: unclosed parenthesis'
 expect_module_failure cycle-a.fw 'cyclic module import'

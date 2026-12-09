@@ -1,0 +1,4 @@
+(module
+  (import "indexed-expr-lib.fw")
+  (def bad-index (tapp Expr Bool) (app intLit one))
+  (main true))
