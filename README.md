@@ -89,8 +89,10 @@ default remains full β-reduction. For example, the imported list library uses
 ./bootstrap --weak-head --fuel 100000 examples/modules/list-length.fw
 ```
 
-Malformed parenthesis errors report the input line and column. Grammar-shape
-and type errors still need source spans.
+Malformed parenthesis errors report the input line and column. The parser now
+also exposes a located-syntax API with spans on every atom and list; the
+existing compiler entry point still erases those spans, so grammar-shape,
+type, and expansion errors do not yet preserve full provenance.
 
 Build and run the checks with OCaml 5.x and `make test`. CI uses the OCaml setup
 action and runs the same suite on pull requests and pushes.

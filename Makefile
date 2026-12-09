@@ -22,13 +22,16 @@ binding-tests: syntax.ml parser.ml calculus.ml tests/binding_test.ml
 binding-reference-tests: syntax.ml parser.ml calculus.ml quotation.ml tests/binding_reference_test.ml
 	$(OCAMLC) -w +a-4-70 -o $@ $^
 
-test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests
+parser-spans-tests: syntax.ml parser.ml tests/parser_spans_test.ml
+	$(OCAMLC) -w +a-4-70 -o $@ $^
+
+test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests
 	sh tests/run.sh
 	./quotation-tests
 	./typed-exp-tests
 	./elaboration-tests
-	./binding-tests
 	./binding-reference-tests
+	./parser-spans-tests
 
 clean:
-	rm -f bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests *.cmi *.cmo
+	rm -f bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests *.cmi *.cmo

@@ -22,6 +22,12 @@ context, cross-sort capture-avoiding substitution, and public context
 validation. These checks strengthen the seed but are not a formal proof of
 type safety; resolved source identities and macro scope remain open work.
 
+`Parser.parse_located` provides a parallel surface tree with a span for each
+atom and list. Existing compiler consumers still call `Parser.parse`, which
+erases locations. No end-to-end source map or macro-origin chain is claimed
+yet; the chosen resolution and provenance contract is in
+[`scoping-and-origins.md`](scoping-and-origins.md).
+
 The current core has two kind constructors, nine type AST constructors, and
 seven term AST constructors. This is a syntax inventory, not a measure of
 language minimality: parser conveniences, host dispatch, module forms, library
