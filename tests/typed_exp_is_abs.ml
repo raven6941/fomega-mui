@@ -196,6 +196,20 @@ let () =
       failwith (label ^ ": object evaluator failed after applying generated function Exp")
   ) ["generated identity on true", bool_term true, bool_term true;
      "generated identity on false", bool_term false, bool_term false];
+  let apply_represented a b function_exp argument_exp =
+    apps (tyapps typed_apply_exp [a; b]) [function_exp; argument_exp]
+  in
+  let pair_type = pair_ty bool_ty bool_ty in
+  let represented_pair = quote_exp pair_value in
+  let represented_first_projection =
+    quote_exp (tyapps (pair_project true) [bool_ty; bool_ty]) in
+  let represented_first = apply_represented pair_type bool_ty
+      represented_first_projection represented_pair in
+  if not (Calculus.type_equal (check "represented pair projection" represented_first)
+      (exp_ty bool_ty)) ||
+     Surface_expansion.execute_object_boolean ~fuel:1_000_000 bool_ty represented_first
+       <> Some (bool_term true) then
+    failwith "generated pair did not compose with a typed represented consumer";
   run_surface_let "examples/let-apply.fw";
   run_surface_let "examples/let-lambda-call.fw";
   run_surface_let "examples/let-lambda-apply.fw";

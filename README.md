@@ -108,6 +108,11 @@ expansion/elaboration. Open syntax, dynamic packaging of
 inferred types, and the boundary between type-preserving transforms and
 meaning-preserving transforms remain research questions.
 
+The generated-execution design spike selects typed object-language consumers
+over host reification of `Exp`; see
+[docs/generated-execution-design.md](docs/generated-execution-design.md).
+CLI integration remains future work.
+
 See [plan.md](plan.md) for the full research question, architecture options,
 implementation milestones, demos, regression tests, and decision gates.
 See [docs/research-notes.md](docs/research-notes.md) for the first artifact
