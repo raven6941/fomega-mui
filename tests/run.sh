@@ -50,9 +50,13 @@ grep -Fq ': (mu ' "$tmp/list-filter-check.out"
 "$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/list-filter-demo.fw" >"$tmp/list-filter.out"
 grep -Fq '[(forall C:*. (C -> (C -> C)))])' "$tmp/list-filter.out"
 
-"$root/bootstrap" --fuel 100000 "$root/examples/modules/indexed-expr-bool.fw" >"$tmp/indexed-expr-bool.out"
+"$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/indexed-expr-bool.fw" >"$tmp/indexed-expr-bool.out"
 grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/indexed-expr-bool.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/indexed-expr-bool.out"
+"$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/indexed-expr-add.fw" >"$tmp/indexed-expr-add.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/indexed-expr-add.out"
+"$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/indexed-expr-add-even.fw" >"$tmp/indexed-expr-add-even.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/indexed-expr-add-even.out"
 
 if "$root/bootstrap" --check "$root/examples/unclosed-syntax.fw" >"$tmp/parse.out" 2>"$tmp/parse.err"; then
   echo 'unclosed syntax unexpectedly parsed' >&2
