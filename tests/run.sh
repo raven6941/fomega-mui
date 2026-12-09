@@ -57,6 +57,8 @@ grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/indexe
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/indexed-expr-add.out"
 "$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/indexed-expr-add-even.fw" >"$tmp/indexed-expr-add-even.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/indexed-expr-add-even.out"
+"$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/indexed-expr-case-int.fw" >"$tmp/indexed-expr-case-int.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/indexed-expr-case-int.out"
 
 if "$root/bootstrap" --check "$root/examples/unclosed-syntax.fw" >"$tmp/parse.out" 2>"$tmp/parse.err"; then
   echo 'unclosed syntax unexpectedly parsed' >&2

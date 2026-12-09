@@ -1,0 +1,14 @@
+(module
+  (import "indexed-expr-lib.fw")
+  (main
+    (app
+      (app
+        (app
+          (app (tapp (tapp caseExpr Nat) Bool) (app intLit zero))
+          (lam (proof (tapp (tapp Eq Nat) Nat))
+            (lam (value Nat) true)))
+        (lam (proof (tapp (tapp Eq Bool) Nat))
+          (lam (value Bool) false)))
+      (lam (proof (tapp (tapp Eq Nat) Nat))
+        (lam (left (tapp Expr Nat))
+          (lam (right (tapp Expr Nat)) false))))))

@@ -15,9 +15,20 @@ integer literal as an `Expr Bool`, and `indexed-expr-bad-add-child.fw` tries to
 pass a Boolean literal to `Add`. The checked module loader rejects both: the
 first has the wrong result index and the second supplies a child outside the
 constructor's `Expr Nat` domain.
+`indexed-expr-case-int.fw` directly calls the library's `caseExpr` eliminator
+with all three typed handlers; it selects the integer branch without a
+compiler pattern-matching hook.
 
 This GADT-like encoding uses only Fωμi types, recursive types, polymorphism,
-and library equality witnesses. It adds no compiler or kernel form. The
-experiment has no source-level `data` declaration or pattern-matching syntax,
-and only one recursive constructor. It demonstrates a useful indexed family
-and typed eliminator, not a complete user-facing GADT facility.
+and library equality witnesses. Its equality type is Leibniz equality,
+`forall P. P A -> P B`, matching the witness shape used by the Brown
+representation's index transport. The use differs: the representation carries
+witnesses for term abstractions, quantified types, and recursive constructors,
+while `Expr` carries `Eq Nat A` or `Eq Bool A` to refine a GADT-like result
+index. The library-defined `caseExpr` unfolds the recursive type and applies
+an exhaustive set of typed handlers; `evalExpr` uses it with `subst` to
+transport each branch result. CI checks integer, Boolean, and recursive `Add`
+branches plus invalid indices and children. This needs no new reader or kernel
+hook. The experiment still has no indexed source `data` declaration, pattern
+syntax, exhaustiveness diagnostics, or general constructor generator; it is a
+typed library eliminator, not a complete user-facing GADT facility.
