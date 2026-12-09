@@ -387,7 +387,10 @@ The adapter rejects extension forms beneath `lam`/`tlam` and does not dispatch
 module-local syntax. The CLI now runs a generated top-level `Exp Bool` through
 the object-language weak-head evaluator and uses a checked host decoder for
 canonical Church Booleans as the runtime result. CI asserts this path for both
-branches of `if` and `when`, and for a `let` returning `true`. This is a first execution slice: non-Boolean
+branches of `if` and `when`, and for a `let` returning `true`. CI also applies
+a generated `Exp (Bool -> Bool)` from a `let` with object-language
+`typed_apply_exp`, then evaluates both Boolean inputs through `weakHead`. This
+is a first execution slice: non-Boolean
 results still use host lowering, the printed program form is the host lowering,
 and the checked decoder is not a general `Exp` unquoter. See
 [`docs/object-expansion-evaluation.md`](docs/object-expansion-evaluation.md).

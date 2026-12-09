@@ -162,6 +162,8 @@ grep -Fq 'Fωμi let expander: verified typed Exp result against host lowering' 
 "$root/bootstrap" --trace-expansion "$root/examples/let-bool.fw" >"$tmp/let-bool.out"
 grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/let-bool.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/let-bool.out"
+"$root/bootstrap" --check "$root/examples/let-bool-identity.fw" >"$tmp/let-bool-identity.out"
+grep -Fq '((forall C:*. (C -> (C -> C))) -> (forall C:*. (C -> (C -> C))))' "$tmp/let-bool-identity.out"
 "$root/bootstrap" --expansion-fuel 1000000 --trace-expansion --check "$root/examples/let-identity.fw" >"$tmp/let-expansion-budget.out"
 grep -Fq 'Fωμi let expander: verified typed Exp result against host lowering' "$tmp/let-expansion-budget.out"
 if "$root/bootstrap" --expansion-fuel 0 --check "$root/examples/let-identity.fw" >"$tmp/expansion-fuel.out" 2>"$tmp/expansion-fuel.err"; then

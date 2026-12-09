@@ -1,0 +1,5 @@
+(let
+  (identity (-> (forall (C *) (-> C (-> C C)))
+                (forall (C *) (-> C (-> C C))))
+    (lam (value (forall (C *) (-> C (-> C C)))) value))
+  identity)
