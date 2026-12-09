@@ -176,64 +176,33 @@ let () =
   run_surface_let "examples/let-lambda-apply.fw";
   let run_surface_if path =
     let syntax = Parser.parse (read_file path) in
-    let condition_syntax, then_syntax, else_syntax = match syntax with
-      | EList [EAtom "if"; condition; yes; no] -> condition, yes, no
-      | _ -> failwith (path ^ ": expected an if form")
-    in
-    let condition = Parser.term condition_syntax in
-    let yes = Parser.term then_syntax and no = Parser.term else_syntax in
-    let condition_ty = Calculus.type_of [] [] condition in
-    if not (Calculus.type_equal condition_ty bool_ty) then
-      failwith (path ^ ": if condition must have type Bool");
-    let result_ty = Calculus.type_of [] [] yes in
-    if not (Calculus.type_equal result_ty (Calculus.type_of [] [] no)) then
-      failwith (path ^ ": if branches must have the same type");
-    let quoted_condition = quote_exp condition
-    and quoted_yes = quote_exp yes
-    and quoted_no = quote_exp no in
-    let syntax_node = apps (TyApp (make_if_syntax, result_ty))
-        [quoted_condition; quoted_yes; quoted_no] in
-    let expansion = App (TyApp (expand_if_syntax, result_ty), syntax_node) in
-    if not (Calculus.type_equal (check (path ^ " object expansion") expansion)
-        (exp_ty result_ty)) then
-      failwith (path ^ ": object-language expansion changed the result type");
-    let explicit_core = App (App (TyApp (condition, result_ty), yes), no) in
-    let expected = quote_exp explicit_core in
-    if not (quotation_alpha_equal (Calculus.eval expansion)
-        (Calculus.eval expected)) then
-      failwith (path ^ ": object-language expansion differs from explicit core");
-    let expected_value = if path = "examples/if-true.fw" then yes else no in
-    if not (Quotation.quote (Calculus.eval explicit_core) =
-        Quotation.quote (Calculus.eval expected_value)) then
+    let result = Surface_expansion.expand_if path syntax in
+    if not (Calculus.type_equal
+        (Calculus.type_of [] [] result.Surface_expansion.object_expansion)
+        (exp_ty result.Surface_expansion.result_type)) then
+      failwith (path ^ ": expansion result did not retain its Exp index");
+    let expected = if path = "examples/if-true.fw" then
+        bool_term true else bool_term false in
+    if not (Quotation.quote
+        (Calculus.eval result.Surface_expansion.core_program) =
+        Quotation.quote (Calculus.eval expected)) then
       failwith (path ^ ": explicit conditional core evaluates incorrectly")
   in
   run_surface_if "examples/if-true.fw";
   run_surface_if "examples/if-false.fw";
   let run_surface_when path =
     let syntax = Parser.parse (read_file path) in
-    let condition_syntax, body_syntax = match syntax with
-      | EList [EAtom "when"; condition; body] -> condition, body
-      | _ -> failwith (path ^ ": expected a when form")
-    in
-    let condition = Parser.term condition_syntax
-    and body = Parser.term body_syntax in
-    if not (Calculus.type_equal (Calculus.type_of [] [] condition) bool_ty) then
-      failwith (path ^ ": when condition must have type Bool");
-    if not (Calculus.type_equal (Calculus.type_of [] [] body) bool_ty) then
-      failwith (path ^ ": when body must have type Bool");
-    let expansion = apps when_expander [quote_exp condition; quote_exp body] in
-    if not (Calculus.type_equal (check (path ^ " object expansion") expansion)
-        (exp_ty bool_ty)) then
-      failwith (path ^ ": object-language when expansion changed the result type");
-    let explicit_core = App
-        (App (TyApp (condition, bool_ty), body), bool_term false) in
-    if not (quotation_alpha_equal (Calculus.eval expansion)
-        (Calculus.eval (quote_exp explicit_core))) then
-      failwith (path ^ ": when expansion differs from its if desugaring");
-    let expected = if path = "examples/when-true.fw" then body else bool_term false in
-    if not (quotation_alpha_equal (Calculus.eval explicit_core)
-        (Calculus.eval expected)) then
-      failwith (path ^ ": when desugaring evaluates incorrectly")
+    let result = Surface_expansion.expand_when path syntax in
+    if not (Calculus.type_equal
+        (Calculus.type_of [] [] result.Surface_expansion.object_expansion)
+        (exp_ty result.Surface_expansion.result_type)) then
+      failwith (path ^ ": expansion result did not retain its Exp index");
+    let expected = if path = "examples/when-true.fw" then
+        bool_term true else bool_term false in
+    if not (Quotation.quote
+        (Calculus.eval result.Surface_expansion.core_program) =
+        Quotation.quote (Calculus.eval expected)) then
+      failwith (path ^ ": when core evaluates incorrectly")
   in
   run_surface_when "examples/when-true.fw";
   run_surface_when "examples/when-false.fw";

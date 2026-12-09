@@ -125,6 +125,15 @@ grep -Fq '=> (Λ(B : *). (lambda (x : B) x))' "$tmp/let-identity.out"
 "$root/bootstrap" --trace-expansion --check "$root/examples/let-identity.fw" >"$tmp/let-expansion-trace.out"
 grep -Fq 'Fωμi let expander: verified typed Exp result against host lowering' "$tmp/let-expansion-trace.out"
 
+"$root/bootstrap" --trace-expansion "$root/examples/if-true.fw" >"$tmp/if-expansion.out"
+grep -Fq 'Fωμi if expander: verified typed Exp result against host lowering' "$tmp/if-expansion.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/if-expansion.out"
+"$root/bootstrap" --trace-expansion "$root/examples/when-true.fw" >"$tmp/when-expansion-true.out"
+grep -Fq 'Fωμi when expander: verified typed Exp result against host lowering' "$tmp/when-expansion-true.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/when-expansion-true.out"
+"$root/bootstrap" --trace-expansion "$root/examples/when-false.fw" >"$tmp/when-expansion-false.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/when-expansion-false.out"
+
 "$root/bootstrap" "$root/examples/let-apply.fw" >"$tmp/let-apply.out"
 grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/let-apply.out"
 
@@ -155,6 +164,8 @@ expect_failure() {
 }
 
 expect_failure illtyped-application.fw 'function argument type mismatch'
+expect_failure bad-if-condition.fw 'if condition must have type Bool'
+expect_failure bad-if-branches.fw 'if branches must have the same type'
 expect_failure wrong-kind-application.fw 'type application argument has the wrong kind'
 expect_failure bad-fold.fw 'fold payload type mismatch'
 expect_failure bad-unfold.fw 'unfold expects a value of the corresponding recursive type'

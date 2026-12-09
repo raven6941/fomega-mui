@@ -53,8 +53,8 @@ minimality or extensibility parity. Report those outcomes separately.
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds full reduction, and `--weak-head --fuel` bounds the opt-in weak-head strategy. Rule correspondence and completeness against the artifact still need review. |
 | Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, recursive `List`, and indexed `Expr A` encodings are library terms. Imported `Maybe`, `List.length`, `List.foldList`, `List.map`, and `List.filter` modules run through the checked loader. General reader-defined forms and declaration syntax remain absent. |
-| Extensibility parity | Not demonstrated | OCaml test adapters recognize restricted `let`/`if` shapes and supply typed operands; there is no public extension API or user/standard-library parity test. |
-| Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, Church-encoded `LetSyntax`/`IfSyntax`, and a `when` expander built by calling the `if` expander run as Fωμi terms; host test adapters still recognize restricted forms, quote operands, and invoke expanders. |
+| Extensibility parity | Not demonstrated | The CLI/host bridge recognizes restricted top-level `let`/`if`/`when` forms and supplies typed operands; there is no public extension API or user/standard-library parity test. |
+| Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, Church-encoded `LetSyntax`/`IfSyntax`, and a `when` expander built by calling the `if` expander run as Fωμi terms; host bridge code still recognizes restricted forms, quotes operands, and invokes expanders. |
 | Compositionality | Early evidence | `when` composes the object-language `if` expander, and `list-map-lib.fw`/`list-filter-lib.fw` compose through `foldList`. These are small demonstrations, not independently authored syntax-extension modules or user/standard-library parity. |
 | Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and recursive `Expr A` uses equality witnesses for Nat/Bool literals and addition. CI checks type preservation, addition parity, rejection of an integer literal at `Expr Bool`, and rejection of a Boolean child passed to `Add`. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. The branch-by-branch Figure 13 correspondence is now recorded in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
@@ -362,22 +362,15 @@ The core `Parser.term` also accepts `let`. The object-language syntax node
 stores typed `Exp` values rather than raw syntax, and the host still owns
 source shape matching, quotation, continuation creation, and invocation.
 The representation constructors, checked quotation builder, and object-language
-let/if/when terms now live in reusable `typed_exp.ml`, which is compiled into
-the bootstrap and test executable. CLI expansion has not yet been connected;
-the CLI now routes the four supported top-level `let` body shapes through the
-shared Fωμi expander. It checks the generated `Exp B`, compares it with the
-trusted host lowering, then executes the host-lowered core term. The
-`--trace-expansion` option exposes this path in a CLI demo. An object-language
-unquoter is still missing, so the generated `Exp B` is not yet the program the
-runtime executes; nested and module-local extension dispatch are also open.
-The same test adapter now reads `if` S-expressions from
-`examples/if-true.fw` and `examples/if-false.fw`, checks the Boolean condition
-and matching branch types, packages the operands as `IfSyntax A`, and calls the
-Fωμi expander. CI checks the returned `Exp A` index and compares the expanded
-representation with the explicit core conditional. Negative examples reject
-non-Boolean conditions and mismatched branch types. The generic S-expression
-reader accepts these forms, but the command-line `Parser.term` still does not;
-the test adapter owns dispatch and validation.
+let/if/when terms now live in reusable `typed_exp.ml`, with a restricted host
+invocation bridge in `surface_expansion.ml`. The CLI dispatches four top-level
+`let` body shapes, `if`, and `when` through the Fωμi expanders. It checks the
+generated `Exp` index and compares it with trusted host lowering; `when`
+composes the `if` expander with a false default. CI covers true/false outcomes
+and rejects non-Boolean conditions and mismatched branches. `--trace-expansion`
+exposes the checked path. The runtime still executes host-lowered core because
+an object-language unquoter is missing; nested and module-local syntax
+dispatch and direct execution of generated `Exp` remain open.
 
 Before designing a general macro API, establish the smallest end-to-end path
 for an Fωμi program to participate in expansion. Keep the reader and trusted
@@ -421,18 +414,7 @@ minimal mechanism experiment, not yet a complete hygienic macro system.
 
 ### 3. Implement language capabilities as libraries
 
-**Progress:** The typed `let` builder and expander are ordinary Fωμi terms in
-`typed_exp.ml`; `tests/typed_exp_is_abs.ml` checks their restricted
-surface invocation adapter and host-only boundaries. A second Church-encoded
-`if` syntax node and expander accepts typed condition/branch `Exp` values and
-returns `Exp A`; S-expression examples pass through a test-only host adapter.
-CI typechecks both result forms and compares their expanded representations
-with explicit core conditionals, then evaluates the corresponding core
-programs. A typed object-language `when` expander now invokes the existing `if`
-syntax expander with a quoted false default; its two S-expression examples are
-parsed by the test bridge and compared with explicit core conditionals. This is
-early evidence that object-language extensions can compose, not a public syntax
-module API. `Parser.term` does not yet parse `if` or `when`. CI also
+**Progress:** The typed `let` builder and expander are ordinary Fωμi terms in `typed_exp.ml`; `surface_expansion.ml` provides a restricted host invocation bridge. The CLI invokes it for top-level `let`, `if`, and `when` forms. `if` expands through a Church-encoded `IfSyntax A`; `when` calls that expander with a quoted false default, providing evidence that object-language extensions compose. CI checks generated indices and parity with explicit core, and exercises CLI results. This is not yet a public syntax module API: runtime execution still uses host-lowered core, and nested syntax expansion and module-local dispatch remain open. CI also
 typechecks a Church pair and an iso-recursive `Maybe` encoding with `Just`,
 `Nothing`, and an object-language eliminator, then executes both pair
 projections and both Maybe branches. A recursive `List A` is also encoded with

@@ -1,7 +1,8 @@
 open Syntax
 open Typed_exp
 
-type verified_let = {
+type verified_expansion = {
+  form : string;
   core_program : term;
   result_type : ty;
   object_expansion : term;
@@ -80,13 +81,13 @@ let expand_let label syntax =
   if not (Calculus.type_equal object_type (exp_ty b)) then
     failwith (label ^ ": object-language macro changed the result type");
   let expected_repr = quote_exp host_expansion in
-  if Quotation.quote (Calculus.eval object_expansion) <>
-     Quotation.quote (Calculus.eval expected_repr) then
+  if not (quotation_alpha_equal (Calculus.eval object_expansion)
+      (Calculus.eval expected_repr)) then
     failwith (label ^ ": object-language expansion disagrees with host desugaring");
   let actual_type = Calculus.type_of [] [] host_expansion in
   if not (Calculus.type_equal actual_type b) then
     failwith (label ^ ": host lowering has an unexpected result type");
-  { core_program = host_expansion; result_type = b; object_expansion }
+  { form = "let"; core_program = host_expansion; result_type = b; object_expansion }
 
 let supported_body binder = function
   | EAtom name when name = binder -> true
@@ -102,4 +103,58 @@ let try_expand_let label syntax =
   match syntax with
   | EList [EAtom "let"; EList [EAtom binder; _; _]; body]
     when supported_body binder body -> Some (expand_let label syntax)
+  | _ -> None
+
+let verified_result label form core_program result_type object_expansion =
+  let object_type = Calculus.type_of [] [] object_expansion in
+  if not (Calculus.type_equal object_type (exp_ty result_type)) then
+    failwith (label ^ ": object-language expansion changed its result type");
+  let expected = quote_exp core_program in
+  if not (quotation_alpha_equal (Calculus.eval object_expansion)
+      (Calculus.eval expected)) then
+    failwith (label ^ ": object-language expansion disagrees with explicit core");
+  let core_type = Calculus.type_of [] [] core_program in
+  if not (Calculus.type_equal core_type result_type) then
+    failwith (label ^ ": host lowering has an unexpected result type");
+  { form; core_program; result_type; object_expansion }
+
+let expand_if label syntax =
+  let condition_syntax, yes_syntax, no_syntax = match syntax with
+    | EList [EAtom "if"; condition; yes; no] -> condition, yes, no
+    | _ -> failwith (label ^ ": expected an if form")
+  in
+  let condition = Parser.term condition_syntax in
+  let yes = Parser.term yes_syntax and no = Parser.term no_syntax in
+  if not (Calculus.type_equal (Calculus.type_of [] [] condition) bool_ty) then
+    failwith (label ^ ": if condition must have type Bool");
+  let result_type = Calculus.type_of [] [] yes in
+  if not (Calculus.type_equal result_type (Calculus.type_of [] [] no)) then
+    failwith (label ^ ": if branches must have the same type");
+  let syntax_node =
+    apps (TyApp (make_if_syntax, result_type))
+      [quote_exp condition; quote_exp yes; quote_exp no]
+  in
+  let object_expansion = App (TyApp (expand_if_syntax, result_type), syntax_node) in
+  let core_program = App (App (TyApp (condition, result_type), yes), no) in
+  verified_result label "if" core_program result_type object_expansion
+
+let expand_when label syntax =
+  let condition_syntax, body_syntax = match syntax with
+    | EList [EAtom "when"; condition; body] -> condition, body
+    | _ -> failwith (label ^ ": expected a when form")
+  in
+  let condition = Parser.term condition_syntax and body = Parser.term body_syntax in
+  if not (Calculus.type_equal (Calculus.type_of [] [] condition) bool_ty) then
+    failwith (label ^ ": when condition must have type Bool");
+  if not (Calculus.type_equal (Calculus.type_of [] [] body) bool_ty) then
+    failwith (label ^ ": when body must have type Bool");
+  let object_expansion = apps when_expander [quote_exp condition; quote_exp body] in
+  let core_program = App (App (TyApp (condition, bool_ty), body), bool_term false) in
+  verified_result label "when" core_program bool_ty object_expansion
+
+let try_expand label syntax =
+  match syntax with
+  | EList (EAtom "let" :: _) -> try_expand_let label syntax
+  | EList (EAtom "if" :: _) -> Some (expand_if label syntax)
+  | EList (EAtom "when" :: _) -> Some (expand_when label syntax)
   | _ -> None
