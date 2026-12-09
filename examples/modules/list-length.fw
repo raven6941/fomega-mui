@@ -1,0 +1,18 @@
+(module
+  (import "list-lib.fw")
+  (main
+    (app
+      (app
+        (tapp
+          (app
+            (app
+              (tapp
+                (app (tapp length Bool)
+                  (app (app (tapp cons Bool) true)
+                    (app (app (tapp cons Bool) false) (tapp nil Bool))))
+                Bool)
+              not)
+            false)
+          Bool)
+        true)
+      false)))

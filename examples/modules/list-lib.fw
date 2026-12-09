@@ -1,0 +1,94 @@
+(module
+  (type Bool * (forall (C *) (-> C (-> C C))))
+  (type ListF ((* -> *) -> (* -> *))
+    (tlam (ListRec (* -> *))
+      (tlam (ListA *)
+        (forall (ListResult *)
+          (->
+            (-> ListA (-> (tapp ListRec ListA) ListResult))
+            (-> ListResult ListResult))))))
+  (type List (* -> *) (tlam (A *) (mu ListF A)))
+  (type Nat * (forall (N *) (-> (-> N N) (-> N N))))
+  (def true Bool
+    (tlam (C *) (lam (yes C) (lam (no C) yes))))
+  (def false Bool
+    (tlam (C *) (lam (yes C) (lam (no C) no))))
+  (def nil (forall (A *) (tapp List A))
+    (tlam (A *)
+      (fold ListF A
+        (tlam (Result *)
+          (lam (on-cons (-> A (-> (tapp List A) Result)))
+            (lam (on-nil Result) on-nil))))))
+  (def cons (forall (A *) (-> A (-> (tapp List A) (tapp List A))))
+    (tlam (A *)
+      (lam (head A)
+        (lam (tail (tapp List A))
+          (fold ListF A
+            (tlam (Result *)
+              (lam (on-cons (-> A (-> (tapp List A) Result)))
+                (lam (on-nil Result)
+                  (app (app on-cons head) tail)))))))))
+  (def caseList
+    (forall (A *)
+      (forall (Result *)
+        (-> (tapp List A)
+          (-> (-> A (-> (tapp List A) Result))
+            (-> Result Result)))))
+    (tlam (A *)
+      (tlam (Result *)
+        (lam (list (tapp List A))
+          (lam (on-cons (-> A (-> (tapp List A) Result)))
+            (lam (on-nil Result)
+              (app
+                (app
+                  (tapp (unfold ListF A list) Result)
+                  on-cons)
+                on-nil)))))))
+  (def zero Nat
+    (tlam (N *)
+      (lam (successor (-> N N))
+        (lam (zero N) zero))))
+  (def nat-succ (-> Nat Nat)
+    (lam (n Nat)
+      (tlam (N *)
+        (lam (successor (-> N N))
+          (lam (zero N)
+            (app successor
+              (app
+                (app (tapp n N) successor)
+                zero)))))))
+  (def not (-> Bool Bool)
+    (lam (boolean Bool)
+      (tlam (C *)
+        (lam (yes C)
+          (lam (no C)
+            (app (app (tapp boolean C) no) yes))))))
+  (def length (forall (A *) (-> (tapp List A) Nat))
+    (tlam (A *)
+      (fix
+        (-> (tapp List A) Nat)
+        (lam (recur (-> (tapp List A) Nat))
+          (lam (list (tapp List A))
+            (app
+              (app
+                (app (tapp (tapp caseList A) Nat) list)
+                (lam (head A)
+                  (lam (tail (tapp List A))
+                    (app nat-succ (app recur tail)))))
+              zero))))))
+  (main
+    (app
+      (app
+        (tapp
+          (app
+            (app
+              (tapp
+                (app (tapp length Bool)
+                  (app (app (tapp cons Bool) true)
+                    (app (app (tapp cons Bool) false) (tapp nil Bool))))
+                Bool)
+              not)
+            false)
+          Bool)
+        true)
+      false)))

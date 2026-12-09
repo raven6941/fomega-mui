@@ -44,10 +44,22 @@ reaches zero. For example:
 ./bootstrap --fuel 50 examples/fixpoint.fw
 ```
 
+Use `--weak-head --fuel STEPS FILE` for bounded leftmost weak-head evaluation.
+It leaves arguments and lambda bodies unevaluated until demanded, which lets
+recursive library functions run without normalizing beneath every binder. The
+default remains full β-reduction. For example, the imported list library uses
+`fix` to compute length parity:
+
+```sh
+./bootstrap --weak-head --fuel 100000 examples/modules/list-length-one.fw
+./bootstrap --weak-head --fuel 100000 examples/modules/list-length.fw
+```
+
 Malformed parenthesis errors report the input line and column. Grammar-shape
 and type errors still need source spans.
 
-OCaml 5.4.1 is installed under `/workspace/.local`.
+Build and run the checks with OCaml 5.x and `make test`. CI uses the OCaml setup
+action and runs the same suite on pull requests and pushes.
 
 ## Next research steps
 
@@ -73,7 +85,9 @@ bridge that emits `Exp A` for closed core terms. It also checks a
 Church-encoded `LetSyntax A B` constructor and expander, a typed conditional
 syntax node/expander, Church pairs, and iso-recursive `Maybe` constructors and
 elimination, and a recursive `List` with `nil`, `cons`, and one-layer
-elimination. The `let` bridge covers four restricted source shapes. Conditional
+elimination. An imported `List.length` uses `fix` and bounded weak-head
+evaluation to compute parity. The `let` bridge covers four restricted source
+shapes. Conditional
 examples pass through a test-only adapter that packages typed operands and
 invokes the object-language expander. The CLI does not yet dispatch these
 forms, and raw surface syntax is still host-owned.

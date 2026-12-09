@@ -27,6 +27,20 @@ if "$root/bootstrap" --fuel 50 "$root/examples/fixpoint.fw" >"$tmp/fuel-fix.out"
 fi
 grep -Fq 'evaluation fuel exhausted' "$tmp/fuel-fix.err"
 
+"$root/bootstrap" --weak-head --fuel 1000 "$root/examples/identity.fw" >"$tmp/weak-head-identity.out"
+grep -Fq '=> (lambda (x : (forall X:*. X)) x)' "$tmp/weak-head-identity.out"
+if "$root/bootstrap" --weak-head --fuel 50 "$root/examples/fixpoint.fw" >"$tmp/weak-head-fix.out" 2>"$tmp/weak-head-fix.err"; then
+  echo 'weak-head fuel-bounded fixpoint unexpectedly terminated' >&2
+  exit 1
+fi
+grep -Fq 'evaluation fuel exhausted' "$tmp/weak-head-fix.err"
+
+"$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/list-length-one.fw" >"$tmp/list-length-one.out"
+grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/list-length-one.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/list-length-one.out"
+"$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/list-length.fw" >"$tmp/list-length-two.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/list-length-two.out"
+
 if "$root/bootstrap" --check "$root/examples/unclosed-syntax.fw" >"$tmp/parse.out" 2>"$tmp/parse.err"; then
   echo 'unclosed syntax unexpectedly parsed' >&2
   exit 1
