@@ -161,7 +161,13 @@ let expand_recursive_data_form path name parameter_forms constructor_forms =
   in
   if parameter = name then fail path "data parameter cannot shadow its type constructor";
   let result_ty = TApp (TVar name, TVar parameter) in
-  let result_name = "__data_result" in
+  let rec fresh_internal base index =
+    let candidate = base ^ if index = 0 then "" else string_of_int index in
+    if candidate = parameter || candidate = name then fresh_internal base (index + 1)
+    else candidate
+  in
+  let result_name = fresh_internal "__data_result" 0 in
+  let recursive_name = fresh_internal "__ListRec" 0 in
   let constructors = List.map (function
     | EList (EAtom constructor :: field_forms) ->
         let fields = List.map (function
@@ -177,12 +183,12 @@ let expand_recursive_data_form path name parameter_forms constructor_forms =
   let recursive_type = TApp (TVar name, TVar parameter) in
   (* Recursive occurrences in the layer are abstracted over a type operator;
      constructors below instantiate that operator with the generated μ type. *)
-  let family = TLam ("__ListRec", KArrow (Star, Star),
+  let family = TLam (recursive_name, KArrow (Star, Star),
       TLam (parameter, Star,
         Forall (result_name, Star,
           List.fold_right (fun (_, fields) rest ->
             let mapped = List.map (function
-              | `Recursive -> TApp (TVar "__ListRec", TVar parameter)
+              | `Recursive -> TApp (TVar recursive_name, TVar parameter)
               | `Ordinary ty -> ty) fields in
             Arrow (List.fold_right (fun field_ty rest -> Arrow (field_ty, rest)) mapped
               (TVar result_name), rest)) constructors (TVar result_name)))) in
