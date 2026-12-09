@@ -104,6 +104,8 @@ Before returning, it checks the generated term with the trusted checker and
 compares its inferred type to `Exp A`, where `A` is the source term's inferred
 type. This makes the result-index claim an executable invariant on every call,
 not only a property checked by selected test callers.
+The negative regression supplies a valid `Exp (Bool -> Bool)` value with the
+claimed source index `Bool` and checks for the guard's specific rejection.
 
 This is a host-side quotation algorithm that emits and checks an
 object-language representation. It is not the paper's object-language

@@ -260,7 +260,9 @@ host-checked nameless quotation are CI-tested baselines. An object-language
 `Exp A` port with all seven constructors and equality/quantified-type witnesses
 typechecks and executes in CI. A host-side checked quotation bridge emits
 `Exp A` values for closed core terms and checks each emitted value with the
-trusted checker against its source type index; this is not the paper's
+trusted checker against its source type index. A negative regression passes a
+valid representation with a deliberately wrong claimed index and checks that
+the guard rejects it. This is not the paper's
 object-language quotation. The evaluator portion is now reproduced as a branch-corresponding weak-head
 fragment; the milestone remains open for object-language quotation and broader
 artifact validation.
