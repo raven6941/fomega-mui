@@ -11,8 +11,8 @@ the same kind and term checker before they are accepted.
 | --- | --- | --- |
 | Core AST and parser | Represent kinds, types, and terms; parse the core and a few derived forms | [`syntax.ml`](../syntax.ml), [`parser.ml`](../parser.ml) |
 | Kind and term checker | Check kinds, infer terms, and check introductions against expected types | [`calculus.ml`](../calculus.ml), especially `kind_of`, `type_of`, and `check` |
-| Module loader | Resolve imports, expand earlier aliases/definitions, apply bounded syntax templates (including explicit fresh-name markers), lower `data`, and check each generated declaration | [`module_system.ml`](../module_system.ml), [`module-syntax-templates.md`](module-syntax-templates.md) |
-| Surface bridge | Dispatch registered host-OCaml callbacks, recursively invoke object-language expanders for the documented open forms, typecheck their core and `Exp A` results, and compare represented output with a checked host core term | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml), [`open-context-expansion.md`](open-context-expansion.md), [`surface-extension-registry.md`](surface-extension-registry.md) |
+| Module loader | Resolve imports, provide the explicit `builtin:typed-exp` prelude, expand bounded syntax templates (including fresh-name markers), load fixed-signature object syntax declarations, lower `data`, and check declarations | [`module_system.ml`](../module_system.ml), [`module-syntax-templates.md`](module-syntax-templates.md), [`object-language-syntax-modules.md`](object-language-syntax-modules.md) |
+| Surface bridge | Dispatch registered host-OCaml callbacks and module-authored two-Boolean handlers; quote arguments, compile their reference forms, typecheck `Exp Bool`, and compare output to checked core | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml), [`object-language-syntax-modules.md`](object-language-syntax-modules.md), [`surface-extension-registry.md`](surface-extension-registry.md) |
 | Evaluators | Reduce accepted core programs using full or weak-head evaluation, optionally with fuel | [`calculus.ml`](../calculus.ml) |
 
 The current core has two kind constructors, nine type AST constructors, and
@@ -22,17 +22,19 @@ APIs, and evaluator behavior also affect the effective language.
 
 ## Extension permissions today
 
-There is no object-language-authored macro or elaboration API. A host-side
-registry routes the built-in `let`, `if`, and `when` callbacks plus extensions
-registered by OCaml code; the top-level `let` path recognizes four body
-shapes, and the recursive open bridge handles selected forms through core
-constructors beneath term and type binders. CI registers `choose` through this
-protocol and rejects an object/core mismatch. Modules can declare and import
-bounded first-order syntax templates; `(fresh hint)` gives an author an
-explicit, capture-avoiding identifier for a generated binder, but matching and
-substitution are host code and literal identifiers remain the author's
-responsibility. This does not grant Fωμi library authors the same capability as
-the built-in object-language expanders. Modules own imports, aliases,
+The surface registry still routes the built-in `let`, `if`, and `when` callbacks
+plus extensions registered by OCaml code; the top-level `let` path recognizes
+four body shapes, and the recursive open bridge handles selected forms through
+core constructors beneath term and type binders. CI registers `choose` through
+this protocol and rejects an object/core mismatch. Modules can declare and
+import bounded first-order syntax templates; `(fresh hint)` gives an author an
+explicit fresh identifier for a generated binder, but matching and substitution
+are host code and literal identifiers remain the author's responsibility.
+Modules can also bind a checked Fω handler to a two-Boolean `syntax-object`.
+The host still parses the fixed call shape, quotes closed arguments, compiles a
+reference expansion, and verifies the returned `Exp Bool`. This is a first
+object-language-authored expansion slice, not general user/standard-library
+parity. Modules own imports, aliases,
 definitions, `main`, and two
 host-lowered `data` encodings: non-recursive Church sums and one restricted
 recursive, one-parameter `μ` data form. See
@@ -51,7 +53,8 @@ extension isolation, or user/standard-library parity.
 
 1. The reader decides which core and surface forms can be written.
 2. The host bridge parses source shape, constructs typed macro arguments, and
-   chooses which object-language expander to run.
+   chooses which object-language expander to run; module handlers are currently
+   fixed to two closed `Bool` operands and a reference expansion.
 3. The host module loader owns declaration expansion, import resolution,
    declaration ordering, and type/term environments.
 4. The object-language representation has a checked host decoder for canonical

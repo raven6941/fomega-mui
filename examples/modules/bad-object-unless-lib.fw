@@ -1,0 +1,11 @@
+(module
+  (import "builtin:typed-exp")
+  (def expand-unless
+    (-> (tapp Exp Bool) (-> (tapp Exp Bool) (tapp Exp Bool)))
+    (lam (condition (tapp Exp Bool))
+      (lam (body (tapp Exp Bool)) trueExp)))
+  (syntax-object unless
+    (unless $condition $body)
+    expand-unless
+    (if $condition false $body))
+)

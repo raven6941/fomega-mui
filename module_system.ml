@@ -8,10 +8,18 @@ type syntax_definition = {
   syntax_template : expr;
   syntax_source_path : string;
 }
+type object_syntax_definition = {
+  object_syntax_name : string;
+  object_syntax_arguments : string list;
+  object_syntax_handler : term;
+  object_syntax_reference : expr;
+  object_syntax_source_path : string;
+}
 type loaded = {
   definitions : definition list;
   type_definitions : type_definition list;
   syntax_definitions : syntax_definition list;
+  object_syntax_definitions : object_syntax_definition list;
   main : term option;
   main_syntax : expr option;
 }
@@ -378,6 +386,7 @@ let rec load_internal stack path =
   let definitions = ref [] in
   let type_definitions = ref [] in
   let syntax_definitions = ref [] in
+  let object_syntax_definitions = ref [] in
   let context = ref [] in
   let runtime_values = ref [] in
   let main = ref None in
@@ -424,22 +433,75 @@ let rec load_internal stack path =
         context := (definition.name, definition.ty) :: !context;
         runtime_values := !runtime_values @ [definition.name, expanded_value]
   in
+  let import_syntax_definitions imported =
+    List.iter (fun syntax ->
+      if List.exists (fun existing ->
+          existing.object_syntax_name = syntax.syntax_name)
+          !object_syntax_definitions then
+        fail path ("duplicate syntax declaration " ^ syntax.syntax_name);
+      match List.find_opt (fun existing -> existing.syntax_name = syntax.syntax_name)
+          !syntax_definitions with
+      | Some existing when existing.syntax_source_path = syntax.syntax_source_path
+        && existing.syntax_pattern = syntax.syntax_pattern
+        && existing.syntax_template = syntax.syntax_template -> ()
+      | Some _ -> fail path ("duplicate syntax declaration " ^ syntax.syntax_name)
+      | None -> syntax_definitions := !syntax_definitions @ [syntax]
+    ) imported
+  in
+  let import_object_syntax_definitions imported =
+    List.iter (fun syntax ->
+      if List.exists (fun existing -> existing.syntax_name = syntax.object_syntax_name)
+          !syntax_definitions then
+        fail path ("duplicate syntax declaration " ^ syntax.object_syntax_name);
+      match List.find_opt (fun existing ->
+          existing.object_syntax_name = syntax.object_syntax_name)
+          !object_syntax_definitions with
+      | Some existing
+        when existing.object_syntax_source_path = syntax.object_syntax_source_path
+          && existing.object_syntax_arguments = syntax.object_syntax_arguments
+          && existing.object_syntax_handler = syntax.object_syntax_handler
+          && existing.object_syntax_reference = syntax.object_syntax_reference -> ()
+      | Some _ -> fail path
+          ("duplicate object syntax declaration " ^ syntax.object_syntax_name)
+      | None -> object_syntax_definitions := !object_syntax_definitions @ [syntax]
+    ) imported
+  in
+  let import_typed_exp_prelude () =
+    let source = "<builtin:typed-exp>" in
+    let bool_definition : type_definition = {
+      type_name = "Bool"; kind = Star; body = Typed_exp.bool_ty;
+      type_source_path = source;
+    } in
+    let exp_definition : type_definition = {
+      type_name = "Exp"; kind = KArrow (Star, Star);
+      body = TLam ("ExpAPI_A", Star,
+        Typed_exp.exp_ty (TVar "ExpAPI_A"));
+      type_source_path = source;
+    } in
+    let make_definition name value = {
+      name; ty = Calculus.type_of [] [] value; value;
+      definition_source_path = source;
+    } in
+    List.iter (add_type_definition ~deduplicate_import:true)
+      [bool_definition; exp_definition];
+    List.iter (add_definition ~deduplicate_import:true)
+      [make_definition "true" (Typed_exp.bool_term true);
+       make_definition "false" (Typed_exp.bool_term false);
+       make_definition "trueExp" (Typed_exp.quote_exp (Typed_exp.bool_term true));
+       make_definition "falseExp" (Typed_exp.quote_exp (Typed_exp.bool_term false));
+       make_definition "ifExp" Typed_exp.if_exp]
+  in
   let rec process_form form =
     if !saw_main then fail path "main must be the final module form";
     match form with
     | EList [EAtom "import"; EAtom child] ->
-        let imported = load_internal (path :: stack) (imported_path path child) in
-        List.iter (add_type_definition ~deduplicate_import:true) imported.type_definitions;
-        List.iter (add_definition ~deduplicate_import:true) imported.definitions;
-        List.iter (fun syntax ->
-          match List.find_opt (fun existing -> existing.syntax_name = syntax.syntax_name)
-              !syntax_definitions with
-          | Some existing when existing.syntax_source_path = syntax.syntax_source_path
-            && existing.syntax_pattern = syntax.syntax_pattern
-            && existing.syntax_template = syntax.syntax_template -> ()
-          | Some _ -> fail path ("duplicate syntax declaration " ^ syntax.syntax_name)
-          | None -> syntax_definitions := !syntax_definitions @ [syntax]
-        ) imported.syntax_definitions
+        if strip_quotes child = "builtin:typed-exp" then import_typed_exp_prelude ()
+        else (
+          let imported = load_internal (path :: stack) (imported_path path child) in
+          List.iter (add_type_definition ~deduplicate_import:true) imported.type_definitions;
+          List.iter (add_definition ~deduplicate_import:true) imported.definitions;
+          import_syntax_definitions imported.syntax_definitions;
+          import_object_syntax_definitions imported.object_syntax_definitions)
     | EList [EAtom "type"; EAtom name; declared_kind; expression] ->
         let kind = (try Parser.kind declared_kind with Failure message -> fail path message) in
         let body = (try Parser.ty expression with Failure message -> fail path message)
@@ -455,6 +517,9 @@ let rec load_internal stack path =
         let definition : definition = { name; ty; value; definition_source_path = path } in
         add_definition definition
     | EList [EAtom "syntax"; EAtom name; pattern; template] ->
+        if List.exists (fun existing ->
+            existing.object_syntax_name = name) !object_syntax_definitions then
+          fail path ("duplicate syntax declaration " ^ name);
         (match pattern with
          | EList (EAtom head :: _) when head = name -> ()
          | _ -> fail path ("syntax " ^ name ^ " pattern must begin with its name"));
@@ -465,6 +530,46 @@ let rec load_internal stack path =
              syntax_definitions := !syntax_definitions @
                [{ syntax_name = name; syntax_pattern = pattern;
                   syntax_template = template; syntax_source_path = path }])
+    | EList [EAtom "syntax-object"; EAtom name; pattern;
+        EAtom handler_name; reference] ->
+        if List.exists (fun existing -> existing.syntax_name = name)
+            !syntax_definitions then
+          fail path ("duplicate syntax declaration " ^ name);
+        let arguments = match pattern with
+          | EList (EAtom head :: variables)
+            when head = name && List.length variables = 2 ->
+              let variables = List.map (function
+                | EAtom variable when String.length variable > 1
+                    && variable.[0] = '$' -> variable
+                | _ -> fail path
+                    ("object syntax " ^ name ^ " requires two $argument placeholders"))
+                  variables in
+              (match variables with
+               | [first; second] when first <> second -> variables
+               | _ -> fail path
+                   ("object syntax " ^ name ^ " requires two distinct arguments"))
+          | _ -> fail path
+              ("object syntax " ^ name ^ " pattern must be (" ^ name ^ " $arg1 $arg2)")
+        in
+        if List.mem name ["let"; "if"; "when"] then
+          fail path ("object syntax cannot replace reserved form " ^ name);
+        let handler = match List.find_opt (fun definition ->
+            definition.name = handler_name) !definitions with
+          | Some definition -> definition
+          | None -> fail path ("unknown object syntax handler " ^ handler_name)
+        in
+        let exp_bool = Typed_exp.exp_ty Typed_exp.bool_ty in
+        let handler_type = Arrow (exp_bool, Arrow (exp_bool, exp_bool)) in
+        if not (Calculus.type_equal handler.ty handler_type) then
+          fail path ("object syntax handler " ^ handler_name ^
+            " must have type (Exp Bool) -> (Exp Bool) -> (Exp Bool)");
+        let source = { object_syntax_name = name; object_syntax_arguments = arguments;
+          object_syntax_handler = handler.value; object_syntax_reference = reference;
+          object_syntax_source_path = path } in
+        (match List.find_opt (fun existing ->
+            existing.object_syntax_name = name) !object_syntax_definitions with
+         | Some _ -> fail path ("duplicate object syntax declaration " ^ name)
+         | None -> object_syntax_definitions := !object_syntax_definitions @ [source])
     | EList [EAtom "main"; expression] ->
         let expression = expand_syntax path !syntax_definitions expression in
         let expression = List.fold_left
@@ -491,11 +596,13 @@ let rec load_internal stack path =
           then expand_recursive_data_form path name parameters constructors
           else expand_data_form path name parameters constructors in
         List.iter process_form generated
-    | _ -> fail path "expected import, type, data, def, syntax, or final main form"
+    | _ -> fail path
+        "expected import, type, data, def, syntax, syntax-object, or final main form"
   in
   List.iter process_form forms;
   { definitions = !definitions; type_definitions = !type_definitions;
     syntax_definitions = !syntax_definitions;
+    object_syntax_definitions = !object_syntax_definitions;
     main = !main; main_syntax = !main_syntax }
 
 let load_file path =

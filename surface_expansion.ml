@@ -32,6 +32,38 @@ let compile_closed_runner : (int -> string -> ty option -> expr -> term * ty * b
 let compile_closed ?(fuel = 1_000_000) ?expected_type label syntax =
   !compile_closed_runner fuel label expected_type syntax
 
+let register_object_syntax ~name ~arguments ~handler ~reference =
+  if registered_extension name then
+    failwith ("object syntax conflicts with registered extension: " ^ name);
+  let rec instantiate substitutions = function
+    | EAtom variable when String.length variable > 1 && variable.[0] = '$' ->
+        (match List.assoc_opt variable substitutions with
+         | Some expression -> expression
+         | None -> failwith ("object syntax " ^ name ^
+             " reference uses unbound " ^ variable))
+    | EList forms -> EList (List.map (instantiate substitutions) forms)
+    | expression -> expression
+  in
+  register_extension name (fun ~fuel ~label ~expected_type syntax ->
+    match syntax with
+    | EList (EAtom head :: operands) when head = name
+        && List.length operands = List.length arguments ->
+        let substitutions = List.combine arguments operands in
+        let compiled_arguments = List.map (fun operand ->
+          let term, ty, _ = compile_closed ~fuel ~expected_type:bool_ty label operand in
+          if not (Calculus.type_equal ty bool_ty) then
+            failwith (label ^ ": object syntax arguments must be Bool expressions");
+          term
+        ) operands in
+        let core_syntax = instantiate substitutions reference in
+        let core_program, result_type, _ =
+          compile_closed ~fuel ?expected_type label core_syntax in
+        let object_expansion =
+          List.fold_left (fun fn argument -> App (fn, quote_exp argument))
+            handler compiled_arguments in
+        Some { form = name; core_program; result_type; object_expansion }
+    | _ -> failwith (label ^ ": malformed object syntax invocation for " ^ name))
+
 let verify_object_evaluation ~fuel label core_program result_type object_expansion =
   let identity_type_operator = TLam ("Decoded", Star, TVar "Decoded") in
   let object_evaluation =

@@ -122,6 +122,18 @@ grep -Fq 'syntax expansion fuel exhausted near loop' "$tmp/module-syntax-fuel.er
 "$root/bootstrap" "$root/examples/modules/hygiene-syntax.fw" >"$tmp/module-hygiene.out"
 grep -Fq '__syntax_temp_0' "$tmp/module-hygiene.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/module-hygiene.out"
+"$root/bootstrap" --trace-expansion "$root/examples/modules/object-unless-true.fw" >"$tmp/object-unless-true.out"
+grep -Fq 'Fωμi unless expander: verified typed Exp result against host lowering' "$tmp/object-unless-true.out"
+grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/object-unless-true.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/object-unless-true.out"
+"$root/bootstrap" --trace-expansion "$root/examples/modules/object-unless-false.fw" >"$tmp/object-unless-false.out"
+grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/object-unless-false.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/object-unless-false.out"
+if "$root/bootstrap" --check "$root/examples/modules/bad-object-unless.fw" >"$tmp/object-unless-bad.out" 2>"$tmp/object-unless-bad.err"; then
+  echo 'forged object-language syntax output unexpectedly accepted' >&2
+  exit 1
+fi
+grep -Fq 'extension Exp disagrees with its checked core program' "$tmp/object-unless-bad.err"
 "$root/bootstrap" --check "$root/examples/modules/main.fw" >"$tmp/module-check.out"
 if grep -Fq '=>' "$tmp/module-check.out"; then
   echo 'module --check unexpectedly evaluated its main expression' >&2
