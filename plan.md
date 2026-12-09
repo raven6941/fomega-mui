@@ -702,9 +702,16 @@ chain is reproducible from a documented seed.
    for non-recursive parameterized sums. Generalize it to recursive and
    indexed declarations through library-visible mechanisms, and keep the
    declaration/import host boundary explicit.
-5. Compare the indexed `Expr A` library's equality evidence and eliminator with
-   the representation witnesses in the artifact; test whether pattern matching
-   can be added as a library without new compiler hooks.
+5. **Partial.** `Expr A` uses Leibniz equality `forall P. P A -> P B` and a
+   library-defined `caseExpr` eliminator; its evaluator transports results
+   with `subst`. CI exercises all three branches, rejects ill-indexed
+   constructors, and directly calls the eliminator with typed handlers. This
+   confirms an eliminator can be library code without new reader/kernel hooks.
+   The comparison with Brown's representation witnesses is in
+   [`docs/library-indexed-expr.md`](docs/library-indexed-expr.md). Add source
+   pattern syntax, exhaustiveness errors, and a broader constructor system
+   through the extension protocol rather than treating this experiment as a
+   complete GADT facility.
 6. Generalize to modules and public extension APIs only after the experiments
    expose concrete needs.
 7. Revisit the top-level question after an independently authored DSL composes
