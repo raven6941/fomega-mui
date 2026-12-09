@@ -384,13 +384,13 @@ exhaustion and negative budgets. Closed expression positions now recursively
 dispatch `if`, `when`, and supported `let` forms, with demos for nested
 conditionals, a macro in a `let` rhs, and a macro in an application argument.
 The adapter rejects extension forms beneath `lam`/`tlam` and does not dispatch
-module-local syntax. The runtime still executes host-lowered core because an
-object-language unquoter is missing; direct execution of generated `Exp`
-remains open. A CI experiment runs the object-language weak-head evaluator on
-the generated `if` representation and checks the resulting `Exp` against the
-host weak-head result at the identity representation family. This exercises
-object-language evaluation of generated syntax, while leaving the runtime
-bridge host-owned.
+module-local syntax. The CLI now runs a generated top-level `Exp Bool` through
+the object-language weak-head evaluator and uses a checked host decoder for
+canonical Church Booleans as the runtime result. CI asserts this path for both
+branches of `if` and `when`. This is a first execution slice: non-Boolean
+results still use host lowering, the printed program form is the host lowering,
+and the checked decoder is not a general `Exp` unquoter. See
+[`docs/object-expansion-evaluation.md`](docs/object-expansion-evaluation.md).
 
 Before designing a general macro API, establish the smallest end-to-end path
 for an Fωμi program to participate in expansion. Keep the reader and trusted

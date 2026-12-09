@@ -38,9 +38,34 @@ let verify_object_evaluation ~fuel label core_program result_type object_expansi
   if not (quotation_alpha_equal object_evaluation expected) then
     failwith (label ^ ": object-language Exp evaluation disagrees with host weak-head evaluation")
 
-(* The object-language expander produces an Exp value. Until an object-language
-   unquoter is available, this bootstrap bridge checks that value against the
-   host's known let desugaring and returns that core term for execution. *)
+(* Execute a Boolean-valued expansion through the object-language evaluator.
+   This checked decoder intentionally covers only closed Church Booleans; all
+   other result types still use the bootstrap's host-lowered core path. *)
+let execute_object_boolean ~fuel result_type object_expansion =
+  if not (Calculus.type_equal result_type bool_ty) then None
+  else
+    let identity_type_operator = TLam ("Decoded", Star, TVar "Decoded") in
+    let evaluated_representation =
+      TyApp (App (TyApp (weak_head, result_type), object_expansion),
+        identity_type_operator)
+      |> Calculus.eval_weak_head_with_fuel fuel
+      |> eval_expansion fuel
+    in
+    let represented_boolean value =
+      quote_exp (bool_term value)
+      |> fun expression -> TyApp (expression, identity_type_operator)
+      |> eval_expansion fuel
+    in
+    if quotation_alpha_equal evaluated_representation (represented_boolean true)
+    then Some (bool_term true)
+    else if quotation_alpha_equal evaluated_representation (represented_boolean false)
+    then Some (bool_term false)
+    else failwith "object-language Boolean result was not a closed Church Boolean"
+
+(* The object-language expander produces an Exp value. The bootstrap bridge
+   checks it against the host's known lowering. General result types still use
+   that checked host term for execution; canonical Bool results have the
+   object-language execution slice below. *)
 let expand_let ?(fuel = 1_000_000) label syntax =
   let binder, annotation, rhs_syntax, body_syntax =
     match syntax with

@@ -189,6 +189,11 @@ let () =
       Surface_expansion.verify_object_evaluation ~fuel:1_000_000 path
         result.Surface_expansion.core_program result.Surface_expansion.result_type
         result.Surface_expansion.object_expansion;
+    let object_result = Surface_expansion.execute_object_boolean
+        ~fuel:1_000_000 result.Surface_expansion.result_type
+        result.Surface_expansion.object_expansion in
+    if object_result <> Some expected then
+      failwith (path ^ ": checked Boolean decoder disagrees with the expected branch");
     if not (Quotation.quote
         (Calculus.eval result.Surface_expansion.core_program) =
         Quotation.quote (Calculus.eval expected)) then
