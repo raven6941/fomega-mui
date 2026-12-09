@@ -99,11 +99,17 @@ builds its object-language `Exp A` representation with the seven Fωμi
 constructors and quantified-type witnesses. Regression cases cover term and
 type abstraction/application plus fold/unfold; each checks the result type and
 runs the object-language `isAbs` predicate on the generated representation.
-The bridge currently supports type abstraction at kind `*` and closed terms.
+The closed-term bridge supports type abstraction at kind `*`. The companion
+`quote_exp_in_context` accepts a term under an explicit context of closed types
+of kind `*` and returns `∀V. V A₁ -> ... -> PExp V B`. Each free source
+variable is supplied as a value in `V` and inserted with the object-language
+variable constructor. CI checks this representation's inferred context and
+result indices. This is an open, context-parameterized representation rather
+than a closed `Exp B`.
 Before returning, it checks the generated term with the trusted checker and
-compares its inferred type to `Exp A`, where `A` is the source term's inferred
-type. This makes the result-index claim an executable invariant on every call,
-not only a property checked by selected test callers.
+compares its inferred type to the expected closed `Exp A` or context-indexed
+representation type. This makes the result-index claim an executable invariant
+on every call, not only a property checked by selected test callers.
 The negative regression supplies a valid `Exp (Bool -> Bool)` value with the
 claimed source index `Bool` and checks for the guard's specific rejection.
 

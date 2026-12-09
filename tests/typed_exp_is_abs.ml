@@ -513,20 +513,30 @@ let make_fold v f a body =
 let make_unfold v f a body =
   apps (tyapps unfold_constructor [v; f; a]) [body]
 
-let ensure_exp_index source_ty represented =
+let exp_in_context_ty context source_ty =
+  Forall ("V", kstarfun,
+    List.fold_right
+      (fun (_, variable_ty) body ->
+        arrow (TApp (TVar "V", variable_ty)) body)
+      context (pexp_ty (TVar "V") source_ty))
+
+let ensure_exp_index context source_ty represented =
   let represented_ty = Calculus.type_of [] [] represented in
-  let expected_ty = exp_ty source_ty in
+  let expected_ty = exp_in_context_ty context source_ty in
   if not (Calculus.type_equal represented_ty expected_ty) then
     failwith "quotation produced an Exp value at the wrong type index"
 
-(* A checked bootstrap quotation from core terms to object-language Exp A.
-   The generated constructors and witnesses are Fωμi terms; this traversal is
-   still host-side bootstrap code, not an object-language quote procedure. *)
-let quote_exp term =
-  let source_ty = Calculus.type_of [] [] term in
+(* A checked bootstrap quotation from a term in context to its typed
+   representation. Context variables become object-language variable nodes;
+   the result takes one V A value for each free source variable. *)
+let quote_exp_in_context context term =
+  List.iter (fun (_, variable_ty) ->
+    if Calculus.kind_of [] variable_ty <> Star then
+      failwith "quotation context types must have kind *") context;
+  let source_ty = Calculus.type_of [] context term in
   if Calculus.kind_of [] source_ty <> Star then
     failwith "quote_exp expects a term whose type has kind *";
-  let forbidden = Calculus.free_term_vars term in
+  let forbidden = Calculus.free_term_vars term @ List.map fst context in
   let fresh depth =
     let rec choose n =
       let candidate = "__exp" ^ string_of_int n in
@@ -588,13 +598,24 @@ let quote_exp term =
         make_unfold v f a
           (quote_p v kctx source_ctx repr_env depth body)
   in
-  if Calculus.free_term_vars term <> [] then
-    failwith "quote_exp expects a closed source term";
-  let represented =
-    TyLam ("V", kstarfun, quote_p (TVar "V") [] [] [] 0 term)
+  let variable_args = List.mapi (fun index (name, variable_ty) ->
+    name, variable_ty, fresh index) context in
+  let variable_repr_env = List.map (fun (name, variable_ty, argument) ->
+    name, make_var (TVar "V") variable_ty (Var argument)) variable_args in
+  let represented_body =
+    quote_p (TVar "V") [] context variable_repr_env (List.length context) term
   in
-  ensure_exp_index source_ty represented;
+  let represented_body = List.fold_right
+    (fun (_, variable_ty, argument) body ->
+      Lam (argument, TApp (TVar "V", variable_ty), body))
+    variable_args represented_body in
+  let represented =
+    TyLam ("V", kstarfun, represented_body)
+  in
+  ensure_exp_index context source_ty represented;
   represented
+
+let quote_exp term = quote_exp_in_context [] term
 
 let identity_repr v a =
   make_abs v a a (Lam ("x", pexp_ty v a, Var "x"))
@@ -1292,13 +1313,23 @@ let () =
   let source_true = bool_term true in
   let forged_quote_index_rejected =
     try
-      ensure_exp_index bool_ty (quote_exp source_identity);
+      ensure_exp_index [] bool_ty (quote_exp source_identity);
       false
     with Failure message ->
       message = "quotation produced an Exp value at the wrong type index"
   in
   if not forged_quote_index_rejected then
     failwith "quotation index guard accepted a representation at the wrong index";
+  let open_source_context = ["open-function", fn_type] in
+  let open_source_term =
+    Lam ("open-argument", base,
+      App (Var "open-function", Var "open-argument"))
+  in
+  let open_quotation = quote_exp_in_context open_source_context open_source_term in
+  let open_quotation_type = exp_in_context_ty open_source_context fn_type in
+  if not (Calculus.type_equal open_quotation_type
+      (check "open typed quotation" open_quotation)) then
+    failwith "open quotation has an unexpected context or result index";
   let typed_application = apps (tyapps typed_apply_exp [bool_ty; bool_ty])
       [quote_exp source_identity; quote_exp source_true] in
   if not (Calculus.type_equal (check "typed application expansion" typed_application)
