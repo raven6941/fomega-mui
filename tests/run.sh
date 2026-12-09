@@ -97,6 +97,7 @@ expect_module_failure unknown-alias.fw 'unbound type variable UnknownType'
 expect_module_failure unknown-name.fw 'unbound term variable missing'
 expect_module_failure list-filter-bad-predicate.fw 'application expects a function'
 expect_module_failure missing-import.fw 'not-found.fw'
+expect_module_failure malformed-import-parent.fw 'malformed-import-child.fw: line 2, column 3: unclosed parenthesis'
 expect_module_failure cycle-a.fw 'cyclic module import'
 
 "$root/bootstrap" "$root/examples/capture-term.fw" >"$tmp/capture-term.out"
