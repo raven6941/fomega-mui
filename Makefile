@@ -1,5 +1,5 @@
 OCAMLC ?= ocamlc
-SOURCES = syntax.ml parser.ml calculus.ml module_system.ml metaprogram.ml quotation.ml main.ml
+SOURCES = syntax.ml parser.ml calculus.ml module_system.ml metaprogram.ml quotation.ml typed_exp.ml main.ml
 
 .PHONY: all clean test
 all: bootstrap
@@ -10,7 +10,7 @@ bootstrap: $(SOURCES)
 quotation-tests: syntax.ml parser.ml calculus.ml metaprogram.ml quotation.ml tests/quotation_test.ml
 	$(OCAMLC) -w +a-4-70 -o $@ $^
 
-typed-exp-tests: syntax.ml parser.ml calculus.ml metaprogram.ml quotation.ml tests/typed_exp_is_abs.ml
+typed-exp-tests: syntax.ml parser.ml calculus.ml quotation.ml typed_exp.ml tests/typed_exp_is_abs.ml
 	$(OCAMLC) -w +a-4-70 -o $@ $^
 
 elaboration-tests: syntax.ml parser.ml calculus.ml tests/elaboration_test.ml

@@ -361,6 +361,10 @@ confirms the trusted core checker rejects the same ill-typed source program.
 The core `Parser.term` also accepts `let`. The object-language syntax node
 stores typed `Exp` values rather than raw syntax, and the host still owns
 source shape matching, quotation, continuation creation, and invocation.
+The representation constructors, checked quotation builder, and object-language
+let/if/when terms now live in reusable `typed_exp.ml`, which is compiled into
+the bootstrap and test executable. CLI expansion has not yet been connected;
+the next step is to route the supported `let` subset through this shared module.
 The same test adapter now reads `if` S-expressions from
 `examples/if-true.fw` and `examples/if-false.fw`, checks the Boolean condition
 and matching branch types, packages the operands as `IfSyntax A`, and calls the
@@ -413,7 +417,7 @@ minimal mechanism experiment, not yet a complete hygienic macro system.
 ### 3. Implement language capabilities as libraries
 
 **Progress:** The typed `let` builder and expander are ordinary Fωμi terms in
-`tests/typed_exp_is_abs.ml`; the previous milestone records its restricted
+`typed_exp.ml`; `tests/typed_exp_is_abs.ml` checks their restricted
 surface invocation adapter and host-only boundaries. A second Church-encoded
 `if` syntax node and expander accepts typed condition/branch `Exp` values and
 returns `Exp A`; S-expression examples pass through a test-only host adapter.

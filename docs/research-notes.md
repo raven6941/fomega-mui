@@ -29,7 +29,8 @@ trusted checker validates it before `metaprogram.ml` inspects it. That
 host-side predicate is not typed self-representation or a library-defined
 operation in Fωμi.
 
-`tests/typed_exp_is_abs.ml` now ports the artifact's seven `PExpF` cases:
+`typed_exp.ml` ports the artifact's seven `PExpF` cases; executable checks are
+in `tests/typed_exp_is_abs.ml`:
 variable, term abstraction/application, type abstraction/application, and
 fold/unfold. It builds
 `PExpF V P A`, recursive `PExp V A`, and closed `Exp A = ∀V. PExp V A`; term
@@ -74,7 +75,7 @@ missing from the supplied context.
 
 ## Weak-head evaluator slice
 
-`tests/typed_exp_is_abs.ml` now contains `weakHeadV`, a recursive object-
+`typed_exp.ml` contains `weakHeadV`, a recursive object-
 language evaluator built with derived `fix`. Its application case recursively
 evaluates the function head, uses `matchAbs` and equality transport for
 abstractions, and preserves a non-abstraction application. CI executes it on a
@@ -94,7 +95,7 @@ syntax and library-loading features are needed.
 
 ## Checked source-to-`Exp` quotation bridge
 
-`quote_exp` in `tests/typed_exp_is_abs.ml` now checks a closed core term and
+`quote_exp` in `typed_exp.ml` now checks a closed core term and
 builds its object-language `Exp A` representation with the seven Fωμi
 constructors and quantified-type witnesses. Regression cases cover term and
 type abstraction/application plus fold/unfold; each checks the result type and
@@ -137,8 +138,8 @@ The artifact's `PExp V` is a recursive type family, `μ (PExpF V)`, with kind
 the recursive operator `PExpF V`. Its kind had been declared as the kind of
 the recursive operator itself, which prevented passing the family to the
 quantified-type witness `All`. `calculus.ml` now gives `TMuOp` the family
-constructor kind, and `tests/typed_exp_is_abs.ml` checks this application as a
-regression. The full existing suite passes after the correction.
+constructor kind, and the typed representation regression checks this
+application. The full existing suite passes after the correction.
 
 The same debugging pass found a free/bound variable collision in the
 checker’s alpha-equivalence relation: a free variable could compare equal to
