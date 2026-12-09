@@ -179,14 +179,15 @@ let verified_result ?(fuel = 1_000_000) label form core_program result_type obje
     failwith (label ^ ": host lowering has an unexpected result type");
   { form; core_program; result_type; object_expansion }
 
-let expand_if ?(fuel = 1_000_000) label syntax =
+let expand_if ?(fuel = 1_000_000) ?expected_type label syntax =
   let condition_syntax, yes_syntax, no_syntax = match syntax with
     | EList [EAtom "if"; condition; yes; no] -> condition, yes, no
     | _ -> failwith (label ^ ": expected an if form")
   in
   let condition, condition_type, _ = compile_closed ~fuel label condition_syntax in
-  let yes, result_type, _ = compile_closed ~fuel label yes_syntax in
-  let no, no_type, _ = compile_closed ~fuel label no_syntax in
+  let compile_branch branch = compile_closed ~fuel ?expected_type label branch in
+  let yes, result_type, _ = compile_branch yes_syntax in
+  let no, no_type, _ = compile_branch no_syntax in
   if not (Calculus.type_equal condition_type bool_ty) then
     failwith (label ^ ": if condition must have type Bool");
   if not (Calculus.type_equal result_type no_type) then
@@ -259,7 +260,7 @@ let try_expand ?(fuel = 1_000_000) ?expected_type label syntax =
              let result = validate_extension_output ~fuel label result in
              check_expected_type label expected_type result;
              result)
-             (handler ~fuel ~label ~expected_type syntax))
+           (handler ~fuel ~label ~expected_type syntax))
   | _ -> None
 
 let rec contains_surface_extension = function
@@ -273,8 +274,14 @@ let compile_closed_impl fuel label expected_type syntax =
   | None ->
       let term, had_nested_expansion = match syntax with
         | EList [EAtom "app"; fn; arg] ->
-            let fn, _, fn_expanded = compile_closed ~fuel label fn in
-            let arg, _, arg_expanded = compile_closed ~fuel label arg in
+            let fn, fn_type, fn_expanded = compile_closed ~fuel label fn in
+            let arg, _, arg_expanded = match Calculus.normalize fn_type with
+              | Arrow (domain, _) ->
+                  (match try_expand ~fuel ~expected_type:domain label arg with
+                   | Some result -> result.core_program, result.result_type, true
+                   | None -> compile_closed ~fuel label arg)
+              | _ -> compile_closed ~fuel label arg
+            in
             App (fn, arg), fn_expanded || arg_expanded
         | EList [EAtom "tapp"; fn; arg] ->
             let fn, _, expanded = compile_closed ~fuel label fn in
@@ -305,7 +312,8 @@ let () =
   register_extension "let"
     (fun ~fuel ~label ~expected_type:_ syntax -> try_expand_let ~fuel label syntax);
   register_extension "if"
-    (fun ~fuel ~label ~expected_type:_ syntax -> Some (expand_if ~fuel label syntax));
+    (fun ~fuel ~label ~expected_type syntax ->
+      Some (expand_if ~fuel ?expected_type label syntax));
   register_extension "when"
     (fun ~fuel ~label ~expected_type:_ syntax -> Some (expand_when ~fuel label syntax));
   compile_closed_runner := compile_closed_impl

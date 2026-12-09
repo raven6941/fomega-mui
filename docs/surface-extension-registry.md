@@ -20,8 +20,12 @@ entrypoint accepts `~expected_type`; both registered expansions and ordinary
 core expressions are checked against it by `Calculus.check`. CI passes `Bool`
 through the registered `choose` callback and rejects the same expansion when
 the caller asks for a function type. Expected types are currently checked at
-the extension result boundary; propagation into nested operands and across
-bindings is not implemented.
+the extension result boundary. An application uses the inferred function domain
+as the expected type for its argument, and an `if` passes an expected result
+type to both branches. CI checks a nested `choose` argument this way and rejects
+it when a function value is expected. This is limited propagation for closed
+expressions; expected types are not yet threaded through binders, modules, or
+general elaboration contexts.
 
 This is a host-OCaml registration API, not yet a user/library syntax API.
 Extensions still supply their own parsing/shape handling in the callback,

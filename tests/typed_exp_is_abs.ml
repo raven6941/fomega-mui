@@ -207,7 +207,7 @@ let () =
       match syntax with
       | EList (EAtom "choose" :: condition :: yes :: no :: []) ->
           let conditional = EList [EAtom "if"; condition; yes; no] in
-          let result = Surface_expansion.expand_if ~fuel label conditional in
+          let result = Surface_expansion.expand_if ~fuel ?expected_type label conditional in
           Some { result with Surface_expansion.form = "choose" }
       | _ -> None);
   let choose_syntax = match Parser.parse (read_file "examples/if-true.fw") with
@@ -230,13 +230,37 @@ let () =
      Calculus.eval compiled_choose <> bool_term true ||
      not !choose_received_expected_type then
     failwith "registered extension did not compile through the common surface bridge";
+  let bool_type_syntax = EList [EAtom "forall"; EList [EAtom "C"; EAtom "*"];
+      EList [EAtom "->"; EAtom "C"; EList [EAtom "->"; EAtom "C"; EAtom "C"]]] in
+  let function_type_syntax = EList [EAtom "->"; bool_type_syntax; bool_type_syntax] in
+  let nested_choose lambda_type =
+    EList [EAtom "app";
+      EList [EAtom "lam"; EList [EAtom "nested-argument"; lambda_type]; EAtom "nested-argument"];
+      choose_syntax]
+  in
+  choose_received_expected_type := false;
+  let nested_core, nested_type, nested_expanded =
+    Surface_expansion.compile_closed ~expected_type:bool_ty
+      "nested-registered-choose" (nested_choose bool_type_syntax) in
+  if not nested_expanded || not (Calculus.type_equal nested_type bool_ty) ||
+     not !choose_received_expected_type || Calculus.eval nested_core <> bool_term true then
+    failwith "expected type did not propagate through an application to a nested extension";
+  let rejects_nested_expected_type =
+    try
+      ignore (Surface_expansion.compile_closed ~expected_type:(arrow bool_ty bool_ty)
+        "nested-registered-choose-wrong-type" (nested_choose function_type_syntax));
+      false
+    with Failure _ -> true
+  in
+  if not rejects_nested_expected_type then
+    failwith "nested extension did not reject an incompatible expected argument type";
   let rejects_wrong_expected_type =
     try
       ignore (Surface_expansion.compile_closed ~expected_type:fn_type
         "registered-choose-wrong-expected" choose_syntax);
       false
     with Failure message ->
-      let prefix = "registered-choose-wrong-expected: extension result" in
+      let prefix = "registered-choose-wrong-expected: " in
       String.length message >= String.length prefix &&
       String.sub message 0 (String.length prefix) = prefix
   in
