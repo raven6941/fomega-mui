@@ -28,6 +28,12 @@ erases locations. No end-to-end source map or macro-origin chain is claimed
 yet; the chosen resolution and provenance contract is in
 [`scoping-and-origins.md`](scoping-and-origins.md).
 
+The surface extension registry now belongs to a fresh compilation session;
+custom registrations and module syntax handlers cannot leak into later CLI
+compilations. This addresses registry lifetime only. Lexical scope identities,
+generated-name hygiene, and source-to-expansion origin chains remain open under
+issue #64.
+
 The current core has two kind constructors, nine type AST constructors, and
 seven term AST constructors. This is a syntax inventory, not a measure of
 language minimality: parser conveniences, host dispatch, module forms, library

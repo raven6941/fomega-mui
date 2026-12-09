@@ -75,6 +75,9 @@ end-exclusive spans for every parsed atom and list, and the module loader
 canonicalizes existing paths for cycle checks and diamond-import identity.
 Current compiler consumers still erase locations; lexical IDs, session-local
 macro environments, and expansion-origin propagation remain open under #64.
+The next #64 increment moves the mutable surface registry into a fresh
+per-compilation session; scoped identities and provenance remain separate exit
+conditions.
 
 An imported `Maybe` library now defines a recursive type operator, `none` and
 `some`, and `caseMaybe` as ordinary typed declarations. Separate consumer
