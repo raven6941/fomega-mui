@@ -78,10 +78,18 @@ let () =
       (Lam ("y", TVar "A", Var "x")) in
   fail_if "term substitution captured a free term variable"
     (not (List.mem "y" (Calculus.free_term_vars term_capture)));
+  let term_capture_type = Calculus.type_of ["A", Star] ["y", TVar "A"] term_capture in
+  if not (Calculus.type_equal term_capture_type
+      (Arrow (TVar "A", TVar "A"))) then
+    failwith "term capture avoidance changed the replacement's type";
   let term_type_capture = Calculus.subst_term_ty "X" (TVar "Y")
       (TyLam ("Y", Star, Lam ("z", TVar "X", Var "z"))) in
   fail_if "type substitution captured under a term abstraction"
     (not (List.mem "Y" (Calculus.free_term_ty_vars term_type_capture)));
+  let term_type_capture_type = Calculus.type_of ["Y", Star] [] term_type_capture in
+  if not (Calculus.type_equal term_type_capture_type
+      (Forall ("Fresh", Star, Arrow (TVar "Y", TVar "Y")))) then
+    failwith "type substitution changed a term's type under a binder";
 
   (match Calculus.type_of [] ["bad", TVar "Unbound"] (Var "bad") with
    | _ -> failwith "type_of accepted an ill-kinded public context"
