@@ -16,8 +16,8 @@ dummy variable. Quantified bodies are traversed through their `UnderAll` and
 type-level beta redexes inside annotations or define eta-normality.
 
 CI checks identity, polymorphic identity, and a fold as normal; it rejects
-term application, type application, unfold-of-fold, and an application redex
-nested under a term abstraction. Evaluation is fuel bounded. These tests
+term application, type application, unfold-of-fold, and redexes nested under
+both a term abstraction and a type abstraction. Evaluation is fuel bounded. These tests
 exercise a useful analysis but do not establish a canonical normal-form
 algorithm for every representable inhabitant.
 
