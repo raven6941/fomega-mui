@@ -126,9 +126,9 @@ to 1,000,000 and caps the checked term plus its normalized result type before
 formatting. `--output-bytes N` defaults to 16,777,216 and caps bytes written to
 stdout, including the trailing newline. The output-byte check occurs after
 formatting, so it limits emitted output but not peak formatting memory.
-`--checker-fuel N` defaults to 10,000,000 and `--normalization-fuel N` to
-50,000,000; current recursive List examples require more than 10 million
-normalization visits.
+`--checker-fuel N` and `--normalization-fuel N` default to 50,000,000. Current
+typed-metaprogramming tests exceed 10 million checker visits, and recursive
+List examples exceed 10 million normalization visits.
 They are per-compilation counters shared across module loading and elaboration:
 the former counts kind-checker/type-checker rule visits, and the latter counts
 type-normalization, type-substitution, and type-equality visits. Their stable

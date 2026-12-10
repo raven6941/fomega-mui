@@ -74,7 +74,7 @@ check exact-limit success and one-unit-under failure.
 
 ## Bounded checking and type computation
 
-`--checker-fuel N` defaults to 10,000,000 visits. It charges recursive kind
+`--checker-fuel N` defaults to 50,000,000 visits. It charges recursive kind
 checking, term inference, and bidirectional checking. `--normalization-fuel N`
 defaults to 50,000,000 (current recursive List examples require more than 10
 million visits) and charges type normalization, type substitution

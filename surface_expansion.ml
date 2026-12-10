@@ -136,7 +136,7 @@ let new_session ?source_origins ?(resource_source = "<compilation>")
     ?(source_byte_limit = 64 * 1024 * 1024)
     ?(module_visit_limit = 10_000)
     ?(substitution_limit = 1_000_000) ?(generated_node_limit = 1_000_000)
-    ?(output_byte_limit = 16 * 1024 * 1024) ?(checker_work_limit = 10_000_000)
+    ?(output_byte_limit = 16 * 1024 * 1024) ?(checker_work_limit = 50_000_000)
     ?(normalization_work_limit = 50_000_000) () = {
   extension_registry = [];
   surface_extension_registry = [];
