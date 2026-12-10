@@ -27,6 +27,10 @@ type expr =
   | EList of expr list
   | EAtom of string
 
+type object_syntax_operand =
+  | Object_expression_operand of string * ty
+  | Object_binding_operand of string * string * ty * ty
+
 let rec string_of_kind = function
   | Star -> "*"
   | KArrow (a, b) -> "(" ^ string_of_kind a ^ " -> " ^ string_of_kind b ^ ")"

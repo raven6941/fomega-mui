@@ -25,10 +25,13 @@ that return both a core term and an object-language `Exp` result. The bridge
 checks the declared core type, checks the `Exp A` index, and compares the
 evaluated result with the quotation of the supplied core term under fuel.
 Modules can use legacy two-Boolean `syntax-object` forms or
-`syntax-object/v1` descriptors for kind-checked closed type arguments,
-multiple explicitly typed closed expression operands, and a declared result.
-Both paths use the same bridge and host-compiled reference check. V1 does not
-yet cover caller-context operands or scoped bindings.
+`syntax-object/v1` descriptors for kind-checked type arguments, explicitly
+typed expression operands, and a declared result. V1 elaborates those
+operands in the active caller kind/term context and accepts one scoped binding
+descriptor, represented to the handler as `Exp (A -> B)`. A library-authored
+`let-one` example tests this beneath term and type binders. V1 still requires
+a host-compiled reference check; the legacy adapter remains closed and
+Boolean-specific.
 
 Module `main` and definition bodies containing contextual surface forms enter
 the context-aware traversal. Core-only definition bodies retain the direct
@@ -36,9 +39,10 @@ core parser path; all are still checked by the kernel. Surface templates are
 expanded first, visible module values are substituted, and aliases are resolved
 in annotations and extension-bearing forms. Type aliases and syntax helpers
 remain sequential and module-scoped.
-The module loader still lowers `data` declarations on the host, and imported
-object-language handlers are not yet usable as general binders-aware
-libraries.
+The module loader still lowers `data` declarations on the host. Multiple
+binding descriptors, general helper resolution across independent imports,
+and standard-library parity are not yet established for imported
+object-language handlers.
 
 All callbacks are host-trusted. The checker validates generated core terms and
 typed representations, but type preservation does not prove that a rewrite

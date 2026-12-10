@@ -1205,6 +1205,19 @@ let let_exp =
             let body = TyApp (Var "body", v) in
             make_app v a b (make_abs v a b body) rhs)))))
 
+(* Library-facing let builder: accept a represented function as Exp (A -> B)
+   and turn it into the continuation shape consumed by [let_exp]. *)
+let let_exp_function =
+  TyLam ("LetFnA", Star,
+    TyLam ("LetFnB", Star,
+      Lam ("let-function-rhs", exp_ty (TVar "LetFnA"),
+        Lam ("let-function-body", exp_ty (arrow (TVar "LetFnA") (TVar "LetFnB")),
+          let a = TVar "LetFnA" and b = TVar "LetFnB" and v = TVar "LetFnV" in
+          TyLam ("LetFnV", kstarfun,
+            make_app v a b
+              (TyApp (Var "let-function-body", v))
+              (TyApp (Var "let-function-rhs", v)))))))
+
 (* Open-context let is the same object-language desugaring, specialized to
    PExp operands and a PExp-valued continuation. *)
 let let_pexp =

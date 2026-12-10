@@ -281,6 +281,19 @@ grep -Fq '(lambda (outer :' "$tmp/typed-object-open-term-context.out"
 grep -Fq '(lambda (inner :' "$tmp/typed-object-open-term-context.out"
 "$root/bootstrap" --check "$root/examples/modules/typed-object-open-type-context.fw" >"$tmp/typed-object-open-type-context.out"
 grep -Fq '(forall A:*. (A -> A))' "$tmp/typed-object-open-type-context.out"
+"$root/bootstrap" --check "$root/examples/modules/object-let-binding-client.fw" >"$tmp/object-let-binding-client.out"
+grep -Fq '(forall A:*. ((A -> A) -> (A -> A)))' "$tmp/object-let-binding-client.out"
+grep -Fq '(lambda (outer_0 :' "$tmp/object-let-binding-client.out"
+if "$root/bootstrap" --check "$root/examples/modules/bad-object-let-binding-body.fw" >"$tmp/bad-object-let-binding-body.out" 2>"$tmp/bad-object-let-binding-body.err"; then
+  echo 'binding operand accepted a body with the wrong declared type' >&2
+  exit 1
+fi
+grep -Fq 'expected (forall C:*. (C -> (C -> C)))' "$tmp/bad-object-let-binding-body.err"
+if "$root/bootstrap" --check "$root/examples/modules/bad-object-let-binding-name.fw" >"$tmp/bad-object-let-binding-name.out" 2>"$tmp/bad-object-let-binding-name.err"; then
+  echo 'binding operand accepted a non-identifier binding name' >&2
+  exit 1
+fi
+grep -Fq 'binding syntax let-one requires an identifier' "$tmp/bad-object-let-binding-name.err"
 "$root/bootstrap" --check "$root/examples/modules/main.fw" >"$tmp/module-check.out"
 if grep -Fq '=>' "$tmp/module-check.out"; then
   echo 'module --check unexpectedly evaluated its main expression' >&2

@@ -14,12 +14,14 @@ type verified_expansion = {
 }
 
 type contextual_operand_compiler =
-  kind_context:Calculus.kctx -> resolve_type:(ty -> ty) ->
+  kind_context:Calculus.kctx -> term_context:Calculus.tctx ->
+  representation_context:(string * term) list -> resolve_type:(ty -> ty) ->
   expected_type:ty option -> expr -> term * ty * term
 
 type extension_handler =
   fuel:int -> label:string -> expected_type:ty option ->
-  kind_context:Calculus.kctx -> resolve_type:(ty -> ty) ->
+  kind_context:Calculus.kctx -> term_context:Calculus.tctx ->
+  representation_context:(string * term) list -> resolve_type:(ty -> ty) ->
   contextual_operand_compiler -> expr -> verified_expansion option
 
 type surface_extension_handler =
@@ -36,9 +38,11 @@ type session = {
 
 let contextual_extension_runner :
   (session -> fuel:int -> expected_type:ty option -> label:string ->
-   kind_context:Calculus.kctx -> resolve_type:(ty -> ty) ->
+   kind_context:Calculus.kctx -> term_context:Calculus.tctx ->
+   representation_context:(string * term) list -> resolve_type:(ty -> ty) ->
    contextual_operand_compiler -> expr -> verified_expansion option) ref =
-  ref (fun _ ~fuel:_ ~expected_type:_ ~label:_ ~kind_context:_ ~resolve_type:_ _ _ -> None)
+  ref (fun _ ~fuel:_ ~expected_type:_ ~label:_ ~kind_context:_ ~term_context:_
+    ~representation_context:_ ~resolve_type:_ _ _ -> None)
 
 type elaboration_context = {
   session : session;
@@ -74,7 +78,8 @@ let register_extension session name handler =
      List.mem_assoc name session.surface_extension_registry then
     invalid_arg ("surface extension already registered: " ^ name);
   session.extension_registry <- session.extension_registry @ [name,
-    (fun ~fuel ~label ~expected_type ~kind_context:_ ~resolve_type:_ _compile syntax ->
+    (fun ~fuel ~label ~expected_type ~kind_context:_ ~term_context:_
+       ~representation_context:_ ~resolve_type:_ _compile syntax ->
       handler ~fuel ~label ~expected_type syntax)]
 
 let register_surface_extension session name handler =
@@ -116,7 +121,7 @@ let compile_closed session ?(fuel = 1_000_000) ?expected_type label syntax =
     session.compile_closed_runner fuel label expected_type syntax)
 
 let register_object_syntax session ~name ~arguments ~type_parameters
-    ~expression_arguments ~result_type ~handler ~reference ~expand_type:_ ~expand_types =
+    ~operands:operand_descriptors ~result_type ~handler ~reference ~expand_type:_ ~expand_types =
   if registered_extension session name then
     failwith ("object syntax conflicts with registered extension: " ^ name);
   let rec instantiate substitutions = function
@@ -128,8 +133,67 @@ let register_object_syntax session ~name ~arguments ~type_parameters
     | EList forms -> EList (List.map (instantiate substitutions) forms)
     | expression -> expression
   in
+  let rec surface_type = function
+    | TVar name -> EAtom name
+    | Arrow (domain, codomain) ->
+        EList [EAtom "->"; surface_type domain; surface_type codomain]
+    | Forall (name, kind, body) ->
+        EList [EAtom "forall"; EList [EAtom name; surface_kind kind]; surface_type body]
+    | TLam (name, kind, body) ->
+        EList [EAtom "tlam"; EList [EAtom name; surface_kind kind]; surface_type body]
+    | TApp (fn, argument) -> EList [EAtom "tapp"; surface_type fn; surface_type argument]
+    | TMu (family, index) -> EList [EAtom "mu"; surface_type family; surface_type index]
+    | Typecase (arr, out, inside, rec_case, ty) ->
+        EList [EAtom "Typecase"; surface_type arr; surface_type out;
+          surface_type inside; surface_type rec_case; surface_type ty]
+    | TMuOp -> EAtom "mu"
+    | TTypecase -> EAtom "Typecase"
+  and surface_kind = function
+    | Star -> EAtom "*"
+    | KArrow (domain, codomain) ->
+        EList [surface_kind domain; EAtom "->"; surface_kind codomain]
+  in
+  let rec substitute_surface_type substitutions = function
+    | EAtom name ->
+        (match List.assoc_opt name substitutions with
+         | Some ty -> surface_type ty
+         | None -> EAtom name)
+    | EList [EAtom ("forall" | "tlam" as form); EList [EAtom binder; kind]; body] ->
+        let substitutions = List.remove_assoc binder substitutions in
+        EList [EAtom form; EList [EAtom binder; kind];
+          substitute_surface_type substitutions body]
+    | EList forms -> EList (List.map (substitute_surface_type substitutions) forms)
+    | EVar _ as variable -> variable
+  in
+  let rec substitute_surface_term_types substitutions = function
+    | EList [EAtom "lam"; EList [EAtom binder; annotation]; body] ->
+        EList [EAtom "lam"; EList [EAtom binder;
+          substitute_surface_type substitutions annotation];
+          substitute_surface_term_types substitutions body]
+    | EList [EAtom "let"; EList [EAtom binder; annotation; rhs]; body] ->
+        EList [EAtom "let"; EList [EAtom binder;
+          substitute_surface_type substitutions annotation;
+          substitute_surface_term_types substitutions rhs];
+          substitute_surface_term_types substitutions body]
+    | EList [EAtom "tlam"; EList [EAtom binder; kind]; body] ->
+        let substitutions = List.remove_assoc binder substitutions in
+        EList [EAtom "tlam"; EList [EAtom binder; kind];
+          substitute_surface_term_types substitutions body]
+    | EList [EAtom "tapp"; fn; ty] ->
+        EList [EAtom "tapp"; substitute_surface_term_types substitutions fn;
+          substitute_surface_type substitutions ty]
+    | EList [EAtom ("fold" | "unfold" as form); family; index; payload] ->
+        EList [EAtom form; substitute_surface_type substitutions family;
+          substitute_surface_type substitutions index;
+          substitute_surface_term_types substitutions payload]
+    | EList [EAtom "fix"; ty; fn] ->
+        EList [EAtom "fix"; substitute_surface_type substitutions ty;
+          substitute_surface_term_types substitutions fn]
+    | EList forms -> EList (List.map (substitute_surface_term_types substitutions) forms)
+    | expression -> expression
+  in
   register_contextual_extension session name (fun ~fuel ~label ~expected_type:_
-      ~kind_context ~resolve_type compile_operand syntax ->
+      ~kind_context ~term_context ~representation_context ~resolve_type compile_operand syntax ->
     match syntax with
     | EList (EAtom head :: operands) when head = name
         && List.length operands = List.length arguments ->
@@ -150,20 +214,41 @@ let register_object_syntax session ~name ~arguments ~type_parameters
         let instantiate_type ty = List.fold_left (fun ty (binder, argument) ->
           Calculus.subst_ty binder argument ty) ty type_arguments in
         let result_type = instantiate_type result_type in
-        let compiled_arguments = List.map (fun (placeholder, operand_type) ->
-          let operand = try List.assoc placeholder substitutions with Not_found ->
-            failwith ("object syntax " ^ name ^ " is missing expression argument " ^ placeholder) in
-          let operand_type = instantiate_type operand_type in
-          let term, ty, representation = compile_operand ~kind_context
-              ~resolve_type ~expected_type:(Some operand_type) operand in
-          if not (Calculus.type_equal ty operand_type) then
-            failwith (label ^ ": object syntax operand has type " ^
-              string_of_ty ty ^ ", expected " ^ string_of_ty operand_type);
-          term, representation
-        ) expression_arguments in
-        let core_syntax = instantiate substitutions reference |> expand_types in
+        let compiled_arguments = List.map (function
+          | Object_expression_operand (placeholder, operand_type) ->
+              let operand = try List.assoc placeholder substitutions with Not_found ->
+                failwith ("object syntax " ^ name ^ " is missing expression argument " ^ placeholder) in
+              let operand_type = instantiate_type operand_type in
+              let term, ty, representation = compile_operand ~kind_context ~term_context
+                  ~representation_context ~resolve_type
+                  ~expected_type:(Some operand_type) operand in
+              if not (Calculus.type_equal ty operand_type) then
+                failwith (label ^ ": object syntax operand has type " ^
+                  string_of_ty ty ^ ", expected " ^ string_of_ty operand_type);
+              term, representation
+          | Object_binding_operand (binder_placeholder, body_placeholder, domain, codomain) ->
+              let binder = try List.assoc binder_placeholder substitutions with Not_found ->
+                failwith ("object syntax " ^ name ^ " is missing binding name " ^ binder_placeholder) in
+              let binder = match binder with
+                | EAtom identifier -> identifier
+                | _ -> failwith (label ^ ": binding syntax " ^ name ^ " requires an identifier") in
+              let body = try List.assoc body_placeholder substitutions with Not_found ->
+                failwith ("object syntax " ^ name ^ " is missing binding body " ^ body_placeholder) in
+              let annotation = surface_type (instantiate_type domain) in
+              let lambda = EList [EAtom "lam"; EList [EAtom binder; annotation]; body] in
+              let binding_type = Arrow (instantiate_type domain, instantiate_type codomain) in
+              let term, ty, representation = compile_operand ~kind_context ~term_context
+                  ~representation_context ~resolve_type
+                  ~expected_type:(Some binding_type) lambda in
+              if not (Calculus.type_equal ty binding_type) then
+                failwith (label ^ ": object syntax binding has type " ^
+                  string_of_ty ty ^ ", expected " ^ string_of_ty binding_type);
+              term, representation
+        ) operand_descriptors in
+        let core_syntax = instantiate substitutions reference
+          |> substitute_surface_term_types type_arguments |> expand_types in
         let core_program, reference_type, _reference_representation =
-          compile_operand ~kind_context ~resolve_type
+          compile_operand ~kind_context ~term_context ~representation_context ~resolve_type
             ~expected_type:(Some result_type) core_syntax in
         if not (Calculus.type_equal reference_type result_type) then
           failwith (label ^ ": object syntax reference has the wrong result type");
@@ -350,9 +435,9 @@ let verified_result session ?(fuel = 1_000_000) label form core_program result_t
   if not (Calculus.type_equal object_type (exp_ty result_type)) then
     failwith (label ^ ": object-language expansion changed its result type");
   let expected = quote_exp core_program in
-  if not (quotation_alpha_equal
-      (eval_expansion ?budget:session.expansion_budget fuel object_expansion)
-      (eval_expansion ?budget:session.expansion_budget fuel expected)) then
+  let actual_result = eval_expansion ?budget:session.expansion_budget fuel object_expansion in
+  let expected_result = eval_expansion ?budget:session.expansion_budget fuel expected in
+  if not (quotation_alpha_equal actual_result expected_result) then
     failwith (label ^ ": object-language expansion disagrees with explicit core");
   let core_type = Calculus.type_of ?origin_map:session.source_origins [] [] core_program in
   if not (Calculus.type_equal core_type result_type) then
@@ -662,14 +747,17 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
          | Some (core, ty, representation) -> core, ty, representation, true
          | None ->
         if contains_surface_extension context.session syntax then
-        let compile_operand ~kind_context ~resolve_type ~expected_type operand =
+        let compile_operand ~kind_context ~term_context ~representation_context
+            ~resolve_type ~expected_type operand =
           let core, ty, represented, _ =
-            compile { (child ~kind_context ~expected_type ()) with resolve_type } operand in
+            compile { (child ~kind_context ~term_context ~representation_context
+              ~expected_type ()) with resolve_type } operand in
           core, ty, represented
         in
         (match !contextual_extension_runner context.session ~fuel:context.fuel
               ~expected_type:context.expected_type ~label:context.label
-              ~kind_context:kctx ~resolve_type:context.resolve_type
+              ~kind_context:kctx ~term_context:terms ~representation_context:repr_env
+              ~resolve_type:context.resolve_type
               compile_operand syntax with
            | Some result ->
                let representation = match result.typed_representation with
@@ -783,9 +871,10 @@ let check_expected_type ?origin_map label expected_type
 
 let try_expand session ?(fuel = 1_000_000) ?expected_type label syntax
     : verified_expansion option =
-  let compile_operand ~kind_context ~resolve_type ~expected_type syntax =
+  let compile_operand ~kind_context ~term_context ~representation_context
+      ~resolve_type ~expected_type syntax =
     let result = elaborate_in_context session ~fuel ?expected_type ~kind_context
-        ~resolve_type label syntax in
+        ~term_context ~representation_context ~resolve_type label syntax in
     match result.typed_representation with
     | Some represented -> result.core_program, result.result_type, represented
     | None -> failwith (label ^ ": extension operand has no typed representation")
@@ -799,18 +888,19 @@ let try_expand session ?(fuel = 1_000_000) ?expected_type label syntax
              let result = validate_extension_output session ~fuel label result in
              check_expected_type ?origin_map:session.source_origins label expected_type result;
              result)
-           (handler ~fuel ~label ~expected_type ~kind_context:[]
-             ~resolve_type:Fun.id compile_operand syntax))
+           (handler ~fuel ~label ~expected_type ~kind_context:[] ~term_context:[]
+             ~representation_context:[] ~resolve_type:Fun.id compile_operand syntax))
   | _ -> None
 
 let () = contextual_extension_runner := (fun session ~fuel ~expected_type ~label
-    ~kind_context ~resolve_type compile_operand syntax ->
+    ~kind_context ~term_context ~representation_context ~resolve_type compile_operand syntax ->
     match syntax with
     | EList (EAtom name :: _) ->
         (match List.assoc_opt name session.extension_registry with
          | None -> None
          | Some handler ->
-             handler ~fuel ~label ~expected_type ~kind_context ~resolve_type
+             handler ~fuel ~label ~expected_type ~kind_context ~term_context
+               ~representation_context ~resolve_type
                compile_operand syntax)
     | _ -> None)
 

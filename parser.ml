@@ -104,7 +104,7 @@ let list = function EList xs -> xs | _ -> failwith "expected list"
 (* Resolve lexical binders to unique internal names before lowering the
    surface tree to the name-based kernel AST. Globals keep their source name;
    term and type namespaces are resolved independently. *)
-let resolve_lexical_ids ?origin_map expression =
+let resolve_lexical_ids ?origin_map ?(binding_forms = []) expression =
   let reserved = ref [] in
   let rec collect = function
     | EAtom name | EVar name -> reserved := name :: !reserved
@@ -166,6 +166,21 @@ let resolve_lexical_ids ?origin_map expression =
             resolve_term terms types payload]
       | EList [EAtom "fix"; annotation; fn] ->
           EList [EAtom "fix"; resolve_ty types annotation; resolve_term terms types fn]
+      | EList (EAtom form :: operands)
+        when List.mem_assoc form binding_forms ->
+          let binder_index, body_index = List.assoc form binding_forms in
+          if binder_index < 0 || body_index < 0 ||
+             binder_index >= List.length operands || body_index >= List.length operands then
+            failwith ("malformed binding syntax invocation " ^ form);
+          let binder_source = match List.nth operands binder_index with
+            | EAtom name -> name
+            | _ -> failwith ("binding syntax " ^ form ^ " requires an identifier") in
+          let binder_internal = fresh "term" binder_source in
+          EList (EAtom form :: List.mapi (fun index operand ->
+            if index = binder_index then EAtom binder_internal
+            else if index = body_index then
+              resolve_term ((binder_source, binder_internal) :: terms) types operand
+            else resolve_term terms types operand) operands)
       | EList (head :: operands) ->
           EList (head :: List.map (resolve_term terms types) operands)
       | EList [] -> EList []

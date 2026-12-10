@@ -59,7 +59,7 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
             ~name:extension.Module_system.object_syntax_name
             ~arguments:extension.Module_system.object_syntax_arguments
             ~type_parameters:extension.Module_system.object_syntax_type_parameters
-            ~expression_arguments:extension.Module_system.object_syntax_expression_arguments
+            ~operands:extension.Module_system.object_syntax_operands
             ~result_type:extension.Module_system.object_syntax_result_type
             ~handler:extension.Module_system.object_syntax_handler
             ~reference
