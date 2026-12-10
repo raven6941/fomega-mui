@@ -1,0 +1,3 @@
+(module
+  (import "bad-syntax-fuel-lib.fw")
+  (main (lam (x *) x)))

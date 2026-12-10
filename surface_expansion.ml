@@ -1,8 +1,10 @@
 open Syntax
 open Typed_exp
 
-exception Expansion_fuel_exhausted of { limit : int; consumed : int }
+exception Expansion_fuel_exhausted of { phase : string; limit : int; consumed : int }
 exception Expected_type_mismatch of ty * ty
+
+type template_budget = { template_limit : int; mutable template_remaining : int }
 
 
 type verified_expansion = {
@@ -31,6 +33,7 @@ type session = {
   mutable extension_registry : (string * extension_handler) list;
   mutable surface_extension_registry : (string * surface_extension_handler) list;
   mutable expansion_budget : Calculus.evaluation_budget option;
+  mutable template_budget : template_budget option;
   mutable source_origins : Source_origin.t option;
   mutable legacy_forms_enabled : bool;
   mutable compile_closed_runner :
@@ -69,6 +72,7 @@ let new_session ?source_origins () = {
   extension_registry = [];
   surface_extension_registry = [];
   expansion_budget = None;
+  template_budget = None;
   source_origins;
   legacy_forms_enabled = true;
   compile_closed_runner = (fun _ _ _ _ ->
@@ -100,13 +104,17 @@ let register_contextual_extension session name handler =
     invalid_arg ("surface extension already registered: " ^ name);
   session.extension_registry <- session.extension_registry @ [name, handler]
 
-let with_expansion_budget session fuel action =
+let with_expansion_budget ?(template_fuel = 10_000) session fuel action =
   match session.expansion_budget with
   | Some _ -> action ()
   | None ->
       let budget = Calculus.make_evaluation_budget fuel in
       session.expansion_budget <- Some budget;
-      Fun.protect action ~finally:(fun () -> session.expansion_budget <- None)
+      session.template_budget <- Some {
+        template_limit = template_fuel; template_remaining = template_fuel };
+      Fun.protect action ~finally:(fun () ->
+        session.expansion_budget <- None;
+        session.template_budget <- None)
 
 let eval_expansion ?budget fuel term =
   let budget = Option.value budget ~default:(Calculus.make_evaluation_budget fuel) in
@@ -115,6 +123,7 @@ let eval_expansion ?budget fuel term =
   with
   | Calculus.Evaluation_fuel_exhausted ->
       raise (Expansion_fuel_exhausted {
+        phase = "object-language expansion";
         limit = budget.Calculus.initial;
         consumed = budget.Calculus.initial - budget.Calculus.remaining })
 
@@ -285,7 +294,8 @@ let verify_object_evaluation ~fuel label core_program result_type object_expansi
   let host_evaluation =
     try Calculus.eval_weak_head_with_fuel fuel core_program with
   | Calculus.Evaluation_fuel_exhausted ->
-      raise (Expansion_fuel_exhausted { limit = fuel; consumed = fuel })
+      raise (Expansion_fuel_exhausted {
+        phase = "object-language expansion"; limit = fuel; consumed = fuel })
   in
   let expected = quote_exp host_evaluation
       |> fun exp -> TyApp (exp, identity_type_operator)

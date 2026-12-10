@@ -1,0 +1,3 @@
+(module
+  (syntax loop (loop) (loop))
+  (def stuck (forall (A *) A) (loop)))

@@ -123,7 +123,7 @@ if "$root/bootstrap" --expansion-fuel 3000 --trace-expansion --check \
   echo 'nested object-language expansions unexpectedly reset the compilation budget' >&2
   exit 1
 fi
-grep -Fq 'expansion fuel exhausted after 3000/3000 term-node visits' \
+grep -Fq 'object-language expansion fuel exhausted after 3000/3000 units' \
   "$tmp/shared-expansion-fuel.err"
 if "$root/bootstrap" --expansion-fuel 5000 --trace-expansion --check \
     "$root/examples/modules/object-unless-true.fw" >"$tmp/imported-expansion-fuel.out" \
@@ -131,7 +131,7 @@ if "$root/bootstrap" --expansion-fuel 5000 --trace-expansion --check \
   echo 'imported object-language extension unexpectedly reset the compilation budget' >&2
   exit 1
 fi
-grep -Fq 'expansion fuel exhausted after 5000/5000 term-node visits' \
+grep -Fq 'object-language expansion fuel exhausted after 5000/5000 units' \
   "$tmp/imported-expansion-fuel.err"
 "$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-when.fw" >"$tmp/nested-open-when.out"
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-when.out"
@@ -224,11 +224,40 @@ if "$root/bootstrap" --check "$root/examples/modules/bad-syntax-no-match.fw" >"$
   exit 1
 fi
 grep -Fq 'syntax unless does not match (unless choose-true)' "$tmp/module-syntax.err"
-if "$root/bootstrap" --check "$root/examples/modules/bad-syntax-fuel.fw" >"$tmp/module-syntax-fuel.out" 2>"$tmp/module-syntax-fuel.err"; then
+if "$root/bootstrap" --expansion-fuel 100 --check \
+    "$root/examples/modules/bad-syntax-fuel.fw" >"$tmp/module-syntax-fuel.out" \
+    2>"$tmp/module-syntax-fuel.err"; then
   echo 'recursive syntax expansion unexpectedly terminated' >&2
   exit 1
 fi
-grep -Fq 'syntax expansion fuel exhausted near loop' "$tmp/module-syntax-fuel.err"
+grep -Fq 'syntax template expansion fuel exhausted after 100/100 units' \
+  "$tmp/module-syntax-fuel.err"
+if "$root/bootstrap" --check "$root/examples/modules/bad-syntax-fuel.fw" \
+    >"$tmp/default-template-fuel.out" 2>"$tmp/default-template-fuel.err"; then
+  echo 'recursive template unexpectedly bypassed its default rewrite limit' >&2
+  exit 1
+fi
+grep -Fq 'syntax template expansion fuel exhausted after 10000/10000 units' \
+  "$tmp/default-template-fuel.err"
+if "$root/bootstrap" --expansion-fuel 12 --check \
+    "$root/examples/modules/bad-syntax-fuel.fw" >"$tmp/shared-session-fuel.out" \
+    2>"$tmp/shared-session-fuel.err"; then
+  echo 'recursive module syntax ignored the shared expansion-session budget' >&2
+  exit 1
+fi
+grep -Fq 'syntax template expansion fuel exhausted after 12/12 units' \
+  "$tmp/shared-session-fuel.err"
+if "$root/bootstrap" --expansion-fuel 12 --check \
+    "$root/examples/modules/bad-syntax-fuel-import.fw" \
+    >"$tmp/imported-template-fuel.out" 2>"$tmp/imported-template-fuel.err"; then
+  echo 'an imported recursive template reset the compilation-session budget' >&2
+  exit 1
+fi
+grep -Fq 'syntax template expansion fuel exhausted after 12/12 units' \
+  "$tmp/imported-template-fuel.err"
+"$root/bootstrap" --expansion-fuel 1 --check \
+  "$root/examples/modules/template-budget-one.fw" >"$tmp/template-budget-one.out"
+grep -Fq ': (forall A:*. (A -> A))' "$tmp/template-budget-one.out"
 "$root/bootstrap" "$root/examples/modules/hygiene-syntax.fw" >"$tmp/module-hygiene.out"
 grep -Fq '__syntax_fresh-temp_0' "$tmp/module-hygiene.out"
 grep -Fq '__syntax_temp_1' "$tmp/module-hygiene.out"
