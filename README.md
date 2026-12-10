@@ -69,12 +69,12 @@ types still use host-lowered core; a general `Exp` unquoter and module object
 syntax under binders are not implemented. See
 [`docs/object-language-syntax-modules.md`](docs/object-language-syntax-modules.md).
 
-`--expansion-fuel STEPS FILE` bounds object-language `Exp` evaluation across
-the compilation session, including nested built-in and module-authored
-expansions. The diagnostic reports consumed/allowed term-node visits.
+`--expansion-fuel STEPS FILE` bounds object-language `Exp` evaluation and
+syntax-template rewrite steps with separate per-phase counters shared across
+the compilation session, including nested handlers and imported modules.
+Diagnostics identify the exhausted phase and consumed/allowed units.
 Expansion and runtime fuel are separate budgets; parsing and type checking do
-not yet use this budget. First-order syntax templates still have a separate
-fixed 10,000-step rewrite budget. See
+not yet use this budget. See
 [`docs/resource-accounting.md`](docs/resource-accounting.md) for the measured
 scope and current limits.
 

@@ -36,8 +36,8 @@ limits, and a separate runtime budget.
 | --- | --- | --- |
 | Read/parse | source bytes, parsed nodes | Not charged; file-size and parser limits remain open. |
 | Imports | visited module, imported bytes | Not charged; import cycles/diamonds are handled, but work is not bounded. |
-| Template expansion | pattern/rewrite node visits and generated nodes | Separate fixed rewrite counter; not connected to the session ledger. |
-| Object-language expansion | reduction visits, including produced terms | `--expansion-fuel` shares a ledger through nested expansion evaluation and reference checks. |
+| Template expansion | matched rewrite steps; generated nodes remain uncounted | A per-compilation template-step counter is shared by recursive expansion and imported modules, bounded by `--expansion-fuel`. |
+| Object-language expansion | reduction visits, including produced terms | A separate per-compilation node-visit counter is shared through nested expansion evaluation and reference checks; runtime fuel remains separate. |
 | Surface substitution | visited/copied input and output nodes | Not charged. |
 | Kind/type checking | checker rule visits | Not charged. |
 | Type normalization/equality | reduction visits and compared nodes | Not charged; exhaustion must remain distinct from inequality. |
@@ -76,7 +76,7 @@ result is returned as success.
 ## Delivery order
 
 1. Keep the shared object-language expansion budget and its existing nested-call tests; make its exhaustion type distinct end-to-end.
-2. Route template rewrites and generated-node accounting through the same per-compilation ledger. Test recursive templates and nested imports that invoke handlers.
+2. Share a phase-specific template rewrite counter across recursive expansion and imported modules, with phase-specific exhaustion diagnostics. Generated-node accounting remains outstanding. Test recursive templates and nested imports that invoke handlers.
 3. Add bounded parse/import and surface-substitution work, including imported bytes and generated output size.
 4. Instrument kind checking, term checking, type normalization, and equality so exhaustion cannot masquerade as a type error or inequality.
 5. Add stable structured `check`, `expand`, and `run` CLI results and compose flags with a parser rather than enumerating argv combinations. Keep runtime strategy and budget explicit.

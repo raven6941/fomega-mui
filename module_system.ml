@@ -191,7 +191,7 @@ let substitute_surface_term ?source_origins name value =
   in
   substitute
 
-let expand_syntax ?source_span ?source_origins path definitions source =
+let expand_syntax ?source_span ?source_origins ?template_budget path definitions source =
   let fuel = ref 10_000 in
   let next_fresh = ref 0 in
   let reserved = ref [] in
@@ -374,9 +374,20 @@ let expand_syntax ?source_span ?source_origins path definitions source =
   in
   let expansion_traces = ref [] in
   let spend trace name =
-    decr fuel;
-    if !fuel < 0 then fail path ("syntax expansion fuel exhausted near " ^ name ^
-      trace_suffix trace)
+    match template_budget with
+    | Some budget ->
+        if budget.Surface_expansion.template_remaining <= 0 then
+          raise (Surface_expansion.Expansion_fuel_exhausted {
+            phase = "syntax template expansion";
+            limit = budget.Surface_expansion.template_limit;
+            consumed = budget.Surface_expansion.template_limit -
+              budget.Surface_expansion.template_remaining });
+        budget.Surface_expansion.template_remaining <-
+          budget.Surface_expansion.template_remaining - 1
+    | None ->
+        decr fuel;
+        if !fuel < 0 then fail path ("syntax expansion fuel exhausted near " ^ name ^
+          trace_suffix trace)
   in
   let rec match_pattern bindings pattern input =
     match pattern with
@@ -915,7 +926,9 @@ let rec load_internal stack path source_origins expansion_session =
         let ty = (try Parser.ty declared_type with Failure message -> fail path message)
           |> expand_type !type_definitions in
         let expression, _expansion_traces =
-          try expand_syntax ~source_origins path !syntax_definitions expression with
+          try expand_syntax ~source_origins
+              ?template_budget:expansion_session.Surface_expansion.template_budget
+              path !syntax_definitions expression with
           | (Failure message | Module_error message) -> fail path message
         in
         let expression = expand_surface_term_types !type_definitions expression in
@@ -1151,7 +1164,9 @@ let rec load_internal stack path source_origins expansion_session =
     | EList [EAtom "main"; expression] ->
         let expression, expansion_traces =
           let source_span = Option.map snd !current_main_origin in
-          try expand_syntax ?source_span ~source_origins path !syntax_definitions expression with
+          try expand_syntax ?source_span ~source_origins
+              ?template_budget:expansion_session.Surface_expansion.template_budget
+              path !syntax_definitions expression with
           | (Failure message | Module_error message) ->
               let prefix = match !current_main_origin with
                 | Some (source, span) -> Printf.sprintf "%s:%d:%d: " source

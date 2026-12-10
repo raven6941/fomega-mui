@@ -449,13 +449,14 @@ invocation bridge in `surface_expansion.ml`. The CLI dispatches four top-level
 generated `Exp` index and compares it with trusted host lowering; `when`
 composes the `if` expander with a false default. CI covers true/false outcomes
 and rejects non-Boolean conditions and mismatched branches. `--trace-expansion`
-exposes the checked path. `--expansion-fuel` now shares one evaluator-node
-budget across nested object-language expansion checks in a compilation session;
-the CLI reports consumed/allowed visits. Regressions show nested expansion
-succeeds at 5000 visits and exhausts at 3000, where the previous per-evaluation
-budget reset succeeded. This does not yet account for host typechecking,
-normalization, surface rewriting, template-macro expansion, imports, or output
-size; see [`docs/resource-accounting.md`](docs/resource-accounting.md). Closed
+exposes the checked path. `--expansion-fuel` gives separate session-owned
+counters to object-language term-node visits and syntax-template rewrite
+steps. Nested calls share each phase's counter, and exhaustion reports the
+phase and consumed/allowed units. Regressions show nested expansion succeeds
+at 5000 visits and exhausts at 3000, where the previous per-evaluation budget
+reset succeeded; a recursive template exhausts at a caller-specified 12-step
+limit. Host typechecking, normalization, surface rewriting, imports, and output
+size remain unaccounted; see [`docs/resource-accounting.md`](docs/resource-accounting.md). Closed
 expression positions now recursively
 dispatch `if`, `when`, and supported `let` forms, with demos for nested
 conditionals, a macro in a `let` rhs, and a macro in an application argument.
@@ -731,7 +732,14 @@ ordinary typed query function. CI checks that diamond import and rejects a
 conflicting declaration from a different source file. Modules can also declare
 and import one-rule first-order syntax templates; CI checks an imported
 `unless` rewrite that invokes the object-language `if` expander, plus a bad
-arity diagnostic and a self-recursive rule that checks the 10,000-step budget.
+arity diagnostic and a self-recursive rule. PR #110 routes template rewrite
+steps through a phase-specific counter owned by the compilation session and
+controlled by `--expansion-fuel`; root and imported recursive-template
+regressions check that the allowance cannot reset. Exhaustion reports the phase
+and unit count. CI checks success at one template step and exhaustion at 12
+steps for both recursive local and imported templates. Generated node size,
+import parsing, checking and normalization remain unaccounted; see
+[`docs/resource-accounting.md`](docs/resource-accounting.md).
 Templates have an explicit fresh-name marker for hygienic
 binder introduction when the author marks identifiers; CI checks a
 capture-sensitive example. Rule matching and substitution remain host-side,
