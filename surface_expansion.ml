@@ -13,12 +13,15 @@ type compilation_limits = {
   source_bytes : int;
   module_visits : int;
   surface_substitution_nodes : int;
+  generated_core_nodes : int;
+  output_bytes : int;
 }
 type compilation_usage = {
   limits : compilation_limits;
   mutable source_bytes : int;
   mutable module_visits : int;
   mutable surface_substitution_nodes : int;
+  mutable generated_core_nodes : int;
   source_cache : (string, string) Hashtbl.t;
 }
 
@@ -87,7 +90,8 @@ type contextual_result = {
 
 let new_session ?source_origins ?(source_byte_limit = 64 * 1024 * 1024)
     ?(module_visit_limit = 10_000)
-    ?(substitution_limit = 1_000_000) () = {
+    ?(substitution_limit = 1_000_000) ?(generated_node_limit = 1_000_000)
+    ?(output_byte_limit = 16 * 1024 * 1024) () = {
   extension_registry = [];
   surface_extension_registry = [];
   expansion_budget = None;
@@ -95,8 +99,10 @@ let new_session ?source_origins ?(source_byte_limit = 64 * 1024 * 1024)
   source_origins;
   compilation_usage = Some {
     limits = { source_bytes = source_byte_limit; module_visits = module_visit_limit;
-      surface_substitution_nodes = substitution_limit };
+      surface_substitution_nodes = substitution_limit;
+      generated_core_nodes = generated_node_limit; output_bytes = output_byte_limit };
     source_bytes = 0; module_visits = 0; surface_substitution_nodes = 0;
+    generated_core_nodes = 0;
     source_cache = Hashtbl.create 16 };
   legacy_forms_enabled = true;
   compile_closed_runner = (fun _ _ _ _ ->
@@ -1001,9 +1007,10 @@ let compile_contextual session ?(fuel = 1_000_000) ?expected_type
     result)
 
 let create_session ?source_origins ?source_byte_limit ?module_visit_limit
-    ?substitution_limit ?(legacy_forms_enabled=true) () =
+    ?substitution_limit ?generated_node_limit ?output_byte_limit
+    ?(legacy_forms_enabled=true) () =
   let session = new_session ?source_origins ?source_byte_limit ?module_visit_limit
-      ?substitution_limit () in
+      ?substitution_limit ?generated_node_limit ?output_byte_limit () in
   session.legacy_forms_enabled <- legacy_forms_enabled;
   session.compile_closed_runner <- compile_closed_impl session;
   session
@@ -1075,10 +1082,57 @@ let charge_surface_substitution session ~source nodes =
           source = canonical_source_key source })
       else usage.surface_substitution_nodes <- attempted
 
+let charge_generated_core_size session ~source program result_type =
+  let charge () =
+    match session.compilation_usage with
+    | None -> ()
+    | Some usage ->
+        let attempted = usage.generated_core_nodes + 1 in
+        if attempted > usage.limits.generated_core_nodes then
+          raise (Compilation_limit_exhausted {
+            phase = "generated core nodes"; code = "E_GENERATED_NODES_LIMIT";
+            limit = usage.limits.generated_core_nodes; consumed = attempted;
+            source = canonical_source_key source })
+        else usage.generated_core_nodes <- attempted
+  in
+  let rec count_kind = function
+    | Star -> charge ()
+    | KArrow (left, right) -> charge (); count_kind left; count_kind right
+  and count_type = function
+    | TVar _ | TMuOp | TTypecase -> charge ()
+    | Arrow (left, right) | TApp (left, right) | TMu (left, right) ->
+        charge (); count_type left; count_type right
+    | Forall (_, binder_kind, body) | TLam (_, binder_kind, body) ->
+        charge (); count_kind binder_kind; count_type body
+    | Typecase (a, b, c, d, e) ->
+        charge (); List.iter count_type [a; b; c; d; e]
+  and count_term = function
+    | Var _ -> charge ()
+    | Lam (_, annotation, body) -> charge (); count_type annotation; count_term body
+    | App (fn, argument) -> charge (); count_term fn; count_term argument
+    | TyLam (_, binder_kind, body) -> charge (); count_kind binder_kind; count_term body
+    | TyApp (fn, argument) -> charge (); count_term fn; count_type argument
+    | Fold (family, index, body) | Unfold (family, index, body) ->
+        charge (); count_type family; count_type index; count_term body
+  in
+  count_term program;
+  count_type result_type
+
+let check_output_bytes session ~source bytes =
+  match session.compilation_usage with
+  | None -> ()
+  | Some usage when bytes > usage.limits.output_bytes ->
+      raise (Compilation_limit_exhausted {
+        phase = "output bytes"; code = "E_OUTPUT_BYTES_LIMIT";
+        limit = usage.limits.output_bytes; consumed = bytes;
+        source = canonical_source_key source })
+  | Some _ -> ()
+
 let compilation_usage_snapshot session =
   match session.compilation_usage with
   | None -> []
   | Some usage -> [
       "source_bytes", usage.source_bytes;
       "module_visits", usage.module_visits;
-      "surface_substitution_nodes", usage.surface_substitution_nodes ]
+      "surface_substitution_nodes", usage.surface_substitution_nodes;
+      "generated_core_nodes", usage.generated_core_nodes ]

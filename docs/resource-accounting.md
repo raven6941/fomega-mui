@@ -55,12 +55,29 @@ remain outside the accounting boundary. `template-budget-one.fw` succeeds with
 exactly one rewrite step available, establishing the at-limit behavior for the
 template counter.
 
+## Bounded final core and output
+
+`--generated-nodes N` defaults to 1,000,000 and counts the final checked term
+plus its normalized result type before formatting. It reports
+`E_GENERATED_NODES_LIMIT`; successful JSON records include
+`generated_core_nodes`. This measures the emitted core artifact, not all
+intermediate syntax or peak compiler memory.
+
+`--output-bytes N` defaults to 16,777,216 and caps the complete successful
+stdout record, including its trailing newline. It reports
+`E_OUTPUT_BYTES_LIMIT`. The cap is checked after formatting the complete record,
+so it limits delivered bytes but not peak formatting-buffer memory. Diagnostics
+written to stderr are outside this output limit.
+
+Both counters have CLI regressions that first measure the required amount, then
+check exact-limit success and one-unit-under failure.
+
 This ledger is an incremental boundary, not a complete compiler resource
-accounting system. Source bytes and module visits are bounded, but parser
-nesting/node count, parsed AST size, host-side type checking, type normalization,
-generated syntax/core size, output bytes, and total heap remain unaccounted.
-Surface substitution node visits and inserted core-node copies are now bounded,
-but type expansion and other module-copying paths remain outside that counter.
+accounting system. Parser nesting/node count, parsed AST size, host-side type
+checking, type normalization/equality work, intermediate generated syntax,
+total heap, and wall-clock time remain unaccounted. Surface substitution node
+visits and inserted core-node copies are bounded, but type expansion and other
+module-copying paths remain outside that counter.
 Final runtime evaluation is separately controlled by
 `--fuel` or `--weak-head --fuel`; it does not spend the expansion budget.
 Until the remaining work is accounted for, external timeouts remain appropriate

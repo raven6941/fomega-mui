@@ -29,6 +29,10 @@ let resource_usage_json session =
   let fields = Surface_expansion.compilation_usage_snapshot session in
   json_object (List.map (fun (name, count) -> name, string_of_int count) fields)
 
+let emit_stdout session ~source text =
+  Surface_expansion.check_output_bytes session ~source (String.length text);
+  print_string text
+
 let emit_error ?(code = "E_ERROR") message =
   if !json_output then
     prerr_endline (json_object ["status", json_string "error";
@@ -52,10 +56,12 @@ let compile_surface session ~fuel filename syntax =
 
 let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
     ?source_byte_limit ?module_visit_limit ?substitution_limit
+    ?generated_node_limit ?output_byte_limit
     ?(legacy_forms_enabled = true) ?(emit_core = false) ~evaluate filename =
   let source_origins = Source_origin.create () in
   let expansion_session = Surface_expansion.create_session
       ?source_byte_limit ?module_visit_limit ?substitution_limit
+      ?generated_node_limit ?output_byte_limit
       ~source_origins ~legacy_forms_enabled () in
   let input = Surface_expansion.read_source_file expansion_session filename in
   let located = Parser.parse_located input in
@@ -133,6 +139,8 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
       compile_at root_label syntax)
   in
   let ty = Calculus.normalize ty in
+  Surface_expansion.charge_generated_core_size expansion_session
+    ~source:filename t ty;
   let program_text = string_of_term t in
   let type_text = string_of_ty ty in
   let object_boolean_result = match object_expansion with
@@ -158,13 +166,13 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
         expansion_form;
     let core_text = string_of_core_term t in
     if !json_output then
-      print_endline (json_object ["status", json_string "ok";
+      emit_stdout expansion_session ~source:filename ((json_object ["status", json_string "ok";
         "mode", json_string "emit-core"; "file", json_string filename;
         "type", json_string type_text; "core", json_string core_text;
-        "resources", resource_usage_json expansion_session])
-    else print_endline core_text
+        "resources", resource_usage_json expansion_session]) ^ "\n")
+    else emit_stdout expansion_session ~source:filename (core_text ^ "\n")
   ) else if !json_output then
-    print_endline (json_object (["status", json_string "ok";
+    emit_stdout expansion_session ~source:filename ((json_object (["status", json_string "ok";
       "mode", json_string (if evaluate then "run" else "check");
       "file", json_string filename;
       "type", json_string type_text;
@@ -172,16 +180,18 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
       "resources", resource_usage_json expansion_session] @
       (match result with None -> [] | Some value -> ["result", json_string value]) @
       (match expansion_form with None -> [] | Some form ->
-        ["expansion_form", json_string form])))
+        ["expansion_form", json_string form]))) ^ "\n")
   else (
-    Printf.printf "%s : %s\n" program_text type_text;
-    if trace_expansion then
-      Option.iter (fun form ->
-        Printf.printf "Fωμi %s expander: verified typed Exp result against host lowering\n" form)
-        expansion_form;
-    if trace_expansion && object_boolean_result <> None then
-      Printf.printf "Fωμi object evaluator: decoded Boolean result\n";
-    Option.iter (fun value -> Printf.printf "=> %s\n" value) result
+    let lines = [program_text ^ " : " ^ type_text] @
+      (if trace_expansion then
+         Option.fold ~none:[] ~some:(fun form ->
+           [Printf.sprintf "Fωμi %s expander: verified typed Exp result against host lowering" form])
+           expansion_form @
+         (if object_boolean_result <> None then
+            ["Fωμi object evaluator: decoded Boolean result"] else [])
+       else []) @
+      (match result with None -> [] | Some value -> ["=> " ^ value]) in
+    emit_stdout expansion_session ~source:filename (String.concat "\n" lines ^ "\n")
   )
 
 let run_is_abs filename =
@@ -221,6 +231,8 @@ type cli_options = {
   source_byte_limit : int option;
   module_visit_limit : int option;
   substitution_limit : int option;
+  generated_node_limit : int option;
+  output_byte_limit : int option;
   weak_head : bool;
   trace_expansion : bool;
   legacy_forms_enabled : bool;
@@ -228,7 +240,7 @@ type cli_options = {
 
 let usage () =
   Printf.sprintf
-    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check|--emit-core] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--source-bytes N] [--module-visits N] [--substitution-fuel N] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\n"
+    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check|--emit-core] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--source-bytes N] [--module-visits N] [--substitution-fuel N] [--generated-nodes N] [--output-bytes N] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\n"
     Sys.argv.(0) Sys.argv.(0)
 
 let parse_nonnegative flag value =
@@ -242,6 +254,7 @@ let parse_cli arguments =
   let filename = ref None and fuel = ref None and expansion_fuel = ref None in
   let source_byte_limit = ref None and module_visit_limit = ref None in
   let substitution_limit = ref None in
+  let generated_node_limit = ref None and output_byte_limit = ref None in
   let weak_head = ref false and trace_expansion = ref false in
   let legacy_forms_enabled = ref true and special_mode = ref false in
   let set_command next =
@@ -286,6 +299,14 @@ let parse_cli arguments =
         if !substitution_limit <> None then raise (Usage_error "duplicate --substitution-fuel");
         substitution_limit := Some (parse_nonnegative "--substitution-fuel" amount); loop rest
     | "--substitution-fuel" :: [] -> raise (Usage_error "--substitution-fuel requires N")
+    | "--generated-nodes" :: amount :: rest ->
+        if !generated_node_limit <> None then raise (Usage_error "duplicate --generated-nodes");
+        generated_node_limit := Some (parse_nonnegative "--generated-nodes" amount); loop rest
+    | "--generated-nodes" :: [] -> raise (Usage_error "--generated-nodes requires N")
+    | "--output-bytes" :: amount :: rest ->
+        if !output_byte_limit <> None then raise (Usage_error "duplicate --output-bytes");
+        output_byte_limit := Some (parse_nonnegative "--output-bytes" amount); loop rest
+    | "--output-bytes" :: [] -> raise (Usage_error "--output-bytes requires N")
     | "--help" :: _ -> raise Help_requested
     | argument :: rest when String.length argument > 0 && argument.[0] = '-' ->
         raise (Usage_error ("unknown option " ^ argument))
@@ -301,6 +322,7 @@ let parse_cli arguments =
   if !special_mode && (!weak_head || !trace_expansion || !fuel <> None ||
       !expansion_fuel <> None || !source_byte_limit <> None ||
       !module_visit_limit <> None || !substitution_limit <> None ||
+      !generated_node_limit <> None || !output_byte_limit <> None ||
       not !legacy_forms_enabled ||
       (!command <> Is_abstraction && !command <> Quote_roundtrip)) then
     raise (Usage_error "special commands cannot be combined with compilation options");
@@ -309,6 +331,7 @@ let parse_cli arguments =
   { command = !command; filename; fuel = !fuel; expansion_fuel = !expansion_fuel;
     source_byte_limit = !source_byte_limit; module_visit_limit = !module_visit_limit;
     substitution_limit = !substitution_limit;
+    generated_node_limit = !generated_node_limit; output_byte_limit = !output_byte_limit;
     weak_head = !weak_head; trace_expansion = !trace_expansion;
     legacy_forms_enabled = !legacy_forms_enabled }
 
@@ -322,12 +345,16 @@ let () =
          ?source_byte_limit:options.source_byte_limit
          ?module_visit_limit:options.module_visit_limit
          ?substitution_limit:options.substitution_limit
+         ?generated_node_limit:options.generated_node_limit
+         ?output_byte_limit:options.output_byte_limit
          ~weak_head:options.weak_head ~trace_expansion:options.trace_expansion
          ~legacy_forms_enabled:options.legacy_forms_enabled ~evaluate:false options.filename
      | Emit_core -> run ?expansion_fuel:options.expansion_fuel
          ?source_byte_limit:options.source_byte_limit
          ?module_visit_limit:options.module_visit_limit
          ?substitution_limit:options.substitution_limit
+         ?generated_node_limit:options.generated_node_limit
+         ?output_byte_limit:options.output_byte_limit
          ~trace_expansion:options.trace_expansion
          ~legacy_forms_enabled:options.legacy_forms_enabled ~emit_core:true
          ~evaluate:false options.filename
@@ -335,6 +362,8 @@ let () =
          ?source_byte_limit:options.source_byte_limit
          ?module_visit_limit:options.module_visit_limit
          ?substitution_limit:options.substitution_limit
+         ?generated_node_limit:options.generated_node_limit
+         ?output_byte_limit:options.output_byte_limit
          ~weak_head:options.weak_head ~trace_expansion:options.trace_expansion
          ~legacy_forms_enabled:options.legacy_forms_enabled ~evaluate:true options.filename)
   with

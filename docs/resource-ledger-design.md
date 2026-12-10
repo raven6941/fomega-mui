@@ -41,7 +41,7 @@ limits, and a separate runtime budget.
 | Surface substitution | visited/copied input and output nodes | `--substitution-fuel` bounds visited surface nodes and core term nodes copied into replacements, shared across module definitions, templates, and main. Other type expansion and copying paths remain outside this counter. |
 | Kind/type checking | checker rule visits | Not charged. |
 | Type normalization/equality | reduction visits and compared nodes | Not charged; exhaustion must remain distinct from inequality. |
-| Output construction | generated syntax/core nodes and bytes | Not charged. |
+| Final artifact and output | final checked core/type nodes; successful stdout bytes | `--generated-nodes` bounds the final term and normalized result type (1,000,000 default), not intermediate syntax or peak memory. `--output-bytes` bounds the fully formatted successful stdout record including newline (16 MiB default); the check occurs after formatting. |
 | Runtime evaluation | strategy-specific reduction steps | Separately bounded by `--fuel` or `--weak-head --fuel`; this separation is implemented. |
 
 Counters must charge before an operation can exceed its cap. For recursive
@@ -77,10 +77,11 @@ result is returned as success.
 
 1. Keep the shared object-language expansion budget and its existing nested-call tests; make its exhaustion type distinct end-to-end.
 2. Share a phase-specific template rewrite counter across recursive expansion and imported modules, with phase-specific exhaustion diagnostics. Generated-node accounting remains outstanding. Test recursive templates and nested imports that invoke handlers.
-3. Bound source bytes and module visits with `--source-bytes` and `--module-visits`; import traversal and imported bytes share one session. Bound surface substitution visits and replacement-copy nodes with `--substitution-fuel`. Generated output size remains outstanding.
-4. Instrument kind checking, term checking, type normalization, and equality so exhaustion cannot masquerade as a type error or inequality.
-5. Add stable structured `check`, `expand`, and `run` CLI results and compose flags with a parser rather than enumerating argv combinations. Keep runtime strategy and budget explicit.
-6. Pin/test the documented toolchain and run the external-directory walkthrough. Retain wall-clock timeouts until every expensive host operation has a measured bound.
+3. Bound source bytes and module visits with `--source-bytes` and `--module-visits`; import traversal and imported bytes share one session. Bound surface substitution visits and replacement-copy nodes with `--substitution-fuel`.
+4. Bound final checked core/type size with `--generated-nodes` and fully formatted successful stdout bytes with `--output-bytes`. These post-compilation checks do not bound intermediate syntax, formatting peak memory, or total heap.
+5. Instrument kind checking, term checking, type normalization, and equality so exhaustion cannot masquerade as a type error or inequality.
+6. Add stable structured `check`, `expand`, and `run` CLI results and compose flags with a parser rather than enumerating argv combinations. Keep runtime strategy and budget explicit.
+7. Pin/test the documented toolchain and run the external-directory walkthrough. Retain wall-clock timeouts until every expensive host operation has a measured bound.
 
 ## Required evidence
 

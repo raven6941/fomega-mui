@@ -82,6 +82,38 @@ assert "program" not in emitted_record
 bad_emit_options = invoke("--emit-core", "--fuel", "10", "examples/identity.fw")
 assert bad_emit_options.returncode == 2
 
+generated_probe = invoke("--json", "--check", "--generated-nodes", "10000",
+                         "examples/identity.fw")
+assert generated_probe.returncode == 0, generated_probe.stderr
+generated_nodes = json.loads(generated_probe.stdout)["resources"]["generated_core_nodes"]
+exact_generated = invoke("--json", "--check", "--generated-nodes",
+                         str(generated_nodes), "examples/identity.fw")
+assert exact_generated.returncode == 0, exact_generated.stderr
+over_generated = invoke("--json", "--check", "--generated-nodes",
+                        str(generated_nodes - 1), "examples/identity.fw")
+assert over_generated.returncode == 1
+generated_error = json.loads(over_generated.stderr)
+assert generated_error["code"] == "E_GENERATED_NODES_LIMIT"
+assert generated_error["phase"] == "generated core nodes"
+assert generated_error["consumed"] == generated_nodes
+assert generated_error["limit"] == generated_nodes - 1
+
+output_probe = invoke("--json", "--check", "--output-bytes", "10000",
+                      "examples/identity.fw")
+assert output_probe.returncode == 0, output_probe.stderr
+output_bytes = len(output_probe.stdout.encode("utf-8"))
+exact_output = invoke("--json", "--check", "--output-bytes", str(output_bytes),
+                      "examples/identity.fw")
+assert exact_output.returncode == 0, exact_output.stderr
+over_output = invoke("--json", "--check", "--output-bytes", str(output_bytes - 1),
+                     "examples/identity.fw")
+assert over_output.returncode == 1
+output_error = json.loads(over_output.stderr)
+assert output_error["code"] == "E_OUTPUT_BYTES_LIMIT"
+assert output_error["phase"] == "output bytes"
+assert output_error["consumed"] == output_bytes
+assert output_error["limit"] == output_bytes - 1
+
 with tempfile.TemporaryDirectory() as directory:
     directory = Path(directory)
     source = directory / "identity.fw"
