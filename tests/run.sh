@@ -331,6 +331,17 @@ if "$root/bootstrap" --expansion-fuel 12 --check \
 fi
 grep -Fq 'syntax template expansion fuel exhausted after 12/12 units' \
   "$tmp/imported-template-fuel.err"
+"$root/bootstrap" --json --check --normalization-fuel 170820 \
+  "$root/examples/runtime-unfold-meter.fw" >"$tmp/runtime-unfold-check.json"
+grep -Fq '"status":"ok"' "$tmp/runtime-unfold-check.json"
+if "$root/bootstrap" --json --run --normalization-fuel 170820 \
+    "$root/examples/runtime-unfold-meter.fw" >"$tmp/runtime-unfold-run.json" \
+    2>"$tmp/runtime-unfold-run.err"; then
+  echo 'runtime fold/unfold type equality bypassed the shared normalization budget' >&2
+  exit 1
+fi
+grep -Fq '"code":"E_NORMALIZATION_LIMIT"' "$tmp/runtime-unfold-run.err"
+grep -Fq '"consumed":170821' "$tmp/runtime-unfold-run.err"
 "$root/bootstrap" --expansion-fuel 1 --check \
   "$root/examples/modules/template-budget-one.fw" >"$tmp/template-budget-one.out"
 grep -Fq ': (forall A:*. (A -> A))' "$tmp/template-budget-one.out"

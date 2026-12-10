@@ -199,10 +199,11 @@ let with_expansion_budget ?(template_fuel = 10_000) session fuel action =
         session.expansion_budget <- None;
         session.template_budget <- None)
 
-let eval_expansion ?budget fuel term =
+let eval_expansion ?session ?budget fuel term =
   let budget = Option.value budget ~default:(Calculus.make_evaluation_budget fuel) in
   try
-    Calculus.eval_with_budget budget term
+    Calculus.eval_with_budget
+      ?meter:(Option.map calculus_meter session) budget term
   with
   | Calculus.Evaluation_fuel_exhausted ->
       raise (Expansion_fuel_exhausted {
@@ -372,7 +373,7 @@ let register_object_syntax session ~name ~arguments ~type_parameters
           List.fold_left (fun fn argument -> App (fn, argument))
             object_handler object_arguments in
         let represented_result = match
-            eval_expansion ?budget:session.expansion_budget fuel object_expansion with
+            eval_expansion ~session ?budget:session.expansion_budget fuel object_expansion with
           | TyLam (v_name, _, represented) ->
               Calculus.subst_term_ty v_name (TVar "OpenSurfaceV") represented
           | _ -> failwith (label ^ ": object syntax handler did not return a polymorphic Exp")
@@ -392,18 +393,20 @@ let verify_object_evaluation ?session ~fuel label core_program result_type objec
   let object_evaluation =
     TyApp (App (TyApp (weak_head, result_type), object_expansion),
       identity_type_operator)
-    |> Calculus.eval_weak_head_with_fuel fuel
-    |> eval_expansion fuel
+    |> Calculus.eval_weak_head_with_fuel
+         ?meter:(Option.map calculus_meter session) fuel
+    |> eval_expansion ?session fuel
   in
   let host_evaluation =
-    try Calculus.eval_weak_head_with_fuel fuel core_program with
+    try Calculus.eval_weak_head_with_fuel
+        ?meter:(Option.map calculus_meter session) fuel core_program with
   | Calculus.Evaluation_fuel_exhausted ->
       raise (Expansion_fuel_exhausted {
         phase = "object-language expansion"; limit = fuel; consumed = fuel })
   in
   let expected = quote host_evaluation
       |> fun exp -> TyApp (exp, identity_type_operator)
-      |> eval_expansion fuel in
+      |> eval_expansion ?session fuel in
   if not (same object_evaluation expected) then
     failwith (label ^ ": object-language Exp evaluation disagrees with host weak-head evaluation")
 
@@ -438,13 +441,14 @@ let execute_object_boolean ?session ~fuel result_type object_expansion =
     let evaluated_representation =
       TyApp (App (TyApp (weak_head, result_type), object_expansion),
         identity_type_operator)
-      |> Calculus.eval_weak_head_with_fuel fuel
-      |> eval_expansion fuel
+      |> Calculus.eval_weak_head_with_fuel
+           ?meter:(Option.map calculus_meter session) fuel
+      |> eval_expansion ?session fuel
     in
     let represented_boolean value =
       quote (bool_term value)
       |> fun expression -> TyApp (expression, identity_type_operator)
-      |> eval_expansion fuel
+      |> eval_expansion ?session fuel
     in
     if quotation_equal evaluated_representation (represented_boolean true)
     then Some (bool_term true)
@@ -462,8 +466,9 @@ let execute_object_expansion ?session ~fuel result_type object_expansion =
   let budget = Option.bind session (fun s -> s.expansion_budget) in
   TyApp (App (TyApp (weak_head, result_type), object_expansion),
     TLam ("Decoded", Star, TVar "Decoded"))
-    |> Calculus.eval_weak_head_with_fuel fuel
-    |> eval_expansion ?budget fuel
+    |> Calculus.eval_weak_head_with_fuel
+         ?meter:(Option.map calculus_meter session) fuel
+    |> eval_expansion ?session ?budget fuel
   with Calculus.Evaluation_fuel_exhausted ->
     raise (Generated_runtime_fuel_exhausted {
       phase = "generated artifact evaluation"; limit = fuel; consumed = fuel })
@@ -550,8 +555,8 @@ let expand_let session ?(fuel = 1_000_000) ?expected_type:_ label syntax =
     failwith (label ^ ": object-language macro changed the result type");
   let expected_repr = quote_exp_for_session session host_expansion in
   if not (quotation_alpha_equal_for_session session
-      (eval_expansion ?budget:session.expansion_budget fuel object_expansion)
-      (eval_expansion ?budget:session.expansion_budget fuel expected_repr)) then
+      (eval_expansion ~session ?budget:session.expansion_budget fuel object_expansion)
+      (eval_expansion ~session ?budget:session.expansion_budget fuel expected_repr)) then
     failwith (label ^ ": object-language expansion disagrees with host desugaring");
   let actual_type = type_of_for_session session ?origin_map:session.source_origins [] [] host_expansion in
   if not (type_equal_for_session session actual_type b) then
@@ -580,8 +585,8 @@ let verified_result session ?(fuel = 1_000_000) label form core_program result_t
   if not (type_equal_for_session session object_type (exp_ty result_type)) then
     failwith (label ^ ": object-language expansion changed its result type");
   let expected = quote_exp_for_session session core_program in
-  let actual_result = eval_expansion ?budget:session.expansion_budget fuel object_expansion in
-  let expected_result = eval_expansion ?budget:session.expansion_budget fuel expected in
+  let actual_result = eval_expansion ~session ?budget:session.expansion_budget fuel object_expansion in
+  let expected_result = eval_expansion ~session ?budget:session.expansion_budget fuel expected in
   if not session.generated_authoritative &&
      not (quotation_alpha_equal_for_session session actual_result expected_result) then
     failwith (label ^ ": object-language expansion disagrees with explicit core");
@@ -1018,8 +1023,8 @@ let validate_extension_output session ~fuel label
     failwith (label ^ ": extension core program does not have its declared type");
   let expected = quote_exp_for_session session result.core_program in
   if not (quotation_alpha_equal_for_session session
-      (eval_expansion ?budget:session.expansion_budget fuel result.object_expansion)
-      (eval_expansion ?budget:session.expansion_budget fuel expected)) then
+      (eval_expansion ~session ?budget:session.expansion_budget fuel result.object_expansion)
+      (eval_expansion ~session ?budget:session.expansion_budget fuel expected)) then
     failwith (label ^ ": extension Exp disagrees with its checked core program");
   result
 

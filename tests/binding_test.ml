@@ -4,6 +4,28 @@ let fail_if label condition =
   if condition then failwith label
 
 let () =
+  let recursive_family = TLam ("A", Star, TVar "A") in
+  let recursive_index = Arrow (TVar "X", TVar "X") in
+  let recursive_payload = Var "recursive-payload" in
+  let guarded_unfold = Unfold (recursive_family, recursive_index,
+      Fold (recursive_family, recursive_index, recursive_payload)) in
+  let normalization_visits = ref 0 in
+  let runtime_meter = {
+    Calculus.charge_checker = (fun () -> ());
+    charge_normalization = (fun () -> incr normalization_visits);
+  } in
+  let unfolded = Calculus.eval_weak_head ~meter:runtime_meter guarded_unfold in
+  if unfolded <> recursive_payload || !normalization_visits = 0 then
+    failwith "runtime unfold did not account for recursive type equality work";
+  let exception Runtime_normalization_limit in
+  let rejecting_meter = {
+    Calculus.charge_checker = (fun () -> ());
+    charge_normalization = (fun () -> raise Runtime_normalization_limit);
+  } in
+  (match Calculus.eval_weak_head_with_fuel ~meter:rejecting_meter 100 guarded_unfold with
+   | _ -> failwith "runtime unfold ignored the shared normalization limit"
+   | exception Runtime_normalization_limit -> ());
+
   let shadowed_outer =
     Forall ("A", Star,
       Forall ("B", Star, Arrow (TVar "A", TVar "B")))

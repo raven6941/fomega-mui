@@ -375,18 +375,18 @@ let rec subst_term_ty x replacement = function
   | Fold (f,a,e) -> Fold (subst_ty x replacement f,subst_ty x replacement a,subst_term_ty x replacement e)
   | Unfold (f,a,e) -> Unfold (subst_ty x replacement f,subst_ty x replacement a,subst_term_ty x replacement e)
 
-let rec eval = function
+let rec eval ?meter = function
   | App (f,a) ->
-      let f' = eval f and a' = eval a in
-      (match f' with Lam (x,_,body) -> eval (subst_term x a' body) | _ -> App (f',a'))
+      let f' = eval ?meter f and a' = eval ?meter a in
+      (match f' with Lam (x,_,body) -> eval ?meter (subst_term x a' body) | _ -> App (f',a'))
   | TyApp (f,a) ->
-      (match eval f with TyLam (x,_,body) -> eval (subst_term_ty x a body) | f' -> TyApp (f',a))
-  | Fold (f,a,e) -> Fold (f,a,eval e)
+      (match eval ?meter f with TyLam (x,_,body) -> eval ?meter (subst_term_ty x a body) | f' -> TyApp (f',a))
+  | Fold (f,a,e) -> Fold (f,a,eval ?meter e)
   | Unfold (f,a,e) ->
-      (match eval e with Fold (f',a',payload) when type_equal f f' && type_equal a a' -> eval payload
+      (match eval ?meter e with Fold (f',a',payload) when type_equal ?meter f f' && type_equal ?meter a a' -> eval ?meter payload
        | e' -> Unfold (f,a,e'))
-  | Lam (x,t,e) -> Lam (x,t,eval e)
-  | TyLam (x,k,e) -> TyLam (x,k,eval e)
+  | Lam (x,t,e) -> Lam (x,t,eval ?meter e)
+  | TyLam (x,k,e) -> TyLam (x,k,eval ?meter e)
   | Var _ as v -> v
 
 exception Evaluation_fuel_exhausted
@@ -399,11 +399,11 @@ let make_evaluation_budget fuel =
 
 (* Fuel counts evaluator visits to term nodes, including visits after
    substitution. This bounds diverging fixpoints and large compile-time runs. *)
-let rec eval_with_fuel fuel term =
+let rec eval_with_fuel ?meter fuel term =
   let budget = make_evaluation_budget fuel in
-  eval_with_budget budget term
+  eval_with_budget ?meter budget term
 
-and eval_with_budget budget term =
+and eval_with_budget ?meter budget term =
   let rec run fuel term =
     if fuel <= 0 then raise Evaluation_fuel_exhausted;
     let fuel = fuel - 1 in
@@ -425,7 +425,7 @@ and eval_with_budget budget term =
     | Unfold (f, a, e) ->
         let e', fuel = run fuel e in
         (match e' with
-         | Fold (f', a', payload) when type_equal f f' && type_equal a a' ->
+         | Fold (f', a', payload) when type_equal ?meter f f' && type_equal ?meter a a' ->
              run fuel payload
          | _ -> Unfold (f, a, e'), fuel)
     | Lam (x, ty, body) ->
@@ -447,19 +447,19 @@ and eval_with_budget budget term =
 (* Weak-head reduction leaves lambda bodies and arguments untouched until
    they are demanded. This is necessary for executing recursive object-
    language programs built with the derived fixpoint operator. *)
-let rec eval_weak_head = function
+let rec eval_weak_head ?meter = function
   | App (f,a) ->
-      (match eval_weak_head f with
-       | Lam (x,_,body) -> eval_weak_head (subst_term x a body)
+      (match eval_weak_head ?meter f with
+       | Lam (x,_,body) -> eval_weak_head ?meter (subst_term x a body)
        | f' -> App (f',a))
   | TyApp (f,a) ->
-      (match eval_weak_head f with
-       | TyLam (x,_,body) -> eval_weak_head (subst_term_ty x a body)
+      (match eval_weak_head ?meter f with
+       | TyLam (x,_,body) -> eval_weak_head ?meter (subst_term_ty x a body)
        | f' -> TyApp (f',a))
   | Unfold (f,a,e) ->
-      (match eval_weak_head e with
-       | Fold (f',a',payload) when type_equal f f' && type_equal a a' ->
-           eval_weak_head payload
+      (match eval_weak_head ?meter e with
+       | Fold (f',a',payload) when type_equal ?meter f f' && type_equal ?meter a a' ->
+           eval_weak_head ?meter payload
        | e' -> Unfold (f,a,e'))
   | Fold (f,a,e) -> Fold (f,a,e)
   | Lam (x,t,e) -> Lam (x,t,e)
@@ -468,11 +468,11 @@ let rec eval_weak_head = function
 
 (* Fuelled form of the same weak-head strategy. Arguments and abstraction
    bodies are left untouched until a reduction demands them. *)
-let rec eval_weak_head_with_fuel fuel term =
+let rec eval_weak_head_with_fuel ?meter fuel term =
   let budget = make_evaluation_budget fuel in
-  eval_weak_head_with_budget budget term
+  eval_weak_head_with_budget ?meter budget term
 
-and eval_weak_head_with_budget budget term =
+and eval_weak_head_with_budget ?meter budget term =
   let rec run fuel term =
     if fuel <= 0 then raise Evaluation_fuel_exhausted;
     let fuel = fuel - 1 in
@@ -490,7 +490,7 @@ and eval_weak_head_with_budget budget term =
     | Unfold (f, a, e) ->
         let e', fuel = run fuel e in
         (match e' with
-         | Fold (f', a', payload) when type_equal f f' && type_equal a a' ->
+         | Fold (f', a', payload) when type_equal ?meter f f' && type_equal ?meter a a' ->
              run fuel payload
          | _ -> Unfold (f, a, e'), fuel)
     | (Fold _ | Lam _ | TyLam _ | Var _) as value -> value, fuel
