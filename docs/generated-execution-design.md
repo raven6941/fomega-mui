@@ -109,6 +109,11 @@ context by applying that function. The CLI returns the non-Boolean Pair as a
 typed-Exp weak-head observation. Together these examples cover a non-Boolean
 result at both a closed root and an open call site; the latter does not add a
 host Pair decoder.
+`generated-pair-application-open.fw` exercises a nontrivial generated term in
+that setting: the object-language `generated-apply` handler uses
+`typedApplyExp` to build an application of a function variable beneath a
+binder, and the enclosing application supplies an identity function. Its CLI
+result remains an encoded Pair observation.
 `generated-fix-lib.fw` builds the derived fixpoint term inside Fω using the
 typed `absNode`, `appNode`, `foldNode`, and `unfoldNode` constructors. Its
 `generated-divergent-result.fw` client represents `fix Bool identity`; running

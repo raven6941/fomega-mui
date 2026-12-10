@@ -218,6 +218,9 @@ observation.
 [`generated-wrong-result-index.fw`](examples/modules/generated-wrong-result-index.fw)
 checks that a handler whose Exp result index disagrees with its declaration is
 rejected before generated evaluation.
+[`generated-pair-application-open.fw`](examples/modules/generated-pair-application-open.fw)
+uses `typedApplyExp` to construct an application of a bound function beneath a
+binder and observes the resulting Pair without decoding it in the host.
 
 See [plan.md](plan.md) for the full research question, architecture options,
 implementation milestones, demos, regression tests, and decision gates.
