@@ -785,7 +785,14 @@ including generated Exp execution. Its regression gives check enough budget
 to pass, then confirms run exhausts the same session ledger at the first
 runtime equality visit beyond the limit. Runtime term visits retain their
 separate `--fuel` budget. Parser/intermediate syntax and heap limits, full
-provenance, and remaining #68 accounting gates remain.
+provenance, and remaining #68 accounting gates still remained at PR #125.
+PR #128 adds per-compilation `--parser-nodes` and `--parser-depth` budgets.
+The node counter charges tokenizer entries and located/erased syntax nodes
+across root and imported modules; the depth cap prevents parser recursion from
+growing unbounded on nested or wide lists. Root and imported exhaustion report
+stable resource errors with the active source path. Lexical-resolution copies,
+expansion-created syntax, total heap, wall time, and complete provenance remain
+outside the resource guarantee.
 Templates have an explicit fresh-name marker for hygienic
 binder introduction when the author marks identifiers; CI checks a
 capture-sensitive example. Rule matching and substitution remain host-side,

@@ -9,15 +9,15 @@ type token = { text : string; token_span : span }
 type located_expr = { node : located_node; span : span }
 and located_node = LAtom of string | LList of located_expr list
 
-let erase_locations ?origin_map ?source located =
+let erase_locations ?origin_map ?source ?(charge_node = fun () -> ()) located =
   let rec erase expression = match expression.node with
-    | LAtom atom -> EAtom atom
-    | LList forms -> EList (List.map erase forms)
+    | LAtom atom -> charge_node (); EAtom atom
+    | LList forms -> charge_node (); EList (List.map erase forms)
   in
   let rec erase_and_record expression =
     let node = match expression.node with
-      | LAtom atom -> EAtom atom
-      | LList forms -> EList (List.map erase_and_record forms)
+      | LAtom atom -> charge_node (); EAtom atom
+      | LList forms -> charge_node (); EList (List.map erase_and_record forms)
     in
     Option.iter (fun origin_map ->
       let source = Option.value source ~default:"<input>" in
@@ -35,7 +35,7 @@ let erase_locations ?origin_map ?source located =
   | None -> erase located
   | Some _ -> erase_and_record located
 
-let tokenize input =
+let tokenize ?(charge_node = fun () -> ()) input =
   let length = String.length input in
   let position line column = { line; column } in
   let rec scan index line column reversed =
@@ -48,6 +48,7 @@ let tokenize input =
           let next_line, next_column = advance in
           scan (index + 1) next_line next_column reversed
       | '(' | ')' ->
+          charge_node ();
           let tok = { text = String.make 1 c;
             token_span = { start_pos = position line column;
               end_pos = position (fst advance) (snd advance) } } in
@@ -59,6 +60,7 @@ let tokenize input =
               not (List.mem input.[!stop] [' '; '\n'; '\r'; '\t'; '('; ')']) do
             incr stop
           done;
+          charge_node ();
           let tok = { text = String.sub input index (!stop - index);
             token_span = { start_pos = position line column;
               end_pos = position line (column + (!stop - index)) } } in
@@ -66,31 +68,35 @@ let tokenize input =
   in
   scan 0 1 1 []
 
-let parse_located input =
-  let tokens, eof = tokenize input in
+let parse_located ?(charge_node = fun () -> ()) ?(check_depth = fun _ -> ()) input =
+  let tokens, eof = tokenize ~charge_node input in
   let toks = Array.of_list tokens and i = ref 0 in
   let fail line column message =
     raise (Parse_error (Printf.sprintf "line %d, column %d: %s" line column message))
   in
-  let rec one () =
+  let rec one depth =
+    check_depth depth;
     if !i >= Array.length toks then fail (fst eof) (snd eof) "unexpected end of input";
     let tok = toks.(!i) in incr i;
     if tok.text = "(" then
-      let rec items acc =
+      let rec items depth acc =
         if !i >= Array.length toks then
           fail tok.token_span.start_pos.line tok.token_span.start_pos.column "unclosed parenthesis"
         else if toks.(!i).text = ")" then (
           let close = toks.(!i) in
           incr i;
+          charge_node ();
           { node = LList (List.rev acc);
             span = { start_pos = tok.token_span.start_pos; end_pos = close.token_span.end_pos } })
-        else items (one () :: acc)
-      in items []
+        else
+          let next_depth = depth + 1 in
+          items next_depth (one next_depth :: acc)
+      in items (depth + 1) []
     else if tok.text = ")" then
       fail tok.token_span.start_pos.line tok.token_span.start_pos.column "unexpected )"
-    else { node = LAtom tok.text; span = tok.token_span }
+    else (charge_node (); { node = LAtom tok.text; span = tok.token_span })
   in
-  let e = one () in
+  let e = one 1 in
   if !i <> Array.length toks then (
     let tok = toks.(!i) in
     fail tok.token_span.start_pos.line tok.token_span.start_pos.column "trailing input");
