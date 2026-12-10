@@ -1,0 +1,13 @@
+(module
+  (import "generated-container-observer-lib.fw")
+  (main
+    (app
+      (lam (identity
+             (-> (tapp (tapp Pair Bool) Bool)
+                 (tapp (tapp Pair Bool) Bool)))
+        (generated-apply
+          (tapp (tapp Pair Bool) Bool)
+          (tapp (tapp Pair Bool) Bool)
+          identity
+          (app (app (tapp (tapp pair Bool) Bool) true) false)))
+      (lam (value (tapp (tapp Pair Bool) Bool)) value))))

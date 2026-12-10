@@ -168,6 +168,10 @@ grep -Fq '"result":"(fold (type-lambda' "$tmp/generated-pair-observation.json"
 grep -Fq '"artifact":"typed-exp"' "$tmp/generated-pair-open-context.json"
 grep -Fq '"type":"(forall R:*.' "$tmp/generated-pair-open-context.json"
 grep -Fq '"result":"(fold ' "$tmp/generated-pair-open-context.json"
+"$root/bootstrap" --json "$root/examples/modules/generated-pair-application-open.fw" >"$tmp/generated-pair-application-open.json"
+grep -Fq '"artifact":"typed-exp"' "$tmp/generated-pair-application-open.json"
+grep -Fq '"type":"(forall R:*.' "$tmp/generated-pair-application-open.json"
+grep -Fq '"result":"(fold ' "$tmp/generated-pair-application-open.json"
 if "$root/bootstrap" --json --fuel 100 \
     "$root/examples/modules/generated-divergent-result.fw" \
     >"$tmp/generated-divergence.json" 2>"$tmp/generated-divergence.err"; then
