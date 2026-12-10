@@ -76,7 +76,8 @@ check exact-limit success and one-unit-under failure.
 
 `--checker-fuel N` defaults to 10,000,000 visits. It charges recursive kind
 checking, term inference, and bidirectional checking. `--normalization-fuel N`
-also defaults to 10,000,000 and charges type normalization, type substitution
+defaults to 50,000,000 (current recursive List examples require more than 10
+million visits) and charges type normalization, type substitution
 performed by type application/normalization, and structural type equality.
 Both counters share the compilation session across imported module definitions,
 object-syntax operands, typed quotation checks, and the final program.
