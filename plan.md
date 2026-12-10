@@ -85,6 +85,16 @@ ten `choose` rewrites and two `prefer-no` rewrites with independently fixed
 Boolean outcomes. This checks the shared dispatcher without production edits,
 but does not close the broad independent model, shrinking, or full #69 gate.
 
+PR #130 extends the independent nameless binding model's bounded typed-term
+generator to all seven term constructors over both proper-kind and higher-kinded
+open type contexts. It checks each generated term against the production
+checker and quotation, then considers structural subterms and validates those
+with the same type before checking their independent quotation. The current
+deterministic run covers 225 checked terms and 75 same-type shrinks. This is
+useful differential and metamorphic coverage, but is still a bounded generator:
+it is not randomized/property-based testing, does not shrink failing cases
+automatically, and is not a proof of type preservation or quotation correctness.
+
 PR #127 extends the independent nameless binding oracle with direct index
 substitution for root reductions. It compares term beta under a shadowing
 binder, type beta where the bound type appears in a term annotation, and

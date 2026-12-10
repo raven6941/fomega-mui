@@ -66,23 +66,30 @@ let rec scope_term ty_names term_names = function
   | Unfold (family,index,body) -> RUnfoldTerm (scope_ty ty_names family,
       scope_ty ty_names index, scope_term ty_names term_names body)
 
-let rec scope_quotation ty_names = function
+let rec scope_quotation ty_names term_context = function
   | Quotation.RBound index -> RBoundTerm index
-  | Quotation.RFree name -> RFreeTerm name
+  | Quotation.RFree name ->
+      let rec lookup index = function
+        | [] -> RFreeTerm name
+        | candidate :: rest ->
+            if candidate = name then RBoundTerm index else lookup (index + 1) rest
+      in lookup 0 term_context
   | Quotation.RLam (ty,body) ->
-      RLamTerm (scope_ty ty_names ty, scope_quotation ty_names body)
+      RLamTerm (scope_ty ty_names ty,
+        scope_quotation ty_names ("__quotation_binder_depth__" :: term_context) body)
   | Quotation.RApp (fn,arg) ->
-      RAppTerm (scope_quotation ty_names fn, scope_quotation ty_names arg)
+      RAppTerm (scope_quotation ty_names term_context fn,
+        scope_quotation ty_names term_context arg)
   | Quotation.RTyLam (name,kind,body) ->
-      RTyLamTerm (kind, scope_quotation (name::ty_names) body)
+      RTyLamTerm (kind, scope_quotation (name::ty_names) term_context body)
   | Quotation.RTyApp (fn,ty) ->
-      RTyAppTerm (scope_quotation ty_names fn, scope_ty ty_names ty)
+      RTyAppTerm (scope_quotation ty_names term_context fn, scope_ty ty_names ty)
   | Quotation.RFold (family,index,body) ->
       RFoldTerm (scope_ty ty_names family, scope_ty ty_names index,
-        scope_quotation ty_names body)
+        scope_quotation ty_names term_context body)
   | Quotation.RUnfold (family,index,body) ->
       RUnfoldTerm (scope_ty ty_names family, scope_ty ty_names index,
-        scope_quotation ty_names body)
+        scope_quotation ty_names term_context body)
 
 let rec ref_subst_type target replacement = function
   | RVar (Free name) when name = target -> replacement
@@ -201,6 +208,23 @@ let check_alpha_case context left right =
   | Star, Star -> ()
   | _ -> failwith "bounded alpha generator emitted a non-proper type"
 
+let rec term_size = function
+  | Var _ -> 1
+  | Lam (_, _, body) -> 1 + term_size body
+  | App (fn, argument) -> 1 + term_size fn + term_size argument
+  | TyLam (_, _, body) -> 1 + term_size body
+  | TyApp (fn, _) -> 1 + term_size fn
+  | Fold (_, _, body) | Unfold (_, _, body) -> 1 + term_size body
+
+let rec term_subterms term =
+  let direct = match term with
+    | Var _ -> []
+    | Lam (_, _, body) | TyLam (_, _, body) | TyApp (body, _)
+    | Fold (_, _, body) | Unfold (_, _, body) -> [body]
+    | App (fn, argument) -> [fn; argument]
+  in
+  direct @ List.concat_map term_subterms direct
+
 let () =
   let context = ["A", Star; "B", Star; "Free", Star] in
   let atoms = List.map (fun name -> TVar name) ["A"; "B"; "Free"] in
@@ -240,7 +264,7 @@ let () =
     let expected_type = Calculus.type_of [] [] term in
     Calculus.check [] [] term expected_type;
     let reference = scope_term [] [] term in
-    let quoted = Quotation.quote term |> scope_quotation [] in
+    let quoted = Quotation.quote term |> scope_quotation [] [] in
     if reference <> quoted then
       failwith ("host quotation differs from independent nameless model: " ^
         string_of_term term)
@@ -334,11 +358,64 @@ let () =
   in
   List.iter (fun (term_context,term,expected_type) ->
     Calculus.check kind_context term_context term expected_type;
-    let scoped_source = scope_term [] [] term in
+    let scoped_source = scope_term [] (List.map fst term_context) term in
     let scoped_quote = Quotation.quote_in_context kind_context term_context term
-        |> scope_quotation [] in
+        |> scope_quotation [] (List.map fst term_context) in
     if scoped_source <> scoped_quote then
       failwith ("open quotation differs from independent model: " ^
         string_of_term term)
   ) generated_open_terms;
-  print_endline "Independent nameless binding reference checks passed."
+  let poly_identity = TyLam ("P", Star, Lam ("value", TVar "P", Var "value")) in
+  let recursive_family = TLam ("F", KArrow (Star, Star),
+      TLam ("Index", Star, TVar "Index")) in
+  let higher_kind_context = ["F", higher_kind; "A", Star] in
+  let higher_kind_types = [TApp (TVar "F", TVar "A");
+    Arrow (TVar "A", TApp (TVar "F", TVar "A"))] in
+  let typed_type_inputs = List.map (fun ty -> kind_context, ty) generated_types @
+      List.map (fun ty -> higher_kind_context, ty) higher_kind_types in
+  let generated_typed_terms = List.concat_map (fun (current_kind_context, ty) ->
+    let term_context = ["seed", ty; "outer", ty] in
+    let expected_arrow = Arrow (ty, ty) in
+    let fold = Fold (recursive_family, ty, Var "seed") in
+    List.map (fun (term_context, term, expected_type) ->
+      (current_kind_context, term_context, term, expected_type))
+      [ (term_context, Var "seed", ty);
+        (term_context, Var "outer", ty);
+        (term_context, Lam ("inside", ty, Var "outer"), expected_arrow);
+        (term_context, App (Lam ("argument", ty, Var "argument"), Var "seed"), ty);
+        (term_context, App (TyApp (poly_identity, ty), Var "outer"), ty);
+        (term_context, TyApp (poly_identity, ty), expected_arrow);
+        (term_context, fold, TMu (recursive_family, ty));
+        (term_context, Unfold (recursive_family, ty, fold), ty);
+        (term_context, TyLam ("Q", Star, Lam ("q", TVar "Q", Var "q")),
+          Forall ("Q", Star, Arrow (TVar "Q", TVar "Q"))) ])
+    typed_type_inputs in
+  let shrink_count = ref 0 in
+  List.iter (fun (current_kind_context, term_context, term, expected_type) ->
+    Calculus.check current_kind_context term_context term expected_type;
+    let names = List.map fst term_context in
+    let reference = scope_term [] names term in
+    let quotation = Quotation.quote_in_context current_kind_context term_context term
+        |> scope_quotation [] names in
+    if reference <> quotation then
+      failwith ("generated typed quotation differs from nameless model: " ^
+        string_of_term term);
+    let shrinks = term_subterms term |> List.sort_uniq compare |> List.filter (fun candidate ->
+      term_size candidate < term_size term &&
+      try Calculus.type_equal
+          (Calculus.type_of current_kind_context term_context candidate) expected_type
+      with Calculus.Error _ -> false) in
+    List.iter (fun candidate ->
+      incr shrink_count;
+      Calculus.check current_kind_context term_context candidate expected_type;
+      let shrunk_reference = scope_term [] names candidate in
+      let shrunk_quotation = Quotation.quote_in_context current_kind_context term_context candidate
+          |> scope_quotation [] names in
+      if shrunk_reference <> shrunk_quotation then
+        failwith ("same-type shrink disagrees with nameless quotation model: " ^
+          string_of_term candidate)
+    ) shrinks
+  ) generated_typed_terms;
+  if !shrink_count = 0 then failwith "bounded typed generator produced no valid shrinks";
+  Printf.printf "Independent nameless binding reference checks passed (%d generated typed terms across proper and higher-kinded open type contexts, %d same-type shrinks).\n"
+    (List.length generated_typed_terms) !shrink_count
