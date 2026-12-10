@@ -156,7 +156,9 @@ compiler version used by CI. The project uses only the OCaml standard library
 and `unix.cma`. [`docs/first-project.md`](docs/first-project.md) walks through
 the pinned setup and a client module kept outside the repository. CI runs the
 same suite, including that external-directory walkthrough, on pull requests
-and pushes.
+and pushes. The workflow pins the hosted runner to Ubuntu 24.04 because the
+newer Ubuntu 26.04 image lacks the `musl-tools` package requested by the OCaml
+setup action.
 
 ## Next research steps
 
@@ -199,6 +201,8 @@ object-language evaluator. Reference-backed expansions still rely on host
 lowering, while generated-only non-Boolean results are reported as encoded
 weak-head `Exp` observations. See the explicit limits in
 [`docs/generated-execution-design.md`](docs/generated-execution-design.md).
+The generated-only Pair and recursive List demos consume their `Exp` values
+with ordinary typed object-language handlers and decode only the final Bool.
 
 See [plan.md](plan.md) for the full research question, architecture options,
 implementation milestones, demos, regression tests, and decision gates.

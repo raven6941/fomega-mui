@@ -1,0 +1,9 @@
+(module
+  (import "generated-list-observer-lib.fw")
+  (main
+    (generated-apply
+      (tapp List Nat)
+      Bool
+      (tapp is-empty Nat)
+      (generated-list Nat
+        (app (app (tapp cons Nat) zero) (tapp nil Nat))))))

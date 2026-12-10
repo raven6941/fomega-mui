@@ -1,0 +1,51 @@
+(module
+  (import "builtin:typed-exp/v1")
+  (type Pair (* -> (* -> *))
+    (tlam (A *)
+      (tlam (B *)
+        (forall (R *) (-> (-> A (-> B R)) R)))))
+  (def pair
+    (forall (A *)
+      (forall (B *)
+        (-> A (-> B (tapp (tapp Pair A) B)))))
+    (tlam (A *)
+      (tlam (B *)
+        (lam (first A)
+          (lam (second B)
+            (tlam (R *)
+              (lam (choose (-> A (-> B R)))
+                (app (app choose first) second))))))))
+  (def first
+    (forall (A *)
+      (forall (B *)
+        (-> (tapp (tapp Pair A) B) A)))
+    (tlam (A *)
+      (tlam (B *)
+        (lam (value (tapp (tapp Pair A) B))
+          (app (tapp value A)
+            (lam (first-value A) (lam (second-value B) first-value)))))))
+  (def preserve-pair-exp
+    (forall (A *)
+      (forall (B *)
+        (-> (tapp Exp (tapp (tapp Pair A) B))
+          (tapp Exp (tapp (tapp Pair A) B)))))
+    (tlam (A *)
+      (tlam (B *)
+        (lam (value (tapp Exp (tapp (tapp Pair A) B))) value))))
+  (syntax-object/v1 generated-pair
+    (generated-pair $A $B $value)
+    ((type $A : *)
+     (type $B : *)
+     (expr $value : (tapp (tapp Pair A) B)))
+    (tapp (tapp Pair A) B)
+    preserve-pair-exp
+    (generated-only))
+  (syntax-object/v1 generated-apply
+    (generated-apply $A $B $function $argument)
+    ((type $A : *)
+     (type $B : *)
+     (expr $function : (-> A B))
+     (expr $argument : A))
+    B
+    typedApplyExp
+    (generated-only)))

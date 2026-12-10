@@ -86,6 +86,19 @@ places the same handler beneath `if`, and CI checks both output paths.
 `generated-only-function-application.fw` adds a polymorphic identity handler
 whose generated function is applied to a Boolean before the same observer
 reports the result.
+`generated-only-open-context.fw` checks that the same reference-free path can
+run below an open term binder: its handler receives the bound Boolean and the
+enclosing application produces the reported result.
+
+`generated-container-observer.fw` defines Church `Pair` and its first
+projection as ordinary module terms. Its `generated-pair` handler returns a
+typed `Exp Pair` without a host reference; a separately registered
+`generated-apply` handler composes that result with the ordinary projection
+through `typedApplyExp`. `generated-list-observer.fw` repeats the pattern for a
+recursive `List Nat` and an ordinary `is-empty` consumer. The final Boolean
+observer is the only host decoder in either path. This exercises Pair and
+recursive List results through typed object-language consumers without adding
+container-specific host decoding.
 
 For result types other than Church `Bool`, the CLI returns the weak-head
 observation as an encoded `Exp` term; it does not claim to decode or execute a
@@ -94,5 +107,6 @@ rejects `--emit-core`, since no ordinary core AST was produced. The compiler
 still constructs and typechecks an unreachable core placeholder for the
 legacy contextual result record; it is never reported or evaluated. This is a
 transition step, not the full #66 acceptance gate: ordinary consumers for
-pair/List observations, generated-only open contexts with non-Bool results,
-distinct fuel diagnostics, and complete output accounting remain open.
+arbitrary result observation, generated-only open contexts with non-Bool
+results, distinct fuel diagnostics, and complete output accounting remain
+open.
