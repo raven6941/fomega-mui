@@ -57,7 +57,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds full reduction, and `--weak-head --fuel` bounds the opt-in weak-head strategy. PR #72 fixes the P0 nested-binder alpha-equivalence, type-abstraction capture, and cross-sort term-substitution cases; focused tests also check public contexts and post-substitution module closure/type. Rule correspondence and completeness against the artifact still need review. |
 | Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, recursive `List`, indexed `Expr A`, and a filter/map query pipeline are library terms. Host lowering supports non-recursive parameterized sums and restricted one-parameter recursive data with same-parameter recursion, checked μ aliases, constructors, and one-layer eliminators. CI exercises List and branching Tree with two recursive fields. Indexed data syntax and general user-defined declaration forms remain absent. |
-| Extensibility parity | Early experiment | [`docs/trusted-boundary.md`](docs/trusted-boundary.md) inventories the current kernel, host bridge, and module-loader responsibilities. `syntax-object/v1` checks expression/type operands in caller contexts and supports one scoped `(bind $name $body : A => B)` operand. CI checks `let-one` shadowing and rejects an ill-typed body/non-identifier binder; it also composes independently imported `let-one` and polymorphic `unless` in both nesting orders beneath term/type binders, including a descriptor/caller type-name collision. Separate clients check Church-encoded List and Pair results. It still requires a reference expansion and lacks standard-library parity, helper-name conflict coverage, and the rest of issue #67's matrix. |
+| Extensibility parity | Advancing experiment | [`docs/trusted-boundary.md`](docs/trusted-boundary.md) inventories the current kernel, host bridge, and module-loader responsibilities. `syntax-object/v1` checks expression/type operands in caller contexts and supports one scoped `(bind $name $body : A => B)` operand. CI checks `let-one` shadowing and rejects an ill-typed body/non-identifier binder; it also composes independently imported `let-one` and polymorphic `unless` in both nesting orders beneath term/type binders, including a descriptor/caller type-name collision, plus Church-encoded List and Pair results. [`standard-object-syntax.fw`](examples/modules/standard-object-syntax.fw) supplies explicit typed `let`, `if`, and `when` forms through the same v1 registry, and CI compiles nested use with legacy adapters disabled. Host descriptor parsing and reference expansion remain, as do function/polymorphic composition, helper-name collision, and diagnostic parity gates in issue #67. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, `sizeExp`, `normalFormExp`, Church-encoded `LetSyntax`/`IfSyntax`, `when`, the module-authored `expand-unless`, and `let-one`'s handler run as Fω terms. The host still parses descriptors, resolves the binder identity, invokes handlers, and checks generated `Exp` output at the enclosing compilation boundary against a reference expansion. |
 | Compositionality | Early evidence | `when` and module-authored `expand-unless` compose the object-language `if` expander; `let-one` and v1 `unless` are independently imported and compose in both nesting orders under term/type binders. Separate clients check their generated result at Church-encoded List and Pair types. `list-map-lib.fw` and `list-filter-lib.fw` build on `foldList`, and `query-lib.fw` composes filtering and mapping as a runtime DSL. Standard forms do not yet use the public typed-handler path, and user/standard-library parity is untested. |
 | Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and recursive `Expr A` uses equality witnesses for Nat/Bool literals and addition. Object-language `sizeExp` folds over all seven represented term constructors; `normalFormExp` checks redexes at the root and recursively beneath binders. CI checks size parity across constructors, exact identity size, normal forms and nested redexes, type preservation, addition parity, rejection of an integer literal at `Expr Bool`, and rejection of a Boolean child passed to `Add`. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. PR #73 adds the initial independent locally nameless reference tests: bounded well-kinded types and checked term quotation across all seven constructors, including generated open contexts. PR #89 adds bounded term/type substitution comparisons against the nameless model and generated beta-step preservation checks. Broader typed generation and extension-composition coverage remain. The branch-by-branch Figure 13 correspondence is now recorded in
@@ -90,10 +90,10 @@ resolved aliases in their annotations. PR #98 exercises the same shared
 definitions and `main`, checking expected-type delivery, alias resolution,
 and the object-evaluator result. The four-shape let bridge is no longer needed
 by compiler entry points, though its standalone research helper remains.
-These changes do not establish object-language library parity: the legacy
-closed-`Exp` callback and standard-form adapters do not yet route through the
-module-authored typed-handler API. Issue #65 records the completed acceptance
-matrix.
+The legacy closed-`Exp` callback remains a compatibility path. A subsequent
+increment moves the standard `let`, `if`, and `when` experiment through the
+module-authored typed-handler API; the rest of #67's parity matrix remains
+open. Issue #65 records the completed acceptance matrix.
 
 Work package #67 is now active. PR #99 records the shared typed object-syntax
 contract in [`docs/typed-syntax-protocol.md`](docs/typed-syntax-protocol.md).
@@ -112,9 +112,13 @@ shadowing term/type contexts. The next increment composes the independently
 imported `let-one` and v1 `unless` libraries in both nesting orders beneath
 term/type binders; separate demos check List and Pair results. It fixes
 descriptor-type substitution occurring before operand insertion and makes
-quotation compare type indices modulo type β-equivalence. Standard-library
-parity, helper-name collision coverage, and the rest of the acceptance matrix
-remain open. Issue #67 remains authoritative for the full acceptance gate.
+quotation compare type indices modulo type β-equivalence. The next step
+defines the standard `let`, `if`, and `when` through `syntax-object/v1` and
+disables their compiler-owned adapters in CI for a nested composition. This
+proves a common dispatch/checking route for this explicit typed surface; helper
+name collisions, function/polymorphic cross-import results, broader diagnostics
+parity, and the remaining acceptance matrix are still open. Issue #67 remains
+authoritative for the full acceptance gate.
 PR #75 moves the mutable surface registry into a fresh per-compilation session.
 PR #76 snapshots syntax definitions' visible term/type environments, resolves
 template helpers before inserting caller operands, and includes a macro-name

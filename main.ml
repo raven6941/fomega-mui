@@ -15,7 +15,8 @@ let compile_surface session ~fuel filename syntax =
         (if result.Surface_expansion.used_surface_extension
          then result.Surface_expansion.object_expansion else None))
 
-let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~evaluate filename =
+let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
+    ?(legacy_forms_enabled = true) ~evaluate filename =
   let ic = open_in filename in
   let input = really_input_string ic (in_channel_length ic) in
   close_in ic;
@@ -23,7 +24,7 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
   let source_origins = Source_origin.create () in
   let syntax = Parser.erase_locations ~origin_map:source_origins ~source:filename located in
   let expansion_session = Surface_expansion.create_session
-      ~source_origins () in
+      ~source_origins ~legacy_forms_enabled () in
   let source_label span = Printf.sprintf "%s:%d:%d" filename
       span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column in
   let root_label = source_label located.Parser.span in
@@ -168,6 +169,10 @@ let () =
         run ~trace_expansion:true ~evaluate:true filename
     | [_; "--trace-expansion"; "--check"; filename] ->
         run ~trace_expansion:true ~evaluate:false filename
+    | [_; "--no-legacy-forms"; "--check"; filename] ->
+        run ~legacy_forms_enabled:false ~evaluate:false filename
+    | [_; "--no-legacy-forms"; "--trace-expansion"; "--check"; filename] ->
+        run ~legacy_forms_enabled:false ~trace_expansion:true ~evaluate:false filename
     | [_; "--is-abstraction"; filename] -> run_is_abs filename
     | [_; "--quote-roundtrip"; filename] -> run_quote_roundtrip filename
     | _ -> Printf.printf "typed calculus bootstrap (Fωμi core)\nusage: %s [--check|--trace-expansion|--is-abstraction|--quote-roundtrip|--fuel STEPS|--expansion-fuel STEPS|--weak-head [--fuel STEPS]] FILE\n" Sys.argv.(0)

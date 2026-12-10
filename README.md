@@ -116,12 +116,14 @@ expansion traces, transitive-import checks, and repeated fresh-name behavior
 have regressions. These mechanisms still use the host implementation and are
 not a proof of semantic preservation. Work package #65 is complete. Work
 package #67 is active: `syntax-object/v1` checks typed operands in caller
-contexts and supports one scoped binding descriptor; the `let-one` library
-demo checks shadowing beneath term and type binders. This CI increment
-composes independent `let-one` and polymorphic `unless` libraries in both
-nesting orders and checks Church List/Pair results. These mechanisms still use
-host descriptor parsing and a reference expansion, so standard-library parity
-remains unestablished. See the issue-linked acceptance matrix in
+contexts and supports one scoped binding descriptor. CI composes independent
+`let-one` and polymorphic `unless` libraries in both nesting orders and checks
+Church List/Pair results. The standard `let`, `if`, and `when` forms are also
+available as v1 library declarations; a CI demo disables their old adapters
+and checks their nested composition through the same typed registry. These
+mechanisms still use host descriptor parsing and a reference expansion, and
+the remaining composition, hygiene, and diagnostics matrix is open. See the
+issue-linked acceptance matrix in
 [plan.md](plan.md).
 The larger plan still calls for artifact-level reproduction, broader Figure
 3.12 and Theorem 3.5.1 coverage, GADT-like declarations, self-hosted

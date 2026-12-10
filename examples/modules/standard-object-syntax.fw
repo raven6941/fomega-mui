@@ -1,0 +1,53 @@
+(module
+  (import "builtin:typed-exp")
+  (def standard-if-exp
+    (forall (A *)
+      (-> (tapp Exp Bool)
+        (-> (tapp Exp A)
+          (-> (tapp Exp A) (tapp Exp A)))))
+    (tlam (A *) (tapp ifExp A)))
+  (syntax-object/v1 if
+    (if $A $condition $yes $no)
+    ((type $A : *)
+     (expr $condition : Bool)
+     (expr $yes : A)
+     (expr $no : A))
+    A
+    standard-if-exp
+    (app (app (tapp $condition A) $yes) $no))
+  (def standard-when-exp
+    (-> (tapp Exp Bool) (-> (tapp Exp Bool) (tapp Exp Bool)))
+    (lam (condition (tapp Exp Bool))
+      (lam (body (tapp Exp Bool))
+        (app (app (app (tapp ifExp Bool) condition) body) falseExp))))
+  (syntax-object/v1 when
+    (when $condition $body)
+    ((expr $condition : Bool)
+     (expr $body : Bool))
+    Bool
+    standard-when-exp
+    (app (app (tapp $condition Bool) $body) false))
+  (def standard-let-exp
+    (forall (A *)
+      (forall (B *)
+        (-> (tapp Exp A)
+          (-> (tapp Exp (-> A B)) (tapp Exp B)))))
+    (tlam (A *)
+      (tlam (B *)
+        (lam (rhs (tapp Exp A))
+          (lam (body (tapp Exp (-> A B)))
+            (app (app (tapp (tapp letExp A) B) rhs) body))))))
+  (syntax-object/v1 let
+    (let $A $B $rhs $name $body)
+    ((type $A : *)
+     (type $B : *)
+     (expr $rhs : A)
+     (bind $name $body : A => B))
+    B
+    standard-let-exp
+    (app (lam ($name A) $body) $rhs))
+  (main
+    (let Bool Bool true flag
+      (when flag
+        (if Bool false true false))))
+)

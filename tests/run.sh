@@ -63,6 +63,22 @@ grep -Fq 'verified typed Exp result against host lowering' "$tmp/when-under-lamb
 grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/contextual-alias-main.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/contextual-alias-main.out"
 
+# Standard let/if/when supplied by a module must traverse the same v1 object
+# syntax registry with the compiler-owned adapters disabled.
+"$root/bootstrap" --no-legacy-forms --trace-expansion --check \
+  "$root/examples/modules/standard-object-syntax.fw" >"$tmp/standard-object-syntax.out"
+grep -Fq 'Fωμi let expander: verified typed Exp result against host lowering' \
+  "$tmp/standard-object-syntax.out"
+grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/standard-object-syntax.out"
+for legacy_form in let-nested-if if-under-lambda when-false; do
+  if "$root/bootstrap" --no-legacy-forms --check \
+      "$root/examples/$legacy_form.fw" >"$tmp/$legacy_form.out" \
+      2>"$tmp/$legacy_form.err"; then
+    echo "legacy $legacy_form form unexpectedly compiled with adapters disabled" >&2
+    exit 1
+  fi
+done
+
 "$root/bootstrap" --trace-expansion "$root/examples/modules/contextual-alias-def.fw" >"$tmp/contextual-alias-def.out"
 grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/contextual-alias-def.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/contextual-alias-def.out"
