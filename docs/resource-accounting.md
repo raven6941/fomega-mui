@@ -21,6 +21,16 @@ imports share the session counter. Limit errors use `E_SOURCE_BYTES_LIMIT` or
 in human and JSON output. CLI tests cover exact-limit success, one-unit-over
 exhaustion, and byte exhaustion while reading an imported dependency.
 
+`--parser-nodes N` defaults to 2,000,000 and charges tokens as the tokenizer
+creates them, then charges each located and erased syntax node. The counter is
+shared across root and imported modules; exhaustion reports
+`E_PARSER_NODES_LIMIT` and the source currently being parsed. `--parser-depth
+N` defaults to 2,048 and bounds recursive parser calls, including calls across
+wide lists, reporting `E_PARSER_DEPTH_LIMIT`. These checks bound parser token
+and AST construction and parser stack growth. They do not bound
+lexical-resolution copies, expansion-created syntax, total heap, or wall-clock
+time.
+
 ## Bounded surface substitution
 
 `--substitution-fuel N` defaults to 1,000,000 node visits. Module definition
@@ -50,8 +60,8 @@ visits; before the shared ledger, it succeeded because each individual
 object-language expansion check received a fresh allowance. The regressions in
 `tests/run.sh` preserve these behaviors. A recursive template in the root
 module and the same recursive template reached through an import both exhaust
-at a caller-specified 12 rewrite steps. Import parsing and traversal themselves
-remain outside the accounting boundary. `template-budget-one.fw` succeeds with
+at a caller-specified 12 rewrite steps. Import traversal is bounded, and
+parsing is charged to the shared parser budgets. `template-budget-one.fw` succeeds with
 exactly one rewrite step available, establishing the at-limit behavior for the
 template counter.
 
@@ -94,9 +104,9 @@ and one-unit-under exhaustion, and repeat the checks on an imported module so
 nested module work cannot reset the allowance.
 
 This ledger is an incremental boundary, not a complete compiler resource
-accounting system. Parser nesting/node count, parsed AST size, checker and
-normalization work outside the metered compilation call paths, intermediate
-generated syntax, total heap, and wall-clock time remain unaccounted. Surface
+accounting system. Lexical-resolution copies, checker and normalization work
+outside the metered compilation call paths, intermediate generated syntax,
+total heap, and wall-clock time remain unaccounted. Surface
 substitution node visits and inserted core-node copies are bounded, but type
 expansion and other module-copying paths remain outside that counter.
 Final runtime evaluation is separately controlled by

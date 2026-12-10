@@ -55,19 +55,26 @@ let compile_surface session ~fuel filename syntax =
          then result.Surface_expansion.object_expansion else None))
 
 let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
-    ?source_byte_limit ?module_visit_limit ?substitution_limit
+    ?source_byte_limit ?parser_node_limit ?parser_depth_limit ?module_visit_limit ?substitution_limit
     ?generated_node_limit ?output_byte_limit
     ?checker_work_limit ?normalization_work_limit
     ?(legacy_forms_enabled = true) ?(emit_core = false) ~evaluate filename =
   let source_origins = Source_origin.create () in
   let expansion_session = Surface_expansion.create_session
       ~resource_source:filename ?source_byte_limit ?module_visit_limit ?substitution_limit
+      ?parser_node_limit
+      ?parser_depth_limit
       ?generated_node_limit ?output_byte_limit
       ?checker_work_limit ?normalization_work_limit
       ~source_origins ~legacy_forms_enabled () in
   let input = Surface_expansion.read_source_file expansion_session filename in
-  let located = Parser.parse_located input in
-  let syntax = Parser.erase_locations ~origin_map:source_origins ~source:filename located in
+  let located = Parser.parse_located
+      ~charge_node:(fun () -> Surface_expansion.charge_parser_node expansion_session ~source:filename)
+      ~check_depth:(fun depth -> Surface_expansion.check_parser_depth expansion_session ~source:filename depth)
+      input in
+  let syntax = Parser.erase_locations ~origin_map:source_origins ~source:filename
+      ~charge_node:(fun () -> Surface_expansion.charge_parser_node expansion_session ~source:filename)
+      located in
   let source_label span = Printf.sprintf "%s:%d:%d" filename
       span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column in
   let root_label = source_label located.Parser.span in
@@ -261,6 +268,8 @@ type cli_options = {
   fuel : int option;
   expansion_fuel : int option;
   source_byte_limit : int option;
+  parser_node_limit : int option;
+  parser_depth_limit : int option;
   module_visit_limit : int option;
   substitution_limit : int option;
   generated_node_limit : int option;
@@ -274,7 +283,7 @@ type cli_options = {
 
 let usage () =
   Printf.sprintf
-    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check|--emit-core] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--source-bytes N] [--module-visits N] [--substitution-fuel N] [--generated-nodes N] [--output-bytes N] [--checker-fuel N] [--normalization-fuel N] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\n"
+    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check|--emit-core] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--source-bytes N] [--parser-nodes N] [--parser-depth N] [--module-visits N] [--substitution-fuel N] [--generated-nodes N] [--output-bytes N] [--checker-fuel N] [--normalization-fuel N] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\n"
     Sys.argv.(0) Sys.argv.(0)
 
 let parse_nonnegative flag value =
@@ -286,7 +295,9 @@ let parse_nonnegative flag value =
 let parse_cli arguments =
   let command = ref Run and command_was_set = ref false in
   let filename = ref None and fuel = ref None and expansion_fuel = ref None in
-  let source_byte_limit = ref None and module_visit_limit = ref None in
+  let source_byte_limit = ref None and parser_node_limit = ref None in
+  let parser_depth_limit = ref None in
+  let module_visit_limit = ref None in
   let substitution_limit = ref None in
   let generated_node_limit = ref None and output_byte_limit = ref None in
   let checker_work_limit = ref None and normalization_work_limit = ref None in
@@ -326,6 +337,14 @@ let parse_cli arguments =
         if !source_byte_limit <> None then raise (Usage_error "duplicate --source-bytes");
         source_byte_limit := Some (parse_nonnegative "--source-bytes" amount); loop rest
     | "--source-bytes" :: [] -> raise (Usage_error "--source-bytes requires N")
+    | "--parser-nodes" :: amount :: rest ->
+        if !parser_node_limit <> None then raise (Usage_error "duplicate --parser-nodes");
+        parser_node_limit := Some (parse_nonnegative "--parser-nodes" amount); loop rest
+    | "--parser-nodes" :: [] -> raise (Usage_error "--parser-nodes requires N")
+    | "--parser-depth" :: amount :: rest ->
+        if !parser_depth_limit <> None then raise (Usage_error "duplicate --parser-depth");
+        parser_depth_limit := Some (parse_nonnegative "--parser-depth" amount); loop rest
+    | "--parser-depth" :: [] -> raise (Usage_error "--parser-depth requires N")
     | "--module-visits" :: amount :: rest ->
         if !module_visit_limit <> None then raise (Usage_error "duplicate --module-visits");
         module_visit_limit := Some (parse_nonnegative "--module-visits" amount); loop rest
@@ -363,7 +382,8 @@ let parse_cli arguments =
     | Some path -> path
     | None -> raise (Usage_error "missing input file") in
   if !special_mode && (!weak_head || !trace_expansion || !fuel <> None ||
-      !expansion_fuel <> None || !source_byte_limit <> None ||
+      !expansion_fuel <> None || !source_byte_limit <> None || !parser_node_limit <> None ||
+      !parser_depth_limit <> None ||
       !module_visit_limit <> None || !substitution_limit <> None ||
       !generated_node_limit <> None || !output_byte_limit <> None ||
       !checker_work_limit <> None || !normalization_work_limit <> None ||
@@ -373,7 +393,9 @@ let parse_cli arguments =
   if List.mem !command [Check; Emit_core] && (!weak_head || !fuel <> None) then
     raise (Usage_error "--weak-head and --fuel apply only to run mode");
   { command = !command; filename; fuel = !fuel; expansion_fuel = !expansion_fuel;
-    source_byte_limit = !source_byte_limit; module_visit_limit = !module_visit_limit;
+    source_byte_limit = !source_byte_limit; parser_node_limit = !parser_node_limit;
+    parser_depth_limit = !parser_depth_limit;
+    module_visit_limit = !module_visit_limit;
     substitution_limit = !substitution_limit;
     generated_node_limit = !generated_node_limit; output_byte_limit = !output_byte_limit;
     checker_work_limit = !checker_work_limit;
@@ -389,6 +411,8 @@ let () =
      | Quote_roundtrip -> run_quote_roundtrip options.filename
      | Check -> run ?fuel:options.fuel ?expansion_fuel:options.expansion_fuel
          ?source_byte_limit:options.source_byte_limit
+         ?parser_node_limit:options.parser_node_limit
+         ?parser_depth_limit:options.parser_depth_limit
          ?module_visit_limit:options.module_visit_limit
          ?substitution_limit:options.substitution_limit
          ?generated_node_limit:options.generated_node_limit
@@ -399,6 +423,8 @@ let () =
          ~legacy_forms_enabled:options.legacy_forms_enabled ~evaluate:false options.filename
      | Emit_core -> run ?expansion_fuel:options.expansion_fuel
          ?source_byte_limit:options.source_byte_limit
+         ?parser_node_limit:options.parser_node_limit
+         ?parser_depth_limit:options.parser_depth_limit
          ?module_visit_limit:options.module_visit_limit
          ?substitution_limit:options.substitution_limit
          ?generated_node_limit:options.generated_node_limit
@@ -410,6 +436,8 @@ let () =
          ~evaluate:false options.filename
      | Run -> run ?fuel:options.fuel ?expansion_fuel:options.expansion_fuel
          ?source_byte_limit:options.source_byte_limit
+         ?parser_node_limit:options.parser_node_limit
+         ?parser_depth_limit:options.parser_depth_limit
          ?module_visit_limit:options.module_visit_limit
          ?substitution_limit:options.substitution_limit
          ?generated_node_limit:options.generated_node_limit

@@ -691,13 +691,18 @@ let rec load_internal stack path source_origins expansion_session =
   let located =
     try
       let contents = Surface_expansion.read_source_file expansion_session path in
-      Parser.parse_located contents
+      Parser.parse_located
+        ~charge_node:(fun () -> Surface_expansion.charge_parser_node expansion_session ~source:path)
+        ~check_depth:(fun depth -> Surface_expansion.check_parser_depth expansion_session ~source:path depth)
+        contents
     with
     | Parser.Parse_error message -> fail path message
     | Failure message -> fail path message
     | Sys_error message -> fail path message
   in
-  let syntax = Parser.erase_locations ~origin_map:source_origins ~source:path located in
+  let syntax = Parser.erase_locations ~origin_map:source_origins ~source:path
+      ~charge_node:(fun () -> Surface_expansion.charge_parser_node expansion_session ~source:path)
+      located in
   let forms = match syntax with
     | EList (EAtom "module" :: forms) -> forms
     | _ -> fail path "expected (module ... )"

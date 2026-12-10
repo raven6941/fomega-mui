@@ -331,6 +331,55 @@ if "$root/bootstrap" --expansion-fuel 12 --check \
 fi
 grep -Fq 'syntax template expansion fuel exhausted after 12/12 units' \
   "$tmp/imported-template-fuel.err"
+"$root/bootstrap" --json --check "$root/examples/identity.fw" \
+  >"$tmp/parser-nodes-measured.json"
+root_parser_nodes=$(sed -n 's/.*"parser_nodes":\([0-9][0-9]*\).*/\1/p' \
+  "$tmp/parser-nodes-measured.json")
+root_parser_depth=$(sed -n 's/.*"parser_depth":\([0-9][0-9]*\).*/\1/p' \
+  "$tmp/parser-nodes-measured.json")
+"$root/bootstrap" --json --check --parser-nodes "$root_parser_nodes" \
+  "$root/examples/identity.fw" >"$tmp/parser-nodes-exact.json"
+grep -Fq '"status":"ok"' "$tmp/parser-nodes-exact.json"
+if "$root/bootstrap" --json --check --parser-nodes "$((root_parser_nodes - 1))" \
+    "$root/examples/identity.fw" >"$tmp/parser-nodes.out" \
+    2>"$tmp/parser-nodes.err"; then
+  echo 'root parser allocation unexpectedly exceeded its exact budget' >&2
+  exit 1
+fi
+grep -Fq '"code":"E_PARSER_NODES_LIMIT"' "$tmp/parser-nodes.err"
+"$root/bootstrap" --json --check --parser-depth "$root_parser_depth" \
+  "$root/examples/identity.fw" >"$tmp/parser-depth-exact.json"
+grep -Fq '"status":"ok"' "$tmp/parser-depth-exact.json"
+if "$root/bootstrap" --json --check --parser-depth "$((root_parser_depth - 1))" \
+    "$root/examples/identity.fw" >"$tmp/parser-depth-one-under.out" \
+    2>"$tmp/parser-depth-one-under.err"; then
+  echo 'root parser recursion unexpectedly exceeded its exact budget' >&2
+  exit 1
+fi
+grep -Fq '"code":"E_PARSER_DEPTH_LIMIT"' "$tmp/parser-depth-one-under.err"
+printf '((((((x))))))\n' >"$tmp/parser-depth.fw"
+if "$root/bootstrap" --json --check --parser-depth 5 \
+    "$tmp/parser-depth.fw" >"$tmp/parser-depth.out" 2>"$tmp/parser-depth.err"; then
+  echo 'deep parser recursion unexpectedly bypassed its session limit' >&2
+  exit 1
+fi
+grep -Fq '"code":"E_PARSER_DEPTH_LIMIT"' "$tmp/parser-depth.err"
+"$root/bootstrap" --json --check "$root/examples/modules/main.fw" \
+  >"$tmp/imported-parser-nodes-measured.json"
+imported_parser_nodes=$(sed -n 's/.*"parser_nodes":\([0-9][0-9]*\).*/\1/p' \
+  "$tmp/imported-parser-nodes-measured.json")
+"$root/bootstrap" --json --check --parser-nodes "$imported_parser_nodes" \
+  "$root/examples/modules/main.fw" >"$tmp/imported-parser-nodes-exact.json"
+grep -Fq '"status":"ok"' "$tmp/imported-parser-nodes-exact.json"
+if "$root/bootstrap" --json --check --parser-nodes "$((imported_parser_nodes - 1))" \
+    "$root/examples/modules/main.fw" >"$tmp/imported-parser-nodes.out" \
+    2>"$tmp/imported-parser-nodes.err"; then
+  echo 'imported parser allocation unexpectedly exceeded its exact budget' >&2
+  exit 1
+fi
+grep -Fq '"code":"E_PARSER_NODES_LIMIT"' "$tmp/imported-parser-nodes.err"
+grep -Fq '"source":"'"$root"'/examples/modules/prelude.fw"' \
+  "$tmp/imported-parser-nodes.err"
 "$root/bootstrap" --json --check --normalization-fuel 170820 \
   "$root/examples/runtime-unfold-meter.fw" >"$tmp/runtime-unfold-check.json"
 grep -Fq '"status":"ok"' "$tmp/runtime-unfold-check.json"

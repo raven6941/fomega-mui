@@ -14,6 +14,8 @@ type template_budget = { template_limit : int; mutable template_remaining : int 
 
 type compilation_limits = {
   source_bytes : int;
+  parser_nodes : int;
+  parser_depth : int;
   module_visits : int;
   surface_substitution_nodes : int;
   generated_core_nodes : int;
@@ -24,6 +26,8 @@ type compilation_limits = {
 type compilation_usage = {
   limits : compilation_limits;
   mutable source_bytes : int;
+  mutable parser_nodes : int;
+  mutable parser_depth : int;
   mutable module_visits : int;
   mutable surface_substitution_nodes : int;
   mutable generated_core_nodes : int;
@@ -138,6 +142,8 @@ type contextual_result = {
 
 let new_session ?source_origins ?(resource_source = "<compilation>")
     ?(source_byte_limit = 64 * 1024 * 1024)
+    ?(parser_node_limit = 2_000_000)
+    ?(parser_depth_limit = 2_048)
     ?(module_visit_limit = 10_000)
     ?(substitution_limit = 1_000_000) ?(generated_node_limit = 1_000_000)
     ?(output_byte_limit = 16 * 1024 * 1024) ?(checker_work_limit = 50_000_000)
@@ -148,11 +154,14 @@ let new_session ?source_origins ?(resource_source = "<compilation>")
   template_budget = None;
   source_origins;
   compilation_usage = Some {
-    limits = { source_bytes = source_byte_limit; module_visits = module_visit_limit;
+    limits = { source_bytes = source_byte_limit; parser_nodes = parser_node_limit;
+      parser_depth = parser_depth_limit;
+      module_visits = module_visit_limit;
       surface_substitution_nodes = substitution_limit;
       generated_core_nodes = generated_node_limit; output_bytes = output_byte_limit;
       checker_work = checker_work_limit; normalization_work = normalization_work_limit };
-    source_bytes = 0; module_visits = 0; surface_substitution_nodes = 0;
+    source_bytes = 0; parser_nodes = 0; parser_depth = 0;
+    module_visits = 0; surface_substitution_nodes = 0;
     generated_core_nodes = 0;
     checker_work = 0; normalization_work = 0; source = resource_source;
     source_cache = Hashtbl.create 16 };
@@ -1112,11 +1121,12 @@ let compile_contextual session ?(fuel = 1_000_000) ?expected_type
        | None -> failwith (label ^ ": extension has no checked representation"));
     result)
 
-let create_session ?source_origins ?resource_source ?source_byte_limit ?module_visit_limit
+let create_session ?source_origins ?resource_source ?source_byte_limit ?parser_node_limit ?module_visit_limit
+    ?parser_depth_limit
     ?substitution_limit ?generated_node_limit ?output_byte_limit
     ?checker_work_limit ?normalization_work_limit
     ?(legacy_forms_enabled=true) () =
-  let session = new_session ?source_origins ?resource_source ?source_byte_limit ?module_visit_limit
+  let session = new_session ?source_origins ?resource_source ?source_byte_limit ?parser_node_limit ?parser_depth_limit ?module_visit_limit
       ?substitution_limit ?generated_node_limit ?output_byte_limit
       ?checker_work_limit ?normalization_work_limit () in
   session.legacy_forms_enabled <- legacy_forms_enabled;
@@ -1183,6 +1193,29 @@ let charge_module_visit session ~source =
           source = canonical_source_key source })
       else usage.module_visits <- attempted
 
+let charge_parser_node session ~source =
+  match session.compilation_usage with
+  | None -> ()
+  | Some usage ->
+      let attempted = usage.parser_nodes + 1 in
+      if attempted > usage.limits.parser_nodes then
+        raise (Compilation_limit_exhausted {
+          phase = "parser nodes"; code = "E_PARSER_NODES_LIMIT";
+          limit = usage.limits.parser_nodes; consumed = attempted;
+          source = canonical_source_key source })
+      else usage.parser_nodes <- attempted
+
+let check_parser_depth session ~source depth =
+  match session.compilation_usage with
+  | None -> ()
+  | Some usage ->
+      usage.parser_depth <- max usage.parser_depth depth;
+      if depth > usage.limits.parser_depth then
+        raise (Compilation_limit_exhausted {
+          phase = "parser stack depth"; code = "E_PARSER_DEPTH_LIMIT";
+          limit = usage.limits.parser_depth; consumed = depth;
+          source = canonical_source_key source })
+
 let charge_surface_substitution session ~source nodes =
   match session.compilation_usage with
   | None -> ()
@@ -1246,6 +1279,8 @@ let compilation_usage_snapshot session =
   | None -> []
   | Some usage -> [
       "source_bytes", usage.source_bytes;
+      "parser_nodes", usage.parser_nodes;
+      "parser_depth", usage.parser_depth;
       "module_visits", usage.module_visits;
       "surface_substitution_nodes", usage.surface_substitution_nodes;
       "generated_core_nodes", usage.generated_core_nodes;

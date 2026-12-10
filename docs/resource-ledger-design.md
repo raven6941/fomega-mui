@@ -34,7 +34,7 @@ limits, and a separate runtime budget.
 
 | Phase | Charge unit | Current status |
 | --- | --- | --- |
-| Read/parse | source bytes, parsed nodes | Source bytes are bounded per compilation (64 MiB default) and cached once by canonical path. Parsed syntax nodes and parser nesting remain unbounded. |
+| Read/parse | source bytes, parser nodes, recursive parser calls | Source bytes are bounded per compilation (64 MiB default) and cached once by canonical path. `--parser-nodes` charges tokenizer entries and located/erased syntax nodes (2,000,000 default); `--parser-depth` caps recursive parser calls (2,048 default), shared across imports. Lexical-resolution copies remain outside these counters. |
 | Imports | visited module, imported bytes | Module visits are bounded per compilation (10,000 default), including the root and repeated diamond traversals; imported bytes share the source-byte limit. |
 | Template expansion | matched rewrite steps; generated nodes remain uncounted | A per-compilation template-step counter is shared by recursive expansion and imported modules. Default 10,000; `--expansion-fuel N` sets this limit to `N`. |
 | Object-language expansion | reduction visits, including produced terms | A separate per-compilation node-visit counter is shared through nested expansion evaluation and reference checks. Default 1,000,000; `--expansion-fuel N` sets this limit to `N`; runtime fuel remains separate. |

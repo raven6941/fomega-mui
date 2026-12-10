@@ -113,15 +113,20 @@ The JSON form uses mode `emit-core` and a `core` field alongside the normalized
 type. That output can be saved as a `.fw` term and passed back to `--check`.
 `--source-bytes N` bounds bytes read from distinct canonical source files
 (default 67,108,864); repeated reads in the same compilation use a source cache.
+`--parser-nodes N` defaults to 2,000,000 and charges tokenizer entries plus
+located and erased syntax nodes across the root and imported files.
+`--parser-depth N` defaults to 2,048 and bounds recursive parser calls, including
+wide lists as well as nested lists.
 `--module-visits N` bounds module loads, including the root module and repeated
 import traversals (default 10,000). These limits report phase, observed work,
 configured limit, source path, and a stable error code. They do not bound
-parser nesting, syntax-node count, intermediate allocations, or total memory.
+lexical-resolution copies, all intermediate allocations, or total memory.
 `--substitution-fuel N` defaults to 1,000,000 and bounds surface-substitution
 node visits plus the core nodes copied into each replacement. Module
 definitions, syntax templates, and `main` share this counter. JSON success
-records include a `resources` object with source bytes, module visits, and
-substitution, generated-core, checker, and normalization/equality work consumed.
+records include a `resources` object with source bytes, parser nodes and peak
+parser depth, module visits, and substitution, generated-core, checker, and
+normalization/equality work consumed.
 `--generated-nodes N` defaults
 to 1,000,000 and caps the checked term plus its normalized result type before
 formatting. `--output-bytes N` defaults to 16,777,216 and caps bytes written to
