@@ -740,6 +740,8 @@ and unit count. CI checks success at one template step and exhaustion at 12
 steps for both recursive local and imported templates. Generated node size,
 import parsing, checking and normalization remain unaccounted; see
 [`docs/resource-accounting.md`](docs/resource-accounting.md).
+PR #111 replaces hard-coded argv permutations with composable options and adds
+stable JSON check/run/error records; parseable core emission remains open.
 Templates have an explicit fresh-name marker for hygienic
 binder introduction when the author marks identifiers; CI checks a
 capture-sensitive example. Rule matching and substitution remain host-side,

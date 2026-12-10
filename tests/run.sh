@@ -5,6 +5,8 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
+python3 "$root/tests/test_cli_json.py" "$root/bootstrap"
+
 # Parsed spans must survive lexical resolution, syntax expansion, and type
 # checking, selecting the failing node and retaining its expansion frames.
 cat >"$tmp/located-error.fw" <<'EOF'
@@ -475,7 +477,8 @@ if "$root/bootstrap" --expansion-fuel -1 --check "$root/examples/let-identity.fw
   echo 'negative expansion fuel unexpectedly accepted' >&2
   exit 1
 fi
-grep -Fq 'expansion fuel must be nonnegative' "$tmp/expansion-fuel.err"
+grep -Fq 'error: --expansion-fuel expects a nonnegative integer' \
+  "$tmp/expansion-fuel.err"
 
 "$root/bootstrap" --trace-expansion "$root/examples/if-true.fw" >"$tmp/if-expansion.out"
 grep -Fq 'Fωμi if expander: verified typed Exp result against host lowering' "$tmp/if-expansion.out"
