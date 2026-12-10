@@ -90,6 +90,10 @@ with tempfile.TemporaryDirectory() as directory:
     byte_count = len(source_text.encode("utf-8"))
     exact_bytes = invoke("--json", "--check", "--source-bytes", str(byte_count), source)
     assert exact_bytes.returncode == 0, exact_bytes.stderr
+    max_ocaml_int = (1 << 62) - 1
+    large_limit = invoke("--json", "--check", "--source-bytes",
+                         str(max_ocaml_int), source)
+    assert large_limit.returncode == 0, large_limit.stderr
     over_bytes = invoke("--json", "--check", "--source-bytes", str(byte_count - 1), source)
     assert over_bytes.returncode == 1
     byte_error = json.loads(over_bytes.stderr)
