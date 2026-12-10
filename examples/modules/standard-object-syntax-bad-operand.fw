@@ -1,0 +1,7 @@
+(module
+  (import "standard-object-syntax.fw")
+  (main
+    (if Bool true
+      (lam (value Bool) value)
+      false))
+)
