@@ -2,6 +2,7 @@
 import json
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -54,4 +55,31 @@ assert fuel_error["code"] == "E_EXPANSION_FUEL"
 assert fuel_error["phase"] == "syntax template expansion"
 assert fuel_error["consumed"] == 12 and fuel_error["limit"] == 12
 
-print("Composable CLI flags and JSON check/run/error records passed.")
+for source, flags in [
+        ("examples/identity.fw", []),
+        ("examples/fold-unfold.fw", []),
+        ("examples/typecase.fw", []),
+        ("examples/fixpoint.fw", []),
+        ("examples/modules/standard-object-syntax.fw", ["--no-legacy-forms"])]:
+    emitted = invoke(*flags, "--emit-core", source)
+    assert emitted.returncode == 0, emitted.stderr
+    core = emitted.stdout.strip()
+    assert core and not core.startswith("{")
+    with tempfile.TemporaryDirectory() as directory:
+        core_path = Path(directory) / "emitted-core.fw"
+        core_path.write_text(core + "\n", encoding="utf-8")
+        checked = invoke("--json", "--check", str(core_path))
+        assert checked.returncode == 0, checked.stderr
+        check_record = json.loads(checked.stdout)
+        assert check_record["status"] == "ok"
+
+emitted_json = invoke("--json", "--emit-core", "examples/identity.fw")
+assert emitted_json.returncode == 0, emitted_json.stderr
+emitted_record = json.loads(emitted_json.stdout)
+assert emitted_record["mode"] == "emit-core" and "core" in emitted_record
+assert "program" not in emitted_record
+
+bad_emit_options = invoke("--emit-core", "--fuel", "10", "examples/identity.fw")
+assert bad_emit_options.returncode == 2
+
+print("Composable CLI JSON records and parseable core emission passed.")

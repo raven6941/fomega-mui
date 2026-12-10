@@ -106,11 +106,16 @@ exit with status 2, while compile/runtime failures exit with status 1. Check
 records include `status`, `mode`, `file`, `type`, and `program`; run records
 also include `result`. Expansion failures include a stable error code, phase,
 consumed work units, and limit. The `program` field remains the human-readable
-term rendering; a separate parseable core-emission format remains open.
+term rendering. `--emit-core` prints the checked, fully elaborated core as a
+parser-compatible S-expression, with no module declarations or source macros.
+The JSON form uses mode `emit-core` and a `core` field alongside the normalized
+type. That output can be saved as a `.fw` term and passed back to `--check`.
 
 ```sh
 ./bootstrap --json --check --expansion-fuel 1000000 examples/if-true.fw
 ./bootstrap --weak-head --fuel 100000 --json examples/modules/list-length-one.fw
+./bootstrap --emit-core examples/modules/standard-object-syntax.fw > core.fw
+./bootstrap --check core.fw
 ```
 
 Malformed parenthesis errors report the input line and column. The parser now

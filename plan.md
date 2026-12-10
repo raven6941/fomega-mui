@@ -741,7 +741,12 @@ steps for both recursive local and imported templates. Generated node size,
 import parsing, checking and normalization remain unaccounted; see
 [`docs/resource-accounting.md`](docs/resource-accounting.md).
 PR #111 replaces hard-coded argv permutations with composable options and adds
-stable JSON check/run/error records; parseable core emission remains open.
+stable JSON check/run/error records. The follow-up `--emit-core` command now
+serializes checked generated terms to parser-compatible core S-expressions,
+including JSON `core` records; CLI regressions reparse identity, fixpoint,
+Typecase, fold/unfold, and object-syntax module outputs with the normal checker.
+This closes the parseable core-emission subdeliverable but not #68's broader
+accounting, complete provenance, toolchain pin, or external walkthrough gates.
 Templates have an explicit fresh-name marker for hygienic
 binder introduction when the author marks identifiers; CI checks a
 capture-sensitive example. Rule matching and substitution remain host-side,

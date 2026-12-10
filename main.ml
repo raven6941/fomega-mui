@@ -47,7 +47,7 @@ let compile_surface session ~fuel filename syntax =
          then result.Surface_expansion.object_expansion else None))
 
 let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
-    ?(legacy_forms_enabled = true) ~evaluate filename =
+    ?(legacy_forms_enabled = true) ?(emit_core = false) ~evaluate filename =
   let ic = open_in filename in
   let input = really_input_string ic (in_channel_length ic) in
   close_in ic;
@@ -145,7 +145,18 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
         | false, None -> Calculus.eval t
     in Some (string_of_term value)
   else None in
-  if !json_output then
+  if emit_core then (
+    if trace_expansion then
+      Option.iter (fun form ->
+        Printf.eprintf "Fωμi %s expander: checked core emitted\n" form)
+        expansion_form;
+    let core_text = string_of_core_term t in
+    if !json_output then
+      print_endline (json_object ["status", json_string "ok";
+        "mode", json_string "emit-core"; "file", json_string filename;
+        "type", json_string type_text; "core", json_string core_text])
+    else print_endline core_text
+  ) else if !json_output then
     print_endline (json_object (["status", json_string "ok";
       "mode", json_string (if evaluate then "run" else "check");
       "file", json_string filename;
@@ -192,7 +203,7 @@ let run_quote_roundtrip filename =
       "type", json_string type_text; "program", json_string (string_of_term rebuilt)])
   else Printf.printf "%s : %s\n" (string_of_term rebuilt) type_text
 
-type command = Run | Check | Is_abstraction | Quote_roundtrip
+type command = Run | Check | Emit_core | Is_abstraction | Quote_roundtrip
 
 type cli_options = {
   command : command;
@@ -206,7 +217,7 @@ type cli_options = {
 
 let usage () =
   Printf.sprintf
-    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\n"
+    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check|--emit-core] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\n"
     Sys.argv.(0) Sys.argv.(0)
 
 let parse_nonnegative flag value =
@@ -230,6 +241,7 @@ let parse_cli arguments =
     | "--json" :: rest -> json_output := true; loop rest
     | "--run" :: rest -> set_command Run; loop rest
     | "--check" :: rest -> set_command Check; loop rest
+    | "--emit-core" :: rest -> set_command Emit_core; loop rest
     | "--is-abstraction" :: rest -> set_command Is_abstraction; special_mode := true; loop rest
     | "--quote-roundtrip" :: rest -> set_command Quote_roundtrip; special_mode := true; loop rest
     | "--weak-head" :: rest ->
@@ -265,7 +277,7 @@ let parse_cli arguments =
       !expansion_fuel <> None || not !legacy_forms_enabled ||
       (!command <> Is_abstraction && !command <> Quote_roundtrip)) then
     raise (Usage_error "special commands cannot be combined with compilation options");
-  if !command = Check && (!weak_head || !fuel <> None) then
+  if List.mem !command [Check; Emit_core] && (!weak_head || !fuel <> None) then
     raise (Usage_error "--weak-head and --fuel apply only to run mode");
   { command = !command; filename; fuel = !fuel; expansion_fuel = !expansion_fuel;
     weak_head = !weak_head; trace_expansion = !trace_expansion;
@@ -280,6 +292,10 @@ let () =
      | Check -> run ?fuel:options.fuel ?expansion_fuel:options.expansion_fuel
          ~weak_head:options.weak_head ~trace_expansion:options.trace_expansion
          ~legacy_forms_enabled:options.legacy_forms_enabled ~evaluate:false options.filename
+     | Emit_core -> run ?expansion_fuel:options.expansion_fuel
+         ~trace_expansion:options.trace_expansion
+         ~legacy_forms_enabled:options.legacy_forms_enabled ~emit_core:true
+         ~evaluate:false options.filename
      | Run -> run ?fuel:options.fuel ?expansion_fuel:options.expansion_fuel
          ~weak_head:options.weak_head ~trace_expansion:options.trace_expansion
          ~legacy_forms_enabled:options.legacy_forms_enabled ~evaluate:true options.filename)
