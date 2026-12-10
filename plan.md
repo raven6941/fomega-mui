@@ -908,10 +908,12 @@ chain is reproducible from a documented seed.
    nested-under-`if`, and polymorphic generated-function Boolean examples also
    run without references. A separate root Pair demo reports its encoded
    weak-head Exp observation, without claiming a host Pair decoder. The CLI now
-   keeps `--expansion-fuel` for handler
-   computation and uses `--fuel` for generated result evaluation, reporting a
-   structured `E_GENERATED_RUNTIME_FUEL` error when that runtime budget is
-   exhausted. Arbitrary result observations, malformed/diverging-result
+   keeps `--expansion-fuel` for handler computation and uses `--fuel` for
+   generated result evaluation, reporting a structured
+   `E_GENERATED_RUNTIME_FUEL` error when that runtime budget is exhausted.
+   A source-authored `fixExp` built from typed Exp constructors produces the
+   diverging `fix Bool identity` artifact, whose runtime budget exhausts in the
+   generated evaluator. Arbitrary host-value decoding, malformed-result
    diagnostics, and complete execution accounting remain open. Generated-only
    `--emit-core` is rejected because
    there is no ordinary core AST. See

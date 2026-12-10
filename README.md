@@ -208,7 +208,9 @@ with ordinary typed object-language handlers and decode only the final Bool.
 [`generated-pair-observation.fw`](examples/modules/generated-pair-observation.fw)
 also demonstrates the CLI's non-Boolean contract: it reports the checked
 `typed-exp` artifact and its encoded weak-head Exp observation without a
-Pair-specific host decoder.
+Pair-specific host decoder. The source-authored `fixExp` helper also builds a
+diverging represented fixpoint; CI checks that runtime `--fuel` reports
+`E_GENERATED_RUNTIME_FUEL` after handler computation has finished.
 
 See [plan.md](plan.md) for the full research question, architecture options,
 implementation milestones, demos, regression tests, and decision gates.

@@ -102,6 +102,12 @@ container-specific host decoding.
 `generated-pair-observation.fw` returns a generated `Exp Pair` directly and
 checks the CLI's encoded weak-head observation in JSON. This observes the
 represented syntax artifact; it does not claim to decode a host Pair value.
+`generated-fix-lib.fw` builds the derived fixpoint term inside Fω using the
+typed `absNode`, `appNode`, `foldNode`, and `unfoldNode` constructors. Its
+`generated-divergent-result.fw` client represents `fix Bool identity`; running
+it with a small `--fuel` budget produces `E_GENERATED_RUNTIME_FUEL`, proving
+that fuel exhaustion happens while evaluating the generated artifact rather
+than while invoking the handler.
 
 For result types other than Church `Bool`, the CLI returns the weak-head
 observation as an encoded `Exp` term; it does not claim to decode or execute a
@@ -109,10 +115,9 @@ host runtime value. In this mode, the CLI reports the typed-Exp artifact and
 rejects `--emit-core`, since no ordinary core AST was produced. The compiler
 still constructs and typechecks an unreachable core placeholder for the
 legacy contextual result record; it is never reported or evaluated. This is a
-transition step, not the full #66 acceptance gate: ordinary consumers for
- arbitrary result observation, generated-only open contexts with non-Bool
-results, distinct fuel diagnostics, and complete output accounting remain
-open.
+transition step, not the full #66 acceptance gate: arbitrary host-value
+observation, generated-only open contexts with non-Bool results,
+malformed-result diagnostics, and complete output accounting remain open.
 
 ## Separate expansion and execution budgets
 

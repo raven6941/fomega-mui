@@ -164,6 +164,15 @@ grep -Fq '"result":"(Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))"' "$tm
 "$root/bootstrap" --json "$root/examples/modules/generated-pair-observation.fw" >"$tmp/generated-pair-observation.json"
 grep -Fq '"artifact":"typed-exp"' "$tmp/generated-pair-observation.json"
 grep -Fq '"result":"(fold (type-lambda' "$tmp/generated-pair-observation.json"
+if "$root/bootstrap" --json --fuel 100 \
+    "$root/examples/modules/generated-divergent-result.fw" \
+    >"$tmp/generated-divergence.json" 2>"$tmp/generated-divergence.err"; then
+  echo 'diverging generated fixpoint unexpectedly returned' >&2
+  exit 1
+fi
+grep -Fq '"code":"E_GENERATED_RUNTIME_FUEL"' "$tmp/generated-divergence.err"
+grep -Fq '"phase":"generated artifact evaluation"' "$tmp/generated-divergence.err"
+grep -Fq '"limit":100' "$tmp/generated-divergence.err"
 "$root/bootstrap" --json "$root/examples/modules/generated-list-observer.fw" >"$tmp/generated-list-observer.json"
 grep -Fq '"artifact":"typed-exp"' "$tmp/generated-list-observer.json"
 grep -Fq '"result":"(Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/generated-list-observer.json"
