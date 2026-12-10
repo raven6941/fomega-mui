@@ -15,6 +15,8 @@ type compilation_limits = {
   surface_substitution_nodes : int;
   generated_core_nodes : int;
   output_bytes : int;
+  checker_work : int;
+  normalization_work : int;
 }
 type compilation_usage = {
   limits : compilation_limits;
@@ -22,6 +24,9 @@ type compilation_usage = {
   mutable module_visits : int;
   mutable surface_substitution_nodes : int;
   mutable generated_core_nodes : int;
+  mutable checker_work : int;
+  mutable normalization_work : int;
+  mutable source : string;
   source_cache : (string, string) Hashtbl.t;
 }
 
@@ -60,6 +65,45 @@ type session = {
     int -> string -> ty option -> expr -> term * ty * bool;
 }
 
+let charge_calculus_work session phase =
+  match session.compilation_usage with
+  | None -> ()
+  | Some usage ->
+      let count, limit, code, phase_name = match phase with
+        | `Checker -> usage.checker_work, usage.limits.checker_work,
+            "E_CHECKER_LIMIT", "checker work"
+        | `Normalization -> usage.normalization_work,
+            usage.limits.normalization_work, "E_NORMALIZATION_LIMIT",
+            "normalization/equality work" in
+      let attempted = count + 1 in
+      if attempted > limit then
+        raise (Compilation_limit_exhausted {
+          phase = phase_name; code; limit; consumed = attempted; source = usage.source
+        });
+      (match phase with
+       | `Checker -> usage.checker_work <- attempted
+       | `Normalization -> usage.normalization_work <- attempted)
+
+let calculus_meter session = {
+  Calculus.charge_checker = (fun () -> charge_calculus_work session `Checker);
+  charge_normalization = (fun () -> charge_calculus_work session `Normalization);
+}
+
+let type_equal_for_session session =
+  Calculus.type_equal ~meter:(calculus_meter session)
+let kind_of_for_session session =
+  Calculus.kind_of ~meter:(calculus_meter session)
+let normalize_for_session session =
+  Calculus.normalize ~meter:(calculus_meter session)
+let type_of_for_session session ?origin_map =
+  Calculus.type_of ~meter:(calculus_meter session) ?origin_map
+let check_for_session session ?origin_map =
+  Calculus.check ~meter:(calculus_meter session) ?origin_map
+let quote_exp_for_session session term =
+  quote_exp ~meter:(calculus_meter session) term
+let quotation_alpha_equal_for_session session left right =
+  quotation_alpha_equal ~meter:(calculus_meter session) left right
+
 let contextual_extension_runner :
   (session -> fuel:int -> expected_type:ty option -> label:string ->
    kind_context:Calculus.kctx -> term_context:Calculus.tctx ->
@@ -88,10 +132,12 @@ type contextual_result = {
   used_surface_extension : bool;
 }
 
-let new_session ?source_origins ?(source_byte_limit = 64 * 1024 * 1024)
+let new_session ?source_origins ?(resource_source = "<compilation>")
+    ?(source_byte_limit = 64 * 1024 * 1024)
     ?(module_visit_limit = 10_000)
     ?(substitution_limit = 1_000_000) ?(generated_node_limit = 1_000_000)
-    ?(output_byte_limit = 16 * 1024 * 1024) () = {
+    ?(output_byte_limit = 16 * 1024 * 1024) ?(checker_work_limit = 50_000_000)
+    ?(normalization_work_limit = 50_000_000) () = {
   extension_registry = [];
   surface_extension_registry = [];
   expansion_budget = None;
@@ -100,9 +146,11 @@ let new_session ?source_origins ?(source_byte_limit = 64 * 1024 * 1024)
   compilation_usage = Some {
     limits = { source_bytes = source_byte_limit; module_visits = module_visit_limit;
       surface_substitution_nodes = substitution_limit;
-      generated_core_nodes = generated_node_limit; output_bytes = output_byte_limit };
+      generated_core_nodes = generated_node_limit; output_bytes = output_byte_limit;
+      checker_work = checker_work_limit; normalization_work = normalization_work_limit };
     source_bytes = 0; module_visits = 0; surface_substitution_nodes = 0;
     generated_core_nodes = 0;
+    checker_work = 0; normalization_work = 0; source = resource_source;
     source_cache = Hashtbl.create 16 };
   legacy_forms_enabled = true;
   compile_closed_runner = (fun _ _ _ _ ->
@@ -245,7 +293,7 @@ let register_object_syntax session ~name ~arguments ~type_parameters
           let ty = (try Parser.ty syntax with Failure message -> failwith
               (label ^ ": invalid type argument " ^ placeholder ^ ": " ^ message))
             |> resolve_type in
-          let actual_kind = try Calculus.kind_of kind_context ty with Calculus.Error message ->
+          let actual_kind = try kind_of_for_session session kind_context ty with Calculus.Error message ->
             failwith (label ^ ": invalid type argument " ^ placeholder ^ ": " ^ message) in
           if actual_kind <> kind then
             failwith (label ^ ": type argument " ^ placeholder ^ " has kind " ^
@@ -263,7 +311,7 @@ let register_object_syntax session ~name ~arguments ~type_parameters
               let term, ty, representation = compile_operand ~kind_context ~term_context
                   ~representation_context ~resolve_type
                   ~expected_type:(Some operand_type) operand in
-              if not (Calculus.type_equal ty operand_type) then
+              if not (type_equal_for_session session ty operand_type) then
                 failwith (label ^ ": object syntax operand has type " ^
                   string_of_ty ty ^ ", expected " ^ string_of_ty operand_type);
               term, representation
@@ -281,7 +329,7 @@ let register_object_syntax session ~name ~arguments ~type_parameters
               let term, ty, representation = compile_operand ~kind_context ~term_context
                   ~representation_context ~resolve_type
                   ~expected_type:(Some binding_type) lambda in
-              if not (Calculus.type_equal ty binding_type) then
+              if not (type_equal_for_session session ty binding_type) then
                 failwith (label ^ ": object syntax binding has type " ^
                   string_of_ty ty ^ ", expected " ^ string_of_ty binding_type);
               term, representation
@@ -294,7 +342,7 @@ let register_object_syntax session ~name ~arguments ~type_parameters
         let core_program, reference_type, _reference_representation =
           compile_operand ~kind_context ~term_context ~representation_context ~resolve_type
             ~expected_type:(Some result_type) core_syntax in
-        if not (Calculus.type_equal reference_type result_type) then
+        if not (type_equal_for_session session reference_type result_type) then
           failwith (label ^ ": object syntax reference has the wrong result type");
         let object_handler = List.fold_left (fun handler (_, argument_type) ->
           TyApp (handler, argument_type)) handler type_arguments in
@@ -313,7 +361,13 @@ let register_object_syntax session ~name ~arguments ~type_parameters
           typed_representation = Some represented_result }
     | _ -> failwith (label ^ ": malformed object syntax invocation for " ^ name))
 
-let verify_object_evaluation ~fuel label core_program result_type object_expansion =
+let verify_object_evaluation ?session ~fuel label core_program result_type object_expansion =
+  let quote term = match session with
+    | Some session -> quote_exp_for_session session term
+    | None -> quote_exp term in
+  let same left right = match session with
+    | Some session -> quotation_alpha_equal_for_session session left right
+    | None -> quotation_alpha_equal left right in
   let identity_type_operator = TLam ("Decoded", Star, TVar "Decoded") in
   let object_evaluation =
     TyApp (App (TyApp (weak_head, result_type), object_expansion),
@@ -327,10 +381,10 @@ let verify_object_evaluation ~fuel label core_program result_type object_expansi
       raise (Expansion_fuel_exhausted {
         phase = "object-language expansion"; limit = fuel; consumed = fuel })
   in
-  let expected = quote_exp host_evaluation
+  let expected = quote host_evaluation
       |> fun exp -> TyApp (exp, identity_type_operator)
       |> eval_expansion fuel in
-  if not (quotation_alpha_equal object_evaluation expected) then
+  if not (same object_evaluation expected) then
     failwith (label ^ ": object-language Exp evaluation disagrees with host weak-head evaluation")
 
 let parse_term session syntax =
@@ -347,8 +401,17 @@ let rec contains_surface_extension session = function
 (* Execute a Boolean-valued expansion through the object-language evaluator.
    This checked decoder intentionally covers only closed Church Booleans; all
    other result types still use the bootstrap's host-lowered core path. *)
-let execute_object_boolean ~fuel result_type object_expansion =
-  if not (Calculus.type_equal result_type bool_ty) then None
+let execute_object_boolean ?session ~fuel result_type object_expansion =
+  let type_equal = match session with
+    | Some session -> type_equal_for_session session
+    | None -> (fun left right -> Calculus.type_equal left right) in
+  let quote term = match session with
+    | Some session -> quote_exp_for_session session term
+    | None -> quote_exp term in
+  let quotation_equal left right = match session with
+    | Some session -> quotation_alpha_equal_for_session session left right
+    | None -> quotation_alpha_equal left right in
+  if not (type_equal result_type bool_ty) then None
   else
     let identity_type_operator = TLam ("Decoded", Star, TVar "Decoded") in
     let evaluated_representation =
@@ -358,13 +421,13 @@ let execute_object_boolean ~fuel result_type object_expansion =
       |> eval_expansion fuel
     in
     let represented_boolean value =
-      quote_exp (bool_term value)
+      quote (bool_term value)
       |> fun expression -> TyApp (expression, identity_type_operator)
       |> eval_expansion fuel
     in
-    if quotation_alpha_equal evaluated_representation (represented_boolean true)
+    if quotation_equal evaluated_representation (represented_boolean true)
     then Some (bool_term true)
-    else if quotation_alpha_equal evaluated_representation (represented_boolean false)
+    else if quotation_equal evaluated_representation (represented_boolean false)
     then Some (bool_term false)
     else failwith "object-language Boolean result was not a closed Church Boolean"
 
@@ -381,11 +444,11 @@ let expand_let session ?(fuel = 1_000_000) ?expected_type:_ label syntax =
   in
   let a = Parser.ty annotation in
   let rhs, rhs_ty, _ = compile_closed session ~fuel ~expected_type:a label rhs_syntax in
-  if not (Calculus.type_equal a rhs_ty) then
+  if not (type_equal_for_session session a rhs_ty) then
     failwith (label ^ ": annotation disagrees with rhs type");
   let check_host_application_body () =
     let body = parse_term session body_syntax in
-    ignore (Calculus.type_of ?origin_map:session.source_origins [] []
+    ignore (type_of_for_session session ?origin_map:session.source_origins [] []
       (App (Lam (binder, a, body), rhs)))
   in
   let b, continuation, core_body = match body_syntax with
@@ -394,12 +457,12 @@ let expand_let session ?(fuel = 1_000_000) ?expected_type:_ label syntax =
           Lam ("let-bound", pexp_ty (TVar "V") a, Var "let-bound")),
         Var binder
     | EList [EAtom "app"; EAtom fn; arg_syntax] when fn = binder ->
-        (match Calculus.normalize rhs_ty with
+        (match normalize_for_session session rhs_ty with
          | Arrow (arg_ty, result_ty) ->
              let arg, arg_actual, _ = compile_closed session ~fuel ~expected_type:arg_ty label arg_syntax in
-             if not (Calculus.type_equal arg_ty arg_actual) then
+             if not (type_equal_for_session session arg_ty arg_actual) then
                failwith (label ^ ": let body argument has the wrong type");
-             let arg_repr = quote_exp arg in
+             let arg_repr = quote_exp_for_session session arg in
              result_ty,
              TyLam ("V", kstarfun,
                Lam ("let-function", pexp_ty (TVar "V") a,
@@ -411,10 +474,10 @@ let expand_let session ?(fuel = 1_000_000) ?expected_type:_ label syntax =
     | EList [EAtom "lam"; EList [EAtom y; y_annotation];
         EList [EAtom "app"; EAtom fn; EAtom argument]]
       when fn = binder && argument = y ->
-        (match Calculus.normalize rhs_ty with
+        (match normalize_for_session session rhs_ty with
          | Arrow (arg_ty, result_ty) ->
              let y_ty = Parser.ty y_annotation in
-             if not (Calculus.type_equal y_ty arg_ty) then
+             if not (type_equal_for_session session y_ty arg_ty) then
                failwith (label ^ ": lambda parameter type disagrees with let function");
              Arrow (y_ty, result_ty),
              TyLam ("V", kstarfun,
@@ -438,23 +501,23 @@ let expand_let session ?(fuel = 1_000_000) ?expected_type:_ label syntax =
     | _ -> failwith (label ^ ": unsupported let body in this bootstrap bridge")
   in
   let host_expansion = App (Lam (binder, a, core_body), rhs) in
-  let rhs_repr = quote_exp rhs in
+  let rhs_repr = quote_exp_for_session session rhs in
   let object_syntax =
     apps (TyApp (TyApp (make_let_syntax, a), b)) [rhs_repr; continuation]
   in
   let object_expansion =
     App (TyApp (TyApp (expand_let_syntax, a), b), object_syntax)
   in
-  let object_type = Calculus.type_of ?origin_map:session.source_origins [] [] object_expansion in
-  if not (Calculus.type_equal object_type (exp_ty b)) then
+  let object_type = type_of_for_session session ?origin_map:session.source_origins [] [] object_expansion in
+  if not (type_equal_for_session session object_type (exp_ty b)) then
     failwith (label ^ ": object-language macro changed the result type");
-  let expected_repr = quote_exp host_expansion in
-  if not (quotation_alpha_equal
+  let expected_repr = quote_exp_for_session session host_expansion in
+  if not (quotation_alpha_equal_for_session session
       (eval_expansion ?budget:session.expansion_budget fuel object_expansion)
       (eval_expansion ?budget:session.expansion_budget fuel expected_repr)) then
     failwith (label ^ ": object-language expansion disagrees with host desugaring");
-  let actual_type = Calculus.type_of ?origin_map:session.source_origins [] [] host_expansion in
-  if not (Calculus.type_equal actual_type b) then
+  let actual_type = type_of_for_session session ?origin_map:session.source_origins [] [] host_expansion in
+  if not (type_equal_for_session session actual_type b) then
     failwith (label ^ ": host lowering has an unexpected result type");
   { form = "let"; core_program = host_expansion; result_type = b; object_expansion;
     typed_representation = None }
@@ -476,16 +539,16 @@ let try_expand_let session ?(fuel = 1_000_000) ?expected_type label syntax =
   | _ -> None
 
 let verified_result session ?(fuel = 1_000_000) label form core_program result_type object_expansion =
-  let object_type = Calculus.type_of ?origin_map:session.source_origins [] [] object_expansion in
-  if not (Calculus.type_equal object_type (exp_ty result_type)) then
+  let object_type = type_of_for_session session ?origin_map:session.source_origins [] [] object_expansion in
+  if not (type_equal_for_session session object_type (exp_ty result_type)) then
     failwith (label ^ ": object-language expansion changed its result type");
-  let expected = quote_exp core_program in
+  let expected = quote_exp_for_session session core_program in
   let actual_result = eval_expansion ?budget:session.expansion_budget fuel object_expansion in
   let expected_result = eval_expansion ?budget:session.expansion_budget fuel expected in
-  if not (quotation_alpha_equal actual_result expected_result) then
+  if not (quotation_alpha_equal_for_session session actual_result expected_result) then
     failwith (label ^ ": object-language expansion disagrees with explicit core");
-  let core_type = Calculus.type_of ?origin_map:session.source_origins [] [] core_program in
-  if not (Calculus.type_equal core_type result_type) then
+  let core_type = type_of_for_session session ?origin_map:session.source_origins [] [] core_program in
+  if not (type_equal_for_session session core_type result_type) then
     failwith (label ^ ": host lowering has an unexpected result type");
   { form; core_program; result_type; object_expansion; typed_representation = None }
 
@@ -498,13 +561,13 @@ let expand_if session ?(fuel = 1_000_000) ?expected_type label syntax =
   let compile_branch branch = compile_closed session ~fuel ?expected_type label branch in
   let yes, result_type, _ = compile_branch yes_syntax in
   let no, no_type, _ = compile_branch no_syntax in
-  if not (Calculus.type_equal condition_type bool_ty) then
+  if not (type_equal_for_session session condition_type bool_ty) then
     failwith (label ^ ": if condition must have type Bool");
-  if not (Calculus.type_equal result_type no_type) then
+  if not (type_equal_for_session session result_type no_type) then
     failwith (label ^ ": if branches must have the same type");
   let syntax_node =
     apps (TyApp (make_if_syntax, result_type))
-      [quote_exp condition; quote_exp yes; quote_exp no]
+      [quote_exp_for_session session condition; quote_exp_for_session session yes; quote_exp_for_session session no]
   in
   let object_expansion = App (TyApp (expand_if_syntax, result_type), syntax_node) in
   let core_program = App (App (TyApp (condition, result_type), yes), no) in
@@ -554,7 +617,7 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
   in
   let check_expected context inferred =
     match context.expected_type with
-    | Some expected when not (Calculus.type_equal inferred expected) ->
+    | Some expected when not (type_equal_for_session session inferred expected) ->
         raise (Expected_type_mismatch (inferred, expected))
     | Some _ -> inferred
     | None -> inferred
@@ -598,14 +661,14 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
          | Some result ->
              finish result.core_program result.result_type
                (Option.value result.typed_representation ~default:
-                 (quote_pexp_in_context ~kind_context:kctx v terms repr_env
+                 (quote_pexp_in_context ~meter:(calculus_meter session) ~kind_context:kctx v terms repr_env
                    result.core_program)) true
          | None -> failwith (context.label ^ ": registered syntax handler declined " ^ name))
     | EList [EAtom "tlam"; EList [EAtom name; kind_syntax]; body] ->
         let kind = Parser.kind kind_syntax in
         let expected_body = match context.expected_type with
           | Some expected ->
-              (match Calculus.normalize expected with
+              (match normalize_for_session session expected with
                | Forall (expected_name, expected_kind, expected_body)
                  when expected_kind = kind ->
                    Some (Calculus.subst_ty expected_name (TVar name) expected_body)
@@ -632,13 +695,13 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
              ": missing open representation for variable " ^ name))
     | EList [EAtom "lam"; EList [EAtom name; annotation]; body] ->
         let argument_ty = resolve annotation in
-        if Calculus.kind_of kctx argument_ty <> Star then
+        if kind_of_for_session session kctx argument_ty <> Star then
           failwith (context.label ^ ": lambda parameter type must have kind *");
         let expected_body = match context.expected_type with
           | Some expected ->
-              (match Calculus.normalize expected with
+              (match normalize_for_session session expected with
                | Arrow (domain, codomain)
-                 when Calculus.type_equal argument_ty domain -> Some codomain
+                 when type_equal_for_session session argument_ty domain -> Some codomain
                | Arrow _ -> failwith (context.label ^
                    ": lambda annotation disagrees with expected function domain")
                | _ -> None)
@@ -663,10 +726,10 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
           (try compile (child ~expected_type:(Some yes_ty) ()) no with
            | Expected_type_mismatch _ -> failwith
                (context.label ^ ": if branches must have the same type")) in
-        if not (Calculus.type_equal condition_ty bool_ty) then
+        if not (type_equal_for_session session condition_ty bool_ty) then
           failwith (context.label ^
             ": if condition: expected a Bool expression (if condition must have type Bool)");
-        if not (Calculus.type_equal yes_ty no_ty) then
+        if not (type_equal_for_session session yes_ty no_ty) then
           failwith (context.label ^ ": if branches must have the same type");
         let core = App (App (TyApp (condition_core, yes_ty), yes_core), no_core) in
         let represented = apps (tyapps if_pexp [yes_ty; v])
@@ -678,10 +741,10 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
           compile (child ()) condition in
         let body_core, body_ty, body_repr, body_expanded =
           compile (child ()) body in
-        if not (Calculus.type_equal condition_ty bool_ty) then
+        if not (type_equal_for_session session condition_ty bool_ty) then
           failwith (context.label ^
             ": when condition: expected a Bool expression (when condition must have type Bool)");
-        if not (Calculus.type_equal body_ty bool_ty) then
+        if not (type_equal_for_session session body_ty bool_ty) then
           failwith (context.label ^
             ": when body: expected a Bool expression (when body must have type Bool)");
         let core = App (App (TyApp (condition_core, bool_ty), body_core), bool_term false) in
@@ -690,13 +753,13 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
     | EList [EAtom "let"; EList [EAtom name; annotation; rhs]; body]
       when context.session.legacy_forms_enabled ->
         let binding_ty = resolve annotation in
-        if Calculus.kind_of kctx binding_ty <> Star then
+        if kind_of_for_session session kctx binding_ty <> Star then
           failwith (context.label ^ ": let annotation must have kind *");
         let rhs_core, rhs_ty, rhs_repr, _rhs_expanded =
           (try compile (child ~expected_type:(Some binding_ty) ()) rhs with
            | Expected_type_mismatch _ -> failwith
                (context.label ^ ": let annotation disagrees with rhs type")) in
-        if not (Calculus.type_equal binding_ty rhs_ty) then
+        if not (type_equal_for_session session binding_ty rhs_ty) then
           failwith (context.label ^ ": let annotation disagrees with rhs type");
         let inner_terms = (name, binding_ty) :: terms in
         let object_name = fresh_object_name { context with term_context = inner_terms } in
@@ -712,15 +775,15 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
     | EList [EAtom "app"; fn; arg] ->
         let fn_core, fn_ty, fn_repr, fn_expanded =
           compile (child ()) fn in
-        (match Calculus.normalize fn_ty with
+        (match normalize_for_session session fn_ty with
          | Arrow (domain, codomain) ->
              let arg_core, arg_ty, arg_repr, arg_expanded =
                (try compile (child ~expected_type:(Some domain) ()) arg with
                 | Expected_type_mismatch (actual, expected) ->
                     failwith (context.label ^ ": function argument type mismatch: " ^
-                      string_of_ty (Calculus.normalize actual) ^ " vs " ^
-                      string_of_ty (Calculus.normalize expected))) in
-             if not (Calculus.type_equal domain arg_ty) then
+                      string_of_ty (normalize_for_session session actual) ^ " vs " ^
+                      string_of_ty (normalize_for_session session expected))) in
+             if not (type_equal_for_session session domain arg_ty) then
                failwith (context.label ^ ": application argument has type " ^
                  string_of_ty arg_ty ^ ", expected " ^ string_of_ty domain);
              finish (App (fn_core, arg_core)) codomain
@@ -730,9 +793,9 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
     | EList [EAtom "tapp"; fn; argument_ty_syntax] ->
         let argument_ty = resolve argument_ty_syntax in
         let fn_core, fn_ty, fn_repr, fn_expanded = compile (child ()) fn in
-        (match Calculus.normalize fn_ty with
+        (match normalize_for_session session fn_ty with
          | Forall (name, kind, body_ty) ->
-             if Calculus.kind_of kctx argument_ty <> kind then
+             if kind_of_for_session session kctx argument_ty <> kind then
                failwith (context.label ^
                  ": type application argument has the wrong kind for quantified binder");
              let result_ty = Calculus.subst_ty name argument_ty body_ty in
@@ -743,45 +806,45 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
          | _ -> failwith (context.label ^ ": type application function is not polymorphic"))
     | EList [EAtom "fold"; family_syntax; index_syntax; payload] ->
         let family = resolve family_syntax and index = resolve index_syntax in
-        if Calculus.kind_of kctx family <> kmuop ||
-           Calculus.kind_of kctx index <> Star then
+        if kind_of_for_session session kctx family <> kmuop ||
+           kind_of_for_session session kctx index <> Star then
           failwith (context.label ^ ": fold expects a recursive family and a type index");
         let expected_payload = mu_unfolded family index in
         let payload_core, payload_ty, payload_repr, payload_expanded =
           (try compile (child ~expected_type:(Some expected_payload) ()) payload with
            | Expected_type_mismatch _ -> failwith
                (context.label ^ ": fold payload type mismatch")) in
-        if not (Calculus.type_equal payload_ty expected_payload) then
+        if not (type_equal_for_session session payload_ty expected_payload) then
           failwith (context.label ^ ": fold payload has the wrong unfolded type");
         finish (Fold (family, index, payload_core)) (TMu (family, index))
           (make_fold v family index payload_repr) payload_expanded
     | EList [EAtom "unfold"; family_syntax; index_syntax; payload] ->
         let family = resolve family_syntax and index = resolve index_syntax in
-        if Calculus.kind_of kctx family <> kmuop ||
-           Calculus.kind_of kctx index <> Star then
+        if kind_of_for_session session kctx family <> kmuop ||
+           kind_of_for_session session kctx index <> Star then
           failwith (context.label ^ ": unfold expects a recursive family and a type index");
         let payload_core, payload_ty, payload_repr, payload_expanded =
           (try compile (child ~expected_type:(Some (TMu (family, index))) ()) payload with
            | Expected_type_mismatch _ -> failwith
                (context.label ^ ": unfold expects a value of the corresponding recursive type")) in
-        if not (Calculus.type_equal payload_ty (TMu (family, index))) then
+        if not (type_equal_for_session session payload_ty (TMu (family, index))) then
           failwith (context.label ^ ": unfold expects a value of the corresponding recursive type");
         finish (Unfold (family, index, payload_core))
           (mu_unfolded family index) (make_unfold v family index payload_repr)
           payload_expanded
     | EList [EAtom "fix"; annotation; fn] ->
         let recursive_type = resolve annotation in
-        if Calculus.kind_of kctx recursive_type <> Star then
+        if kind_of_for_session session kctx recursive_type <> Star then
           failwith (context.label ^ ": fix annotation must have kind *");
         let function_type = Arrow (recursive_type, recursive_type) in
         let fn_core, fn_ty, _fn_repr, fn_expanded =
           (try compile (child ~expected_type:(Some function_type) ()) fn with
            | Expected_type_mismatch _ -> failwith
                (context.label ^ ": fix function has the wrong type")) in
-        if not (Calculus.type_equal fn_ty function_type) then
+        if not (type_equal_for_session session fn_ty function_type) then
           failwith (context.label ^ ": fix function has the wrong type");
         let core = Parser.fix_term recursive_type fn_core in
-        let represented = quote_pexp_in_context ~kind_context:kctx v
+        let represented = quote_pexp_in_context ~meter:(calculus_meter session) ~kind_context:kctx v
             terms repr_env core in
         finish core recursive_type represented fn_expanded
     | _ ->
@@ -826,7 +889,7 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
            | Some result ->
                let representation = match result.typed_representation with
                  | Some represented -> represented
-                 | None -> quote_pexp_in_context ~kind_context:kctx v
+                 | None -> quote_pexp_in_context ~meter:(calculus_meter session) ~kind_context:kctx v
                      terms repr_env result.core_program in
                finish result.core_program result.result_type representation true
            | None -> failwith (context.label ^
@@ -838,13 +901,13 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
           in
           let core = resolve_core_types context.resolve_type context.session.source_origins core in
           let result_ty = match context.expected_type with
-            | None -> Calculus.type_of ?origin_map:context.session.source_origins kctx terms core
+            | None -> type_of_for_session session ?origin_map:context.session.source_origins kctx terms core
             | Some expected ->
-                Calculus.check ?origin_map:context.session.source_origins kctx terms core expected;
+                check_for_session session ?origin_map:context.session.source_origins kctx terms core expected;
                 expected
           in
           finish core result_ty
-            (quote_pexp_in_context ~kind_context:kctx v terms repr_env core) false)
+            (quote_pexp_in_context ~meter:(calculus_meter session) ~kind_context:kctx v terms repr_env core) false)
     with Calculus.Error message ->
       (match context.session.source_origins with
        | Some origins ->
@@ -857,18 +920,18 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
     try compile context syntax with
     | Expected_type_mismatch (inferred, expected) ->
         failwith (label ^ ": inferred type " ^
-          string_of_ty (Calculus.normalize inferred) ^ ", expected " ^
-          string_of_ty (Calculus.normalize expected))
+          string_of_ty (normalize_for_session session inferred) ^ ", expected " ^
+          string_of_ty (normalize_for_session session expected))
   in
-  Calculus.check ?origin_map:session.source_origins kind_context term_context
+  check_for_session session ?origin_map:session.source_origins kind_context term_context
     root_core root_ty;
   let object_expansion = if representation then
       Some (TyLam ("OpenSurfaceV", kstarfun, root_repr)) else None in
   Option.iter (fun _ ->
-    Calculus.check ?origin_map:session.source_origins
+    check_for_session session ?origin_map:session.source_origins
       (("OpenSurfaceV", kstarfun) :: kind_context) term_context
       root_repr (pexp_ty v root_ty);
-    Calculus.check ?origin_map:session.source_origins kind_context term_context
+    check_for_session session ?origin_map:session.source_origins kind_context term_context
       (Option.get object_expansion) (exp_ty root_ty)) object_expansion;
   { form = "contextual"; core_program = root_core; result_type = root_ty;
     typed_representation = (if representation then Some root_repr else None);
@@ -899,38 +962,38 @@ let expand_when session ?(fuel = 1_000_000) label syntax =
   in
   let condition, condition_type, _ = compile_closed session ~fuel label condition_syntax in
   let body, body_type, _ = compile_closed session ~fuel label body_syntax in
-  if not (Calculus.type_equal condition_type bool_ty) then
+  if not (type_equal_for_session session condition_type bool_ty) then
     failwith (label ^ ": when condition must have type Bool");
-  if not (Calculus.type_equal body_type bool_ty) then
+  if not (type_equal_for_session session body_type bool_ty) then
     failwith (label ^ ": when body must have type Bool");
-  let object_expansion = apps when_expander [quote_exp condition; quote_exp body] in
+  let object_expansion = apps when_expander [quote_exp_for_session session condition; quote_exp_for_session session body] in
   let core_program = App (App (TyApp (condition, bool_ty), body), bool_term false) in
   verified_result session ~fuel label "when" core_program bool_ty object_expansion
 
 let validate_extension_output session ~fuel label
     (result : verified_expansion) : verified_expansion =
-  let object_type = Calculus.type_of ?origin_map:session.source_origins [] [] result.object_expansion in
-  if not (Calculus.type_equal object_type (exp_ty result.result_type)) then
+  let object_type = type_of_for_session session ?origin_map:session.source_origins [] [] result.object_expansion in
+  if not (type_equal_for_session session object_type (exp_ty result.result_type)) then
     failwith (label ^ ": extension result is not an Exp at its declared type");
-  let core_type = Calculus.type_of ?origin_map:session.source_origins [] [] result.core_program in
-  if not (Calculus.type_equal core_type result.result_type) then
+  let core_type = type_of_for_session session ?origin_map:session.source_origins [] [] result.core_program in
+  if not (type_equal_for_session session core_type result.result_type) then
     failwith (label ^ ": extension core program does not have its declared type");
-  let expected = quote_exp result.core_program in
-  if not (quotation_alpha_equal
+  let expected = quote_exp_for_session session result.core_program in
+  if not (quotation_alpha_equal_for_session session
       (eval_expansion ?budget:session.expansion_budget fuel result.object_expansion)
       (eval_expansion ?budget:session.expansion_budget fuel expected)) then
     failwith (label ^ ": extension Exp disagrees with its checked core program");
   result
 
-let check_expected_type ?origin_map label expected_type
+let check_expected_type session ?origin_map label expected_type
     (result : verified_expansion) =
   match expected_type with
   | None -> ()
   | Some expected ->
-      (try Calculus.check ?origin_map [] [] result.core_program expected with
+      (try check_for_session session ?origin_map [] [] result.core_program expected with
        | Calculus.Error message ->
            failwith (label ^ ": extension result does not satisfy expected type: " ^ message));
-      if not (Calculus.type_equal result.result_type expected) then
+      if not (type_equal_for_session session result.result_type expected) then
         failwith (label ^ ": extension result declares a type different from the expected type")
 
 let try_expand session ?(fuel = 1_000_000) ?expected_type label syntax
@@ -950,7 +1013,7 @@ let try_expand session ?(fuel = 1_000_000) ?expected_type label syntax
        | Some handler ->
            Option.map (fun result ->
              let result = validate_extension_output session ~fuel label result in
-             check_expected_type ?origin_map:session.source_origins label expected_type result;
+             check_expected_type session ?origin_map:session.source_origins label expected_type result;
              result)
            (handler ~fuel ~label ~expected_type ~kind_context:[] ~term_context:[]
              ~representation_context:[] ~resolve_type:Fun.id compile_operand syntax))
@@ -1006,11 +1069,13 @@ let compile_contextual session ?(fuel = 1_000_000) ?expected_type
        | None -> failwith (label ^ ": extension has no checked representation"));
     result)
 
-let create_session ?source_origins ?source_byte_limit ?module_visit_limit
+let create_session ?source_origins ?resource_source ?source_byte_limit ?module_visit_limit
     ?substitution_limit ?generated_node_limit ?output_byte_limit
+    ?checker_work_limit ?normalization_work_limit
     ?(legacy_forms_enabled=true) () =
-  let session = new_session ?source_origins ?source_byte_limit ?module_visit_limit
-      ?substitution_limit ?generated_node_limit ?output_byte_limit () in
+  let session = new_session ?source_origins ?resource_source ?source_byte_limit ?module_visit_limit
+      ?substitution_limit ?generated_node_limit ?output_byte_limit
+      ?checker_work_limit ?normalization_work_limit () in
   session.legacy_forms_enabled <- legacy_forms_enabled;
   session.compile_closed_runner <- compile_closed_impl session;
   session
@@ -1018,6 +1083,11 @@ let create_session ?source_origins ?source_byte_limit ?module_visit_limit
 let canonical_source_key path =
   try Unix.realpath path with Unix.Unix_error _ ->
     if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path else path
+
+let set_resource_source session path =
+  match session.compilation_usage with
+  | None -> ()
+  | Some usage -> usage.source <- canonical_source_key path
 
 let read_source_file session path =
   let source = canonical_source_key path in
@@ -1135,4 +1205,6 @@ let compilation_usage_snapshot session =
       "source_bytes", usage.source_bytes;
       "module_visits", usage.module_visits;
       "surface_substitution_nodes", usage.surface_substitution_nodes;
-      "generated_core_nodes", usage.generated_core_nodes ]
+      "generated_core_nodes", usage.generated_core_nodes;
+      "checker_work", usage.checker_work;
+      "normalization_work", usage.normalization_work ]

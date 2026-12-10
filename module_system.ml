@@ -685,6 +685,7 @@ let expand_recursive_data_form path name parameter_forms constructor_forms =
 
 let rec load_internal stack path source_origins expansion_session =
   let path = canonical_module_path path in
+  Surface_expansion.set_resource_source expansion_session path;
   if List.mem path stack then fail path "cyclic module import";
   Surface_expansion.charge_module_visit expansion_session ~source:path;
   let located =
@@ -740,13 +741,13 @@ let rec load_internal stack path source_origins expansion_session =
     | Some (existing : type_definition)
       when deduplicate_import && existing.type_source_path = definition.type_source_path
         && existing.kind = definition.kind
-        && Calculus.type_equal existing.body definition.body -> ()
+        && Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session) existing.body definition.body -> ()
     | Some _ -> fail path ("duplicate type declaration " ^ definition.type_name)
     | None ->
         if List.exists (fun existing -> existing.name = definition.type_name) !definitions then
           fail path ("type and term declarations share the name " ^ definition.type_name);
         (try
-           if Calculus.kind_of [] definition.body <> definition.kind then
+           if Calculus.kind_of ~meter:(Surface_expansion.calculus_meter expansion_session) [] definition.body <> definition.kind then
              fail path ("type declaration kind mismatch: " ^ definition.type_name)
          with Calculus.Error message -> fail path ("type declaration " ^ definition.type_name ^ ": " ^ message));
         type_definitions := !type_definitions @ [definition]
@@ -756,7 +757,7 @@ let rec load_internal stack path source_origins expansion_session =
     match List.find_opt (fun existing -> existing.name = definition.name) !definitions with
     | Some (existing : definition)
       when deduplicate_import && existing.definition_source_path = definition.definition_source_path
-        && Calculus.type_equal existing.ty definition.ty
+        && Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session) existing.ty definition.ty
         && existing.value = definition.value -> ()
     | Some _ -> fail path ("duplicate declaration " ^ definition.name)
     | None ->
@@ -764,9 +765,9 @@ let rec load_internal stack path source_origins expansion_session =
            if List.exists (fun existing -> existing.type_name = definition.name)
                !type_definitions then
              fail path ("type and term declarations share the name " ^ definition.name);
-           if Calculus.kind_of [] definition.ty <> Star then
+           if Calculus.kind_of ~meter:(Surface_expansion.calculus_meter expansion_session) [] definition.ty <> Star then
              fail path ("declaration type is not proper: " ^ definition.name);
-           Calculus.check ~origin_map:source_origins []
+           Calculus.check ~meter:(Surface_expansion.calculus_meter expansion_session) ~origin_map:source_origins []
              (if already_closed && Calculus.free_term_vars definition.value = []
               then [] else !context) definition.value definition.ty
          with
@@ -782,7 +783,7 @@ let rec load_internal stack path source_origins expansion_session =
             definition.value !runtime_values in
         if Calculus.free_term_vars expanded_value <> [] then
           fail path ("module substitution left free term variables in " ^ definition.name);
-        (try Calculus.check ~origin_map:source_origins [] [] expanded_value definition.ty with
+        (try Calculus.check ~meter:(Surface_expansion.calculus_meter expansion_session) ~origin_map:source_origins [] [] expanded_value definition.ty with
          | Calculus.Located_error (origin, message) ->
              raise (Module_error (Source_origin.string_of_origin origin ^
                ": module substitution changed the type of " ^ definition.name ^
@@ -847,7 +848,7 @@ let rec load_internal stack path source_origins expansion_session =
       type_source_path = source;
     } in
     let make_definition name value = {
-      name; ty = Calculus.type_of ~origin_map:source_origins [] [] value; value;
+      name; ty = Calculus.type_of ~meter:(Surface_expansion.calculus_meter expansion_session) ~origin_map:source_origins [] [] value; value;
       definition_source_path = source;
     } in
     List.iter (add_type_definition ~deduplicate_import:true)
@@ -855,8 +856,12 @@ let rec load_internal stack path source_origins expansion_session =
     List.iter (add_definition ~deduplicate_import:true)
       [make_definition "true" (Typed_exp.bool_term true);
        make_definition "false" (Typed_exp.bool_term false);
-       make_definition "trueExp" (Typed_exp.quote_exp (Typed_exp.bool_term true));
-       make_definition "falseExp" (Typed_exp.quote_exp (Typed_exp.bool_term false));
+       make_definition "trueExp" (Typed_exp.quote_exp
+         ~meter:(Surface_expansion.calculus_meter expansion_session)
+         (Typed_exp.bool_term true));
+       make_definition "falseExp" (Typed_exp.quote_exp
+         ~meter:(Surface_expansion.calculus_meter expansion_session)
+         (Typed_exp.bool_term false));
        make_definition "ifExp" Typed_exp.if_exp;
        make_definition "letExp" Typed_exp.let_exp_function]
   in
@@ -867,7 +872,7 @@ let rec load_internal stack path source_origins expansion_session =
       { type_name = name; kind; body; type_source_path = source }
     in
     let make_definition name value = {
-      name; ty = Calculus.type_of ~origin_map:source_origins [] [] value; value;
+      name; ty = Calculus.type_of ~meter:(Surface_expansion.calculus_meter expansion_session) ~origin_map:source_origins [] [] value; value;
       definition_source_path = source;
     } in
     List.iter (add_type_definition ~deduplicate_import:true)
@@ -1033,7 +1038,7 @@ let rec load_internal stack path source_origins expansion_session =
         in
         let exp_bool = Typed_exp.exp_ty Typed_exp.bool_ty in
         let handler_type = Arrow (exp_bool, Arrow (exp_bool, exp_bool)) in
-        if not (Calculus.type_equal handler.ty handler_type) then
+        if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session) handler.ty handler_type) then
           fail path ("object syntax handler " ^ handler_name ^
             " must have type (Exp Bool) -> (Exp Bool) -> (Exp Bool)");
         let argument_types = [Typed_exp.bool_ty; Typed_exp.bool_ty] in
@@ -1092,7 +1097,7 @@ let rec load_internal stack path source_origins expansion_session =
               saw_expression := true;
               let ty = (try Parser.ty type_syntax with Failure message -> fail path message)
                 |> expand_type !type_definitions in
-              (try if Calculus.kind_of !kind_context ty <> Star then
+              (try if Calculus.kind_of ~meter:(Surface_expansion.calculus_meter expansion_session) !kind_context ty <> Star then
                  fail path ("object syntax operand type " ^ placeholder ^
                    " is not of kind *")
                with Calculus.Error message -> fail path message);
@@ -1107,7 +1112,7 @@ let rec load_internal stack path source_origins expansion_session =
               let parse_binding_type role syntax =
                 let ty = (try Parser.ty syntax with Failure message -> fail path message)
                   |> expand_type !type_definitions in
-                (try if Calculus.kind_of !kind_context ty <> Star then
+                (try if Calculus.kind_of ~meter:(Surface_expansion.calculus_meter expansion_session) !kind_context ty <> Star then
                    fail path ("object syntax binding " ^ role ^ " type must have kind *")
                  with Calculus.Error message -> fail path message);
                 ty
@@ -1137,7 +1142,7 @@ let rec load_internal stack path source_origins expansion_session =
             " descriptor placeholders must match the pattern in order");
         let result_type = (try Parser.ty result_syntax with Failure message -> fail path message)
           |> expand_type !type_definitions in
-        (try if Calculus.kind_of !kind_context result_type <> Star then
+        (try if Calculus.kind_of ~meter:(Surface_expansion.calculus_meter expansion_session) !kind_context result_type <> Star then
            fail path ("object syntax result type is not of kind *")
          with Calculus.Error message -> fail path message);
         let handler = match List.find_opt (fun definition ->
@@ -1159,7 +1164,7 @@ let rec load_internal stack path source_origins expansion_session =
             | `Bind (_, _, domain, codomain) ->
                 Arrow (exp_type (Arrow (domain, codomain)), rest))
             descriptors (exp_type result_type) in
-        if not (Calculus.type_equal handler.ty handler_type) then
+        if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session) handler.ty handler_type) then
           fail path ("object syntax handler " ^ handler_name ^ " must have type " ^
             string_of_ty handler_type);
         let source = { object_syntax_name = name; object_syntax_arguments = arguments;
@@ -1230,6 +1235,7 @@ let rec load_internal stack path source_origins expansion_session =
     | _ -> []
   in
   List.iter2 (fun form located_form ->
+    Surface_expansion.set_resource_source expansion_session path;
     current_form_span := Some located_form.Parser.span;
     current_form_located := Some located_form;
     (match form, located_form.Parser.node with
@@ -1258,12 +1264,14 @@ let load_file ?session path =
     | None -> Surface_expansion.create_session ~source_origins ()
   in
   expansion_session.Surface_expansion.source_origins <- Some source_origins;
+  Surface_expansion.set_resource_source expansion_session path;
   let loaded = load_internal [] path source_origins expansion_session in
   match loaded.main with
   | None -> loaded, None
   | Some main ->
       (try
-         let ty = Calculus.type_of ~origin_map:source_origins [] [] main in
+         Surface_expansion.set_resource_source expansion_session path;
+         let ty = Calculus.type_of ~meter:(Surface_expansion.calculus_meter expansion_session) ~origin_map:source_origins [] [] main in
          loaded, Some ty
        with
        | Calculus.Located_error (origin, message) ->

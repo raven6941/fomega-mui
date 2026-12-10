@@ -758,8 +758,11 @@ PR #115 adds `--generated-nodes` for the final checked term and normalized
 result type and `--output-bytes` for the complete successful stdout record.
 Both have exact-limit and one-under tests. These are post-compilation
 artifact/output limits and do not bound intermediate syntax, peak formatting
-memory, parser nesting/node count, checker work, normalization work, or total
-heap; those ledger entries remain open.
+memory, parser nesting/node count, or total heap; checker/normalization work is
+now partially measured. PR #116 is in progress to add
+session-shared `--checker-fuel` and `--normalization-fuel` counters, with
+exact-limit/one-under checks for imported modules. The host typed-quotation and
+evaluator paths still need a complete metering audit before claiming #68 done.
 Templates have an explicit fresh-name marker for hygienic
 binder introduction when the author marks identifiers; CI checks a
 capture-sensitive example. Rule matching and substitution remain host-side,

@@ -6,6 +6,19 @@ let error s = raise (Error s)
 type kctx = (string * kind) list
 type tctx = (string * ty) list
 
+type resource_meter = {
+  charge_checker : unit -> unit;
+  charge_normalization : unit -> unit;
+}
+
+let charge_checker = function
+  | None -> ()
+  | Some meter -> meter.charge_checker ()
+
+let charge_normalization = function
+  | None -> ()
+  | Some meter -> meter.charge_normalization ()
+
 let star_to_star = KArrow (Star, Star)
 let mu_operator_kind = KArrow (star_to_star, KArrow (Star, Star))
 (* [TMuOp] is the family constructor [F ↦ λA. μ F A], so it accepts an
@@ -18,32 +31,34 @@ let typecase_kind =
   KArrow (star_to_star,
   KArrow (recursive_case_kind, KArrow (Star, Star)))))
 
-let rec kind_of ctx = function
+let rec kind_of ?meter ctx ty =
+  charge_checker meter;
+  match ty with
   | TVar x -> (try List.assoc x ctx with Not_found -> error ("unbound type variable " ^ x))
   | TMuOp -> mu_type_operator_kind
   | TTypecase -> typecase_kind
   | Arrow (a,b) ->
-      if kind_of ctx a = Star && kind_of ctx b = Star then Star else error "arrow expects proper types"
-  | Forall (x,k,t) -> if kind_of ((x,k)::ctx) t = Star then Star else error "forall body is not a proper type"
-  | TLam (x,k,t) -> KArrow (k, kind_of ((x,k)::ctx) t)
+      if kind_of ?meter ctx a = Star && kind_of ?meter ctx b = Star then Star else error "arrow expects proper types"
+  | Forall (x,k,t) -> if kind_of ?meter ((x,k)::ctx) t = Star then Star else error "forall body is not a proper type"
+  | TLam (x,k,t) -> KArrow (k, kind_of ?meter ((x,k)::ctx) t)
   | TMu (f,a) ->
-      if kind_of ctx f = mu_operator_kind && kind_of ctx a = Star then Star
+      if kind_of ?meter ctx f = mu_operator_kind && kind_of ?meter ctx a = Star then Star
       else error "mu expects a recursive type operator and a proper type"
   | Typecase (arr,out,inside,rec_case,t) ->
       let expected = [KArrow (Star,KArrow (Star,Star)); star_to_star; star_to_star; recursive_case_kind] in
-      List.iter2 (fun arg k -> let actual = kind_of ctx arg in if actual <> k then
+      List.iter2 (fun arg k -> let actual = kind_of ?meter ctx arg in if actual <> k then
         error ("Typecase handler has kind " ^ string_of_kind actual ^ ", expected " ^ string_of_kind k))
         [arr;out;inside;rec_case] expected;
-      if kind_of ctx t <> Star then error "Typecase expects a proper type";
+      if kind_of ?meter ctx t <> Star then error "Typecase expects a proper type";
       Star
-  | TApp (f,a) -> (match kind_of ctx f with
-      | KArrow (ka,kb) when kind_of ctx a = ka -> kb
+  | TApp (f,a) -> (match kind_of ?meter ctx f with
+      | KArrow (ka,kb) when kind_of ?meter ctx a = ka -> kb
       | KArrow _ -> error "type-level argument has the wrong kind"
       | _ -> error "type-level application expects a type operator")
 
-let validate_term_context kctx ctx =
+let validate_term_context ?meter kctx ctx =
   List.iter (fun (_,ty) ->
-    if kind_of kctx ty <> Star then error "term context contains a non-proper type"
+    if kind_of ?meter kctx ty <> Star then error "term context contains a non-proper type"
   ) ctx
 
 let rec free_ty_vars = function
@@ -73,53 +88,57 @@ let rec rename_ty_var old_name new_name = function
       rename_ty_var old_name new_name c, rename_ty_var old_name new_name d, rename_ty_var old_name new_name t)
   | TMuOp | TTypecase as t -> t
 
-let rec subst_ty x replacement = function
+let rec subst_ty ?meter x replacement ty =
+  charge_normalization meter;
+  match ty with
   | TVar y when x = y -> replacement
   | TVar _ as t -> t
-  | Arrow (a,b) -> Arrow (subst_ty x replacement a, subst_ty x replacement b)
+  | Arrow (a,b) -> Arrow (subst_ty ?meter x replacement a, subst_ty ?meter x replacement b)
   | Forall (y,k,t) when x <> y && List.mem y (free_ty_vars replacement) ->
       let y' = fresh_like y (free_ty_vars t @ free_ty_vars replacement @ [x]) in
-      Forall (y',k,subst_ty x replacement (rename_ty_var y y' t))
-  | Forall (y,k,t) when x <> y -> Forall (y,k,subst_ty x replacement t)
+      Forall (y',k,subst_ty ?meter x replacement (rename_ty_var y y' t))
+  | Forall (y,k,t) when x <> y -> Forall (y,k,subst_ty ?meter x replacement t)
   | Forall _ as t -> t
   | TLam (y,k,t) when x <> y && List.mem y (free_ty_vars replacement) ->
       let y' = fresh_like y (free_ty_vars t @ free_ty_vars replacement @ [x]) in
-      TLam (y',k,subst_ty x replacement (rename_ty_var y y' t))
-  | TLam (y,k,t) when x <> y -> TLam (y,k,subst_ty x replacement t)
+      TLam (y',k,subst_ty ?meter x replacement (rename_ty_var y y' t))
+  | TLam (y,k,t) when x <> y -> TLam (y,k,subst_ty ?meter x replacement t)
   | TLam _ as t -> t
-  | TApp (f,a) -> TApp (subst_ty x replacement f, subst_ty x replacement a)
-  | TMu (f,a) -> TMu (subst_ty x replacement f, subst_ty x replacement a)
-  | Typecase (a,b,c,d,t) -> Typecase (subst_ty x replacement a, subst_ty x replacement b,
-      subst_ty x replacement c, subst_ty x replacement d, subst_ty x replacement t)
+  | TApp (f,a) -> TApp (subst_ty ?meter x replacement f, subst_ty ?meter x replacement a)
+  | TMu (f,a) -> TMu (subst_ty ?meter x replacement f, subst_ty ?meter x replacement a)
+  | Typecase (a,b,c,d,t) -> Typecase (subst_ty ?meter x replacement a, subst_ty ?meter x replacement b,
+      subst_ty ?meter x replacement c, subst_ty ?meter x replacement d, subst_ty ?meter x replacement t)
   | TMuOp | TTypecase as t -> t
 
-let rec normalize = function
+let rec normalize ?meter ty =
+  charge_normalization meter;
+  match ty with
   | TVar _ as t -> t
-  | Arrow (a,b) -> Arrow (normalize a, normalize b)
-  | Forall (x,k,t) -> Forall (x,k,normalize t)
-  | TLam (x,k,t) -> TLam (x,k,normalize t)
+  | Arrow (a,b) -> Arrow (normalize ?meter a, normalize ?meter b)
+  | Forall (x,k,t) -> Forall (x,k,normalize ?meter t)
+  | TLam (x,k,t) -> TLam (x,k,normalize ?meter t)
   | TApp (f,a) ->
-      let f' = normalize f and a' = normalize a in
+      let f' = normalize ?meter f and a' = normalize ?meter a in
       (match f' with
-       | TLam (x,_,body) -> normalize (subst_ty x a' body)
+       | TLam (x,_,body) -> normalize ?meter (subst_ty ?meter x a' body)
        | TMuOp -> TApp (TMuOp,a')
-       | TApp (TMuOp,f') -> normalize (TMu (f',a'))
+       | TApp (TMuOp,f') -> normalize ?meter (TMu (f',a'))
        | TApp (TApp (TApp (TApp (TTypecase,arr),out),inside),rec_case) ->
-           normalize (Typecase (arr,out,inside,rec_case,a'))
+           normalize ?meter (Typecase (arr,out,inside,rec_case,a'))
        | _ -> TApp (f',a'))
-  | TMu (f,a) -> TMu (normalize f, normalize a)
+  | TMu (f,a) -> TMu (normalize ?meter f, normalize ?meter a)
   | Typecase (arr,out,inside,rec_case,t) ->
-      let arr' = normalize arr and out' = normalize out and inside' = normalize inside
-      and rec_case' = normalize rec_case and t' = normalize t in
+      let arr' = normalize ?meter arr and out' = normalize ?meter out and inside' = normalize ?meter inside
+      and rec_case' = normalize ?meter rec_case and t' = normalize ?meter t in
       (match t' with
-       | Arrow (a,b) -> normalize (TApp (TApp (arr',a),b))
+       | Arrow (a,b) -> normalize ?meter (TApp (TApp (arr',a),b))
        | Forall (x,k,body) ->
            let body',x' = if List.mem x (free_ty_vars inside') then
              let fresh = fresh_like x (free_ty_vars body @ free_ty_vars inside' @ [x]) in
              rename_ty_var x fresh body, fresh
            else body,x in
-           normalize (TApp (out',Forall (x',k,TApp (inside',body'))))
-       | TMu (f,a) -> normalize (TApp (TApp (rec_case',f),a))
+           normalize ?meter (TApp (out',Forall (x',k,TApp (inside',body'))))
+       | TMu (f,a) -> normalize ?meter (TApp (TApp (rec_case',f),a))
        | _ -> Typecase (arr',out',inside',rec_case',t'))
   | TMuOp | TTypecase as t -> t
 
@@ -132,22 +151,25 @@ let binder_depth name side env =
   in
   find 0 env
 
-let rec alpha_equal env a b = match a,b with
+let rec alpha_equal ?meter env a b =
+  charge_normalization meter;
+  match a,b with
   | TVar x,TVar y ->
       (match binder_depth x `Left env, binder_depth y `Right env with
        | Some left, Some right -> left = right
        | None, None -> x = y
        | _ -> false)
-  | Arrow (a1,a2),Arrow (b1,b2) | TApp (a1,a2),TApp (b1,b2) -> alpha_equal env a1 b1 && alpha_equal env a2 b2
-  | TMu (a1,a2),TMu (b1,b2) -> alpha_equal env a1 b1 && alpha_equal env a2 b2
+  | Arrow (a1,a2),Arrow (b1,b2) | TApp (a1,a2),TApp (b1,b2) -> alpha_equal ?meter env a1 b1 && alpha_equal ?meter env a2 b2
+  | TMu (a1,a2),TMu (b1,b2) -> alpha_equal ?meter env a1 b1 && alpha_equal ?meter env a2 b2
   | Typecase (a,b,c,d,t),Typecase (a',b',c',d',t') ->
-      List.for_all2 (alpha_equal env) [a;b;c;d;t] [a';b';c';d';t']
+      List.for_all2 (alpha_equal ?meter env) [a;b;c;d;t] [a';b';c';d';t']
   | TMuOp,TMuOp | TTypecase,TTypecase -> true
   | Forall (x,k,t),Forall (y,l,u) | TLam (x,k,t),TLam (y,l,u) ->
-      k = l && alpha_equal ((x,y)::env) t u
+      k = l && alpha_equal ?meter ((x,y)::env) t u
   | _ -> false
 
-let type_equal a b = alpha_equal [] (normalize a) (normalize b)
+let type_equal ?meter a b =
+  alpha_equal ?meter [] (normalize ?meter a) (normalize ?meter b)
 
 let unfold_mu_operator f a = TApp (TApp (f,TApp (TMuOp,f)),a)
 
@@ -178,9 +200,10 @@ let free_context_type_vars ctx =
   List.concat_map (fun (_,ty) -> free_ty_vars ty) ctx
   |> List.sort_uniq String.compare
 
-let type_of ?origin_map kctx ctx term =
-  validate_term_context kctx ctx;
+let type_of ?meter ?origin_map kctx ctx term =
+  validate_term_context ?meter kctx ctx;
   let rec infer kctx ctx expression =
+    charge_checker meter;
     try infer_node kctx ctx expression with
     | Error message ->
         (match origin_map with
@@ -192,14 +215,14 @@ let type_of ?origin_map kctx ctx term =
   and infer_node kctx ctx = function
     | Var x -> (try List.assoc x ctx with Not_found -> error ("unbound term variable " ^ x))
     | Lam (x, annotation, body) ->
-        if kind_of kctx annotation <> Star then error "lambda annotation is not a proper type";
+        if kind_of ?meter kctx annotation <> Star then error "lambda annotation is not a proper type";
         Arrow (annotation, infer kctx ((x,annotation)::ctx) body)
-    | App (f,a) -> (match normalize (infer kctx ctx f) with
+    | App (f,a) -> (match normalize ?meter (infer kctx ctx f) with
         | Arrow (domain,codomain) ->
             let actual = infer kctx ctx a in
-            if type_equal domain actual then codomain
-            else error ("function argument type mismatch: got " ^ string_of_ty (normalize actual)
-              ^ ", expected " ^ string_of_ty (normalize domain))
+            if type_equal ?meter domain actual then codomain
+            else error ("function argument type mismatch: got " ^ string_of_ty (normalize ?meter actual)
+              ^ ", expected " ^ string_of_ty (normalize ?meter domain))
         | _ -> error "application expects a function")
     | TyLam (x,k,body) ->
         let x', body =
@@ -210,26 +233,26 @@ let type_of ?origin_map kctx ctx term =
           else x, body
         in
         let body_type = infer ((x',k)::kctx) ctx body in
-        if kind_of ((x',k)::kctx) body_type <> Star then error "type abstraction body does not have a proper type";
+        if kind_of ?meter ((x',k)::kctx) body_type <> Star then error "type abstraction body does not have a proper type";
         Forall (x',k,body_type)
     | TyApp (f,a) ->
-        let arg_kind = kind_of kctx a in
-        (match normalize (infer kctx ctx f) with
-         | Forall (x,k,body) when arg_kind = k -> normalize (subst_ty x a body)
+        let arg_kind = kind_of ?meter kctx a in
+        (match normalize ?meter (infer kctx ctx f) with
+         | Forall (x,k,body) when arg_kind = k -> normalize ?meter (subst_ty ?meter x a body)
          | Forall _ -> error "term-level type application argument has the wrong kind"
          | _ -> error "type application expects a polymorphic term")
     | Fold (f,a,e) ->
-        if kind_of kctx f <> mu_operator_kind || kind_of kctx a <> Star then error "fold expects a recursive type and a proper index";
+        if kind_of ?meter kctx f <> mu_operator_kind || kind_of ?meter kctx a <> Star then error "fold expects a recursive type and a proper index";
         let recursive = TMu (f,a) in
         let unfolded = unfold_mu_operator f a in
         let actual = infer kctx ctx e in
-        if type_equal actual unfolded then recursive
-        else error ("fold payload type mismatch: got " ^ string_of_ty (normalize actual)
-          ^ ", expected " ^ string_of_ty (normalize unfolded))
+        if type_equal ?meter actual unfolded then recursive
+        else error ("fold payload type mismatch: got " ^ string_of_ty (normalize ?meter actual)
+          ^ ", expected " ^ string_of_ty (normalize ?meter unfolded))
     | Unfold (f,a,e) ->
-        if kind_of kctx f <> mu_operator_kind || kind_of kctx a <> Star then error "unfold expects a recursive type and a proper index";
+        if kind_of ?meter kctx f <> mu_operator_kind || kind_of ?meter kctx a <> Star then error "unfold expects a recursive type and a proper index";
         let actual = infer kctx ctx e in
-        if type_equal actual (TMu (f,a)) then unfold_mu_operator f a
+        if type_equal ?meter actual (TMu (f,a)) then unfold_mu_operator f a
         else error "unfold expects a value of the corresponding recursive type"
   in
   infer kctx ctx term
@@ -237,8 +260,9 @@ let type_of ?origin_map kctx ctx term =
 (* Bidirectional checking for introduction forms. Inference remains [type_of];
    callers provide the expected result type and this function checks binders
    and fold payloads under that expectation. *)
-let rec check ?origin_map kctx ctx term expected =
-  try check_node ?origin_map kctx ctx term expected with
+let rec check ?meter ?origin_map kctx ctx term expected =
+  charge_checker meter;
+  try check_node ?meter ?origin_map kctx ctx term expected with
   | Error message ->
       (match origin_map with
        | Some origins ->
@@ -247,16 +271,16 @@ let rec check ?origin_map kctx ctx term expected =
             | None -> raise (Error message))
        | None -> raise (Error message))
 
-and check_node ?origin_map kctx ctx term expected =
-  validate_term_context kctx ctx;
-  if kind_of kctx expected <> Star then error "expected type is not a proper type";
-  match term, normalize expected with
+and check_node ?meter ?origin_map kctx ctx term expected =
+  validate_term_context ?meter kctx ctx;
+  if kind_of ?meter kctx expected <> Star then error "expected type is not a proper type";
+  match term, normalize ?meter expected with
   | Lam (x, annotation, body), Arrow (domain, codomain) ->
-      if kind_of kctx annotation <> Star then error "lambda annotation is not a proper type";
-      if not (type_equal annotation domain) then
-        error ("lambda annotation mismatch: got " ^ string_of_ty (normalize annotation)
+      if kind_of ?meter kctx annotation <> Star then error "lambda annotation is not a proper type";
+      if not (type_equal ?meter annotation domain) then
+        error ("lambda annotation mismatch: got " ^ string_of_ty (normalize ?meter annotation)
           ^ ", expected " ^ string_of_ty domain);
-      check ?origin_map kctx ((x, domain) :: ctx) body codomain
+      check ?meter ?origin_map kctx ((x, domain) :: ctx) body codomain
   | TyLam (x, kind, body), Forall (expected_x, expected_kind, expected_body) ->
       if kind <> expected_kind then error "type abstraction kind mismatch";
       let expected_free =
@@ -265,16 +289,16 @@ and check_node ?origin_map kctx ctx term expected =
       let used = free_context_type_vars ctx @ expected_free @ List.map fst kctx in
       let x' = if List.mem x used then fresh_like x used else x in
       let body = if x = x' then body else rename_term_ty_var ?origin_map x x' body in
-      let body_expected = subst_ty expected_x (TVar x') expected_body in
-      check ?origin_map ((x', kind) :: kctx) ctx body body_expected
+      let body_expected = subst_ty ?meter expected_x (TVar x') expected_body in
+      check ?meter ?origin_map ((x', kind) :: kctx) ctx body body_expected
   | Fold (f, a, payload), TMu (expected_f, expected_a)
-      when type_equal f expected_f && type_equal a expected_a ->
-      check ?origin_map kctx ctx payload (unfold_mu_operator f a)
+      when type_equal ?meter f expected_f && type_equal ?meter a expected_a ->
+      check ?meter ?origin_map kctx ctx payload (unfold_mu_operator f a)
   | _ ->
-      let actual = type_of ?origin_map kctx ctx term in
-      if not (type_equal actual expected) then
-        error ("type mismatch: inferred " ^ string_of_ty (normalize actual)
-          ^ ", expected " ^ string_of_ty (normalize expected))
+      let actual = type_of ?meter ?origin_map kctx ctx term in
+      if not (type_equal ?meter actual expected) then
+        error ("type mismatch: inferred " ^ string_of_ty (normalize ?meter actual)
+          ^ ", expected " ^ string_of_ty (normalize ?meter expected))
 
 let rec free_term_vars = function
   | Var x -> [x]

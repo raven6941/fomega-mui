@@ -115,16 +115,24 @@ type. That output can be saved as a `.fw` term and passed back to `--check`.
 `--module-visits N` bounds module loads, including the root module and repeated
 import traversals (default 10,000). These limits report phase, observed work,
 configured limit, source path, and a stable error code. They do not bound
-parser nesting, syntax-node count, checker work, or total memory.
+parser nesting, syntax-node count, intermediate allocations, or total memory.
 `--substitution-fuel N` defaults to 1,000,000 and bounds surface-substitution
 node visits plus the core nodes copied into each replacement. Module
 definitions, syntax templates, and `main` share this counter. JSON success
 records include a `resources` object with source bytes, module visits, and
-substitution and generated-core nodes consumed. `--generated-nodes N` defaults
+substitution, generated-core, checker, and normalization/equality work consumed.
+`--generated-nodes N` defaults
 to 1,000,000 and caps the checked term plus its normalized result type before
 formatting. `--output-bytes N` defaults to 16,777,216 and caps bytes written to
 stdout, including the trailing newline. The output-byte check occurs after
 formatting, so it limits emitted output but not peak formatting memory.
+`--checker-fuel N` and `--normalization-fuel N` default to 50,000,000. Current
+typed-metaprogramming tests exceed 10 million checker visits, and recursive
+List examples exceed 10 million normalization visits.
+They are per-compilation counters shared across module loading and elaboration:
+the former counts kind-checker/type-checker rule visits, and the latter counts
+type-normalization, type-substitution, and type-equality visits. Their stable
+errors are `E_CHECKER_LIMIT` and `E_NORMALIZATION_LIMIT`.
 
 ```sh
 ./bootstrap --json --check --expansion-fuel 1000000 examples/if-true.fw
@@ -134,6 +142,7 @@ formatting, so it limits emitted output but not peak formatting memory.
 ./bootstrap --json --check --source-bytes 4096 --module-visits 32 examples/modules/main.fw
 ./bootstrap --json --check --substitution-fuel 100000 examples/modules/main.fw
 ./bootstrap --json --check --generated-nodes 100000 --output-bytes 1048576 examples/modules/main.fw
+./bootstrap --json --check --checker-fuel 1000000 --normalization-fuel 2000000 examples/modules/main.fw
 ```
 
 Malformed parenthesis errors report the input line and column. The parser now

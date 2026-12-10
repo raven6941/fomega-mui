@@ -114,6 +114,78 @@ assert output_error["phase"] == "output bytes"
 assert output_error["consumed"] == output_bytes
 assert output_error["limit"] == output_bytes - 1
 
+work_probe = invoke("--json", "--check", "--checker-fuel", "1000000",
+                    "--normalization-fuel", "1000000", "examples/identity.fw")
+assert work_probe.returncode == 0, work_probe.stderr
+work_usage = json.loads(work_probe.stdout)["resources"]
+checker_work = work_usage["checker_work"]
+normalization_work = work_usage["normalization_work"]
+exact_checker = invoke("--json", "--check", "--checker-fuel", str(checker_work),
+                       "examples/identity.fw")
+assert exact_checker.returncode == 0, exact_checker.stderr
+over_checker = invoke("--json", "--check", "--checker-fuel", str(checker_work - 1),
+                      "examples/identity.fw")
+assert over_checker.returncode == 1
+checker_error = json.loads(over_checker.stderr)
+assert checker_error["code"] == "E_CHECKER_LIMIT"
+assert checker_error["phase"] == "checker work"
+assert checker_error["consumed"] == checker_work
+assert checker_error["limit"] == checker_work - 1
+exact_normalization = invoke("--json", "--check", "--normalization-fuel",
+                             str(normalization_work), "examples/identity.fw")
+assert exact_normalization.returncode == 0, exact_normalization.stderr
+over_normalization = invoke("--json", "--check", "--normalization-fuel",
+                            str(normalization_work - 1), "examples/identity.fw")
+assert over_normalization.returncode == 1
+normalization_error = json.loads(over_normalization.stderr)
+assert normalization_error["code"] == "E_NORMALIZATION_LIMIT"
+assert normalization_error["phase"] == "normalization/equality work"
+assert normalization_error["consumed"] == normalization_work
+assert normalization_error["limit"] == normalization_work - 1
+
+module_work_probe = invoke("--json", "--check", "--checker-fuel", "10000000",
+                           "--normalization-fuel", "10000000",
+                           "examples/modules/main.fw")
+assert module_work_probe.returncode == 0, module_work_probe.stderr
+module_resources = json.loads(module_work_probe.stdout)["resources"]
+assert module_resources["module_visits"] > 1
+module_checker_work = module_resources["checker_work"]
+exact_module_checker = invoke("--json", "--check", "--checker-fuel",
+                              str(module_checker_work), "examples/modules/main.fw")
+assert exact_module_checker.returncode == 0, exact_module_checker.stderr
+over_module_checker = invoke("--json", "--check", "--checker-fuel",
+                             str(module_checker_work - 1), "examples/modules/main.fw")
+assert over_module_checker.returncode == 1
+module_checker_error = json.loads(over_module_checker.stderr)
+assert module_checker_error["code"] == "E_CHECKER_LIMIT"
+assert module_checker_error["consumed"] == module_checker_work
+module_normalization_work = module_resources["normalization_work"]
+exact_module_normalization = invoke("--json", "--check", "--normalization-fuel",
+                                    str(module_normalization_work),
+                                    "examples/modules/main.fw")
+assert exact_module_normalization.returncode == 0, exact_module_normalization.stderr
+over_module_normalization = invoke("--json", "--check", "--normalization-fuel",
+                                   str(module_normalization_work - 1),
+                                   "examples/modules/main.fw")
+assert over_module_normalization.returncode == 1
+module_normalization_error = json.loads(over_module_normalization.stderr)
+assert module_normalization_error["code"] == "E_NORMALIZATION_LIMIT"
+assert module_normalization_error["consumed"] == module_normalization_work
+
+checked_resources = json.loads(invoke("--json", "--check",
+                                      "examples/identity.fw").stdout)["resources"]
+run_record = invoke("--json", "--run", "examples/identity.fw")
+assert run_record.returncode == 0, run_record.stderr
+run_result = json.loads(run_record.stdout)
+assert run_result["resources"]["checker_work"] == checked_resources["checker_work"]
+assert run_result["resources"]["normalization_work"] == checked_resources["normalization_work"]
+limited_run = invoke("--json", "--run", "--checker-fuel", "0",
+                     "examples/identity.fw")
+assert limited_run.returncode == 1
+limited_run_error = json.loads(limited_run.stderr)
+assert limited_run_error["code"] == "E_CHECKER_LIMIT"
+assert "result" not in limited_run_error
+
 with tempfile.TemporaryDirectory() as directory:
     directory = Path(directory)
     source = directory / "identity.fw"
