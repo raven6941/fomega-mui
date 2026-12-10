@@ -244,8 +244,13 @@ restricted source shapes. Conditional examples and the module-authored
 `unless` handler package typed operands and invoke object-language expanders.
 The legacy `unless` protocol is restricted to closed Boolean arguments and
 checked against a host reference expansion. The v1 protocol also supports
-typed caller-context operands and one scoped binding form; general macro
-dispatch, multiple bindings and standard-library parity remain open.
+typed caller-context operands and one scoped binding form. CI checks standard
+`let`/`if`/`when` and user-defined handlers through the same protocol with the
+legacy adapters disabled, and composes imported binding/nonbinding handlers
+under term and type binders. A bounded context generator also places extension
+calls in module definitions and mains beneath nested term/type binders and
+applications, with independently specified Boolean observations; see
+`tests/generated_extension_contexts.ml`.
 The checker also exposes `Calculus.check` for introduction forms against an
 expected type; CI covers lambda, type-abstraction, and fold checking plus
 forged elaboration rejection in `tests/elaboration_test.ml`.

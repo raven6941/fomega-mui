@@ -2,7 +2,7 @@
 
 ## Current execution gate
 
-The active implementation order is tracked in GitHub issue [#62](https://github.com/raven6941/fomega-mui/issues/62). It supersedes the feature-by-feature milestone order below where they differ: complete #63 (kernel binding correctness) first; then #64 and #65 in dependency order, while the #66 design spike, #68 resource-ledger design, and independent #69 regressions proceed alongside them. #67 follows A–D; #70 is gated on E, F, and the relevant G checks. Do not treat additional demos or green CI for an out-of-order feature as completion of a capability gate.
+The active implementation order is tracked in GitHub issue [#62](https://github.com/raven6941/fomega-mui/issues/62). It supersedes the feature-by-feature milestone order below where they differ. A–E (#63–#67) are complete for their stated gates. F (#68) and G (#69) continue alongside H's preparation; H (#70) remains gated on their relevant exit checks. Do not treat additional demos or green CI for an out-of-order feature as completion of a capability gate.
 
 ## The top-level question
 
@@ -57,7 +57,7 @@ minimality or extensibility parity. Report those outcomes separately.
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds full reduction, and `--weak-head --fuel` bounds the opt-in weak-head strategy. PR #72 fixes the P0 nested-binder alpha-equivalence, type-abstraction capture, and cross-sort term-substitution cases; focused tests also check public contexts and post-substitution module closure/type. Rule correspondence and completeness against the artifact still need review. |
 | Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, recursive `List`, indexed `Expr A`, and a filter/map query pipeline are library terms. Host lowering supports non-recursive parameterized sums and restricted one-parameter recursive data with same-parameter recursion, checked μ aliases, constructors, and one-layer eliminators. CI exercises List and branching Tree with two recursive fields. Indexed data syntax and general user-defined declaration forms remain absent. |
-| Extensibility parity | Advancing experiment | [`docs/trusted-boundary.md`](docs/trusted-boundary.md) inventories the current kernel, host bridge, and module-loader responsibilities. `syntax-object/v1` checks expression/type operands in caller contexts and supports one scoped `(bind $name $body : A => B)` operand. CI checks `let-one` shadowing and rejects an ill-typed body/non-identifier binder; it also composes independently imported `let-one` and polymorphic `unless` in both nesting orders beneath term/type binders, returning polymorphic functions and checking Church-encoded List and Pair results. A helper-collision client puts `let-one-exp` and `unless-exp` in caller scope. [`standard-object-syntax.fw`](examples/modules/standard-object-syntax.fw) supplies explicit typed `let`, `if`, and `when` forms through the same v1 registry, with legacy adapters disabled in CI; its nested demo runs through the object-language Boolean evaluator. Paired ill-typed standard/user clients compare caller-context type diagnostics after removing source locations. PR #109 publishes the checked representation API as `builtin:typed-exp/v1`. `(generated-only)` provides reference-free root/nested Boolean execution and polymorphic generated-function application. Host descriptor parsing, typed seed generation, binder resolution, non-Boolean weak-head observation and source-authored migration remain. |
+| Extensibility parity | Advancing experiment | [`docs/trusted-boundary.md`](docs/trusted-boundary.md) inventories the current kernel, host bridge, and module-loader responsibilities. `syntax-object/v1` checks expression/type operands in caller contexts and supports one scoped `(bind $name $body : A => B)` operand. CI checks `let-one` shadowing and rejects an ill-typed body/non-identifier binder; it also composes independently imported `let-one` and polymorphic `unless` in both nesting orders beneath term/type binders, returning polymorphic functions and checking Church-encoded List and Pair results. A helper-collision client puts `let-one-exp` and `unless-exp` in caller scope. [`standard-object-syntax.fw`](examples/modules/standard-object-syntax.fw) supplies explicit typed `let`, `if`, and `when` forms through the same v1 registry, with legacy adapters disabled in CI; its nested demo runs through the object-language Boolean evaluator. Paired ill-typed standard/user clients compare caller-context type diagnostics after removing source locations. PR #109 publishes the checked representation API as `builtin:typed-exp/v1`. `(generated-only)` provides reference-free root/nested Boolean execution and polymorphic generated-function application. Host descriptor parsing, typed seed generation, binder resolution, and gradual source-authored migration remain. |
 | Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, `sizeExp`, `normalFormExp`, Church-encoded `LetSyntax`/`IfSyntax`, `when`, the module-authored `expand-unless`, and `let-one`'s handler run as Fω terms. The `(generated-only)` v1 path checks and evaluates reference-free typed `Exp` artifacts for Church `Bool`, at the root, nested under `if`, and inside an open term context; ordinary handlers also compose generated Pair and recursive List results through `typedApplyExp`, with only the final Bool observed by the host. Pair root and open-context demos return typed-Exp weak-head observations without decoding a host Pair value. A new under-binder demo uses `typedApplyExp` to construct a generated application of a bound function and returns its Pair result as an encoded observation. The host still parses descriptors and resolves binder identity. |
 | Compositionality | Early evidence | `when` and module-authored `expand-unless` compose the object-language `if` expander; `let-one` and v1 `unless` are independently imported and compose in both nesting orders under term/type binders. Cross-import clients check polymorphic function results, and separate clients check Church-encoded List and Pair results. Reference-free `generated-pair` and `generated-list` results compose with `generated-apply` and execute through `typedApplyExp`, with no container-specific host decoder. `standard-object-syntax.fw` declares `let`, `if`, and `when` through the public typed-handler path with legacy adapters disabled in CI. `list-map-lib.fw` and `list-filter-lib.fw` build on `foldList`, and `query-lib.fw` composes filtering and mapping as a runtime DSL. Caller/helper-name collisions and paired user/standard diagnostics are covered in CI; source migration and trusted-boundary questions remain. |
 | Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and recursive `Expr A` uses equality witnesses for Nat/Bool literals and addition. Object-language `sizeExp` folds over all seven represented term constructors; `normalFormExp` checks redexes at the root and recursively beneath binders. CI checks size parity across constructors, exact identity size, normal forms and nested redexes, type preservation, addition parity, rejection of an integer literal at `Expr Bool`, and rejection of a Boolean child passed to `Add`. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. PR #73 adds the initial independent locally nameless reference tests: bounded well-kinded types and checked term quotation across all seven constructors, including generated open contexts. PR #89 adds bounded term/type substitution comparisons against the nameless model and generated beta-step preservation checks. Broader typed generation and extension-composition coverage remain. The branch-by-branch Figure 13 correspondence is now recorded in
@@ -69,6 +69,14 @@ constructor cases under an open type context, including `TApp` beneath `TAbs`,
 as well as higher-kind quantifiers at `*→*` and `(*→*)→(*→*)`. This is bounded
 executable coverage, not a derivation object or proof of Theorem 3.5.1; broader
 theorem validation remains. |
+
+PR #126 adds a bounded source-context generator for a user extension. It places
+extension calls in module definitions and mains, alternates nested term and
+type binders with applications, and includes nested extension composition.
+Each generated module is checked by the production path, while expected
+Boolean observations are fixed by the test cases; no compiler change is needed
+for these combinations. This advances #69's composition work but is not yet an
+independent generated binding model or the unseen-extension exit test.
 
 PR #74 begins the source/scope substrate: `Parser.parse_located` retains
 end-exclusive spans for every parsed atom and list, and the module loader
@@ -90,14 +98,16 @@ resolved aliases in their annotations. PR #98 exercises the same shared
 definitions and `main`, checking expected-type delivery, alias resolution,
 and the object-evaluator result. The four-shape let bridge is no longer needed
 by compiler entry points, though its standalone research helper remains.
-The legacy closed-`Exp` callback remains a compatibility path. A subsequent
-increment moves the standard `let`, `if`, and `when` experiment through the
-module-authored typed-handler API; the rest of #67's parity matrix remains
-open. Issue #65 records the completed acceptance matrix.
+The legacy closed-`Exp` callback remains a compatibility path. PR #106 moves
+standard `let`, `if`, and `when` through the module-authored typed-handler API;
+the remaining #67 parity conditions are now recorded as complete in that
+issue. Issue #65 records the completed acceptance matrix.
 
-Work package #67's remaining parity acceptance is gated on #66/D. PR #99 records the shared typed object-syntax
-contract in [`docs/typed-syntax-protocol.md`](docs/typed-syntax-protocol.md).
-The proposed v1 starts in explicit check mode and defines typed expression,
+Work package #66/D is complete for the declared typed-Exp fragment (see the
+acceptance review in issue #66). Work package #67/E is complete for its shared
+handler/parity contract (see the issue acceptance review); its typed
+object-syntax contract is recorded in #99 and
+[`docs/typed-syntax-protocol.md`](docs/typed-syntax-protocol.md). The proposed v1 starts in explicit check mode and defines typed expression,
 kinded type-argument, and scoped binding operands. PR #100 begins the
 implementation: `syntax-object/v1` accepts leading kinded type descriptors
 and an ordered list of explicitly typed expression operands, derives and
@@ -123,8 +133,8 @@ witness types, constructors, eliminator, typed application, and inspection
 helpers as `builtin:typed-exp/v1`, with an ordinary module import demo. The
 generated seed terms are typechecked on import. Gradual source-authored
 migration, finer expansion diagnostics, and the remaining trusted-boundary
-questions are still open. Issue #67 remains
-authoritative for the full acceptance gate.
+questions are still open; these remain later extensibility work after #67's
+protocol gate.
 PR #75 moves the mutable surface registry into a fresh per-compilation session.
 PR #76 snapshots syntax definitions' visible term/type environments, resolves
 template helpers before inserting caller operands, and includes a macro-name
@@ -901,7 +911,7 @@ chain is reproducible from a documented seed.
    index and closedness. This bounded regression suite is not a proof of
    Theorem 3.5.1; an independent derivation representation and stronger
    completeness evidence remain open.
-3. **Partial; #66 selects typed consumers, with initial CLI integration.** The design
+3. **Completed for the declared typed-Exp fragment (#66).** The design
    comparison records why general host reification is blocked by higher-order
    abstraction bodies and why `Quotation.unquote` is not an `Exp` inverse.
    Keep generated `Exp` values as typed runtime artifacts and compose
@@ -925,9 +935,11 @@ chain is reproducible from a documented seed.
    diverging `fix Bool identity` artifact, whose runtime budget exhausts in the
    generated evaluator. A generated-only handler with a wrong Exp result index
    is rejected during module checking with `E_COMPILE`, before artifact
-   evaluation; arbitrary malformed structure inside a well-typed Exp value is
-   not validated by a host decoder. Complete execution accounting remains
-   open. Generated-only
+   evaluation; arbitrary semantics encoded by a well-typed Exp remain user
+   code, not host-decoded values. The #66 acceptance review in the issue
+   records these guarantees and limits. Runtime fold/unfold equality now uses
+   the shared normalization ledger; wider compilation-resource gaps remain
+   under #68. Generated-only
    `--emit-core` is rejected because
    there is no ordinary core AST. See
    [`docs/generated-execution-design.md`](docs/generated-execution-design.md).
