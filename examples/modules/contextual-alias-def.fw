@@ -1,0 +1,5 @@
+(module
+  (import "builtin:typed-exp")
+  (type Flag * Bool)
+  (def selected Flag (if true false true))
+  (main (if selected true false)))

@@ -59,6 +59,14 @@ grep -Fq 'verified typed Exp result against host lowering' "$tmp/if-under-lambda
 grep -Fq ': ((forall C:*. (C -> (C -> C))) -> (forall C:*. (C -> (C -> C))))' "$tmp/when-under-lambda.out"
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/when-under-lambda.out"
 
+"$root/bootstrap" --trace-expansion "$root/examples/modules/contextual-alias-main.fw" >"$tmp/contextual-alias-main.out"
+grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/contextual-alias-main.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/contextual-alias-main.out"
+
+"$root/bootstrap" --trace-expansion "$root/examples/modules/contextual-alias-def.fw" >"$tmp/contextual-alias-def.out"
+grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/contextual-alias-def.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/contextual-alias-def.out"
+
 "$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-if.fw" >"$tmp/nested-open-if.out"
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-if.out"
 "$root/bootstrap" --expansion-fuel 5000 --trace-expansion --check \
@@ -73,13 +81,13 @@ if "$root/bootstrap" --expansion-fuel 3000 --trace-expansion --check \
 fi
 grep -Fq 'expansion fuel exhausted after 3000/3000 term-node visits' \
   "$tmp/shared-expansion-fuel.err"
-if "$root/bootstrap" --expansion-fuel 20000 --trace-expansion --check \
+if "$root/bootstrap" --expansion-fuel 18000 --trace-expansion --check \
     "$root/examples/modules/object-unless-true.fw" >"$tmp/imported-expansion-fuel.out" \
     2>"$tmp/imported-expansion-fuel.err"; then
   echo 'imported object-language extension unexpectedly reset the compilation budget' >&2
   exit 1
 fi
-grep -Fq 'expansion fuel exhausted after 20000/20000 term-node visits' \
+grep -Fq 'expansion fuel exhausted after 18000/18000 term-node visits' \
   "$tmp/imported-expansion-fuel.err"
 "$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-when.fw" >"$tmp/nested-open-when.out"
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-when.out"

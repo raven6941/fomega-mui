@@ -12,7 +12,8 @@ the same kind and term checker before they are accepted.
 | Core AST and parser | Represent kinds, types, and terms; parse the core and a few derived forms | [`syntax.ml`](../syntax.ml), [`parser.ml`](../parser.ml) |
 | Kind and term checker | Check kinds, infer terms, and check introductions against expected types | [`calculus.ml`](../calculus.ml), especially `kind_of`, `type_of`, and `check` |
 | Module loader | Canonicalize existing import paths, provide the explicit `builtin:typed-exp` prelude, expand bounded syntax templates (including fresh-name markers), load fixed-signature object syntax declarations, lower `data`, and check declarations | [`module_system.ml`](../module_system.ml), [`module-syntax-templates.md`](module-syntax-templates.md), [`object-language-syntax-modules.md`](object-language-syntax-modules.md) |
-| Surface bridge | Dispatch registered host-OCaml callbacks and module-authored two-Boolean handlers; quote arguments, compile their reference forms, typecheck `Exp Bool`, and compare output to checked core | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml), [`object-language-syntax-modules.md`](object-language-syntax-modules.md), [`surface-extension-registry.md`](surface-extension-registry.md) |
+| Surface elaborator | Traverse core forms, derived `fix`, and `let`/`if`/`when` with explicit kind/term/representation contexts and expected types; resolve module aliases and create typed `Exp` representations | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml), [`surface-extension-registry.md`](surface-extension-registry.md) |
+| Closed surface bridge | Dispatch registered host callbacks and module-authored two-Boolean handlers; check the declared core type and `Exp A` index, then compare the object result to the core quotation | [`surface_expansion.ml`](../surface_expansion.ml), [`object-language-syntax-modules.md`](object-language-syntax-modules.md) |
 | Evaluators | Reduce accepted core programs using full or weak-head evaluation, optionally with fuel | [`calculus.ml`](../calculus.ml) |
 
 The checker now documents its named-AST binding invariants in
@@ -54,11 +55,11 @@ APIs, and evaluator behavior also affect the effective language.
 
 ## Extension permissions today
 
-The surface registry still routes the built-in `let`, `if`, and `when` callbacks
-plus extensions registered by OCaml code; the top-level `let` path recognizes
-four body shapes, and the recursive open bridge handles selected forms through
-core constructors beneath term and type binders. CI registers `choose` through
-this protocol and rejects an object/core mismatch. Modules can declare and
+The context-aware elaborator handles the built-in `let`, `if`, and `when`
+forms and accepts registered host surface rewrites recursively in their
+lexical contexts. CI registers one `choose` rewrite and exercises it beneath
+application, lambda/type-lambda, type application, fold/unfold, and `fix`, as
+well as in a non-special-shaped `let` body. Modules can declare and
 import bounded first-order syntax templates; generated `lam`, `let`, and `tlam`
 binders are freshened by the host expander, while `(fresh hint)` remains a
 compatibility marker and `(bind $name)` explicitly binds a caller identifier.

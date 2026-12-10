@@ -1,41 +1,41 @@
 # Surface extension registry
 
-The generic surface dispatcher now looks up an expression's head name in the
-registry owned by its compilation session rather than matching the built-in
-names itself. Each CLI compilation creates a fresh session; the `let`, `if`,
-and `when` adapters register through that session's same mechanism. Registrations
-made by one compilation cannot affect another. A registered callback can
-turn its input into a form consumed by an object-language expander; the CI-only
-`choose` extension delegates to the existing Fωμi `if` expander as a concrete
-example.
+Each CLI compilation owns a fresh surface-expansion session. The standard
+`let`, `if`, and `when` forms are cases in the context-aware elaboration
+traversal rather than separate compiler callbacks. The same traversal handles
+the seven Fωμi term constructors and derived `fix`, carrying the kind and term
+contexts, expected type, type-alias resolver, source origins, and shared
+expansion budget into recursive calls.
 
-Every callback result crosses the same validation boundary. The checker
-requires the callback's core program to have its declared type, requires its
-object result to have type `Exp A` for that type, and compares the evaluated
-object result with the checked quotation of the core program under fuel.
-Duplicate extension names are rejected. This validates typing and agreement
-with the supplied core term; it does not prove that the callback's core term
-matches the intended source semantics.
+The host API exposes `register_surface_extension`. A callback receives the
+current expected type and returns replacement surface syntax. The elaborator
+then processes that replacement in the exact lexical context where the
+extension appeared, checks its type, and builds the typed representation.
+`tests/contextual_elaboration.ml` registers one `choose` rewrite and exercises
+it at top level, in an application argument, inside term and type binders, in
+a higher-kinded type application, in fold/unfold payloads, in a derived `fix`
+operand, and in an arbitrary `let` body. This is a host-side rewriting API;
+the test does not establish object-language library parity or semantic
+preservation for arbitrary rewrites.
 
-Callbacks also receive `expected_type : ty option`. The `compile_closed`
-entrypoint accepts `~expected_type`; both registered expansions and ordinary
-core expressions are checked against it by `Calculus.check`. CI passes `Bool`
-through the registered `choose` callback and rejects the same expansion when
-the caller asks for a function type. Expected types are currently checked at
-the extension result boundary. An application uses the inferred function domain
-as the expected type for its argument, and an `if` passes an expected result
-type to both branches. CI checks a nested `choose` argument this way and rejects
-it when a function value is expected. This is limited propagation for closed
-expressions. The restricted `let` bridge passes its annotation to an extension
-in the right-hand side and the bound function's domain to an extension in its
-argument position. CI checks both paths. Expected types are not yet threaded
-through general binders, modules, or elaboration contexts.
+The separate `register_extension` callback API remains for closed handlers
+that return both a core term and an object-language `Exp` result. The bridge
+checks the declared core type, checks the `Exp A` index, and compares the
+evaluated result with the quotation of the supplied core term under fuel.
+Modules currently use this protocol for two-Boolean `syntax-object` forms,
+with a host-compiled reference expansion. Such handlers still lack a general
+representation for open operands beneath binders.
 
-This is a host-OCaml registration API, not yet a user/library syntax API.
-Extensions still supply their own parsing/shape handling in the callback,
-there is no syntax-object hygiene or source-span mapping, and callbacks are
-compiler-trusted OCaml code. Session-local storage prevents accidental
-cross-compilation registration leakage but does not yet provide lexical
-scope identities, expansion provenance, or hygiene. The registry removes built-in name matching from
-the generic dispatcher but does not yet satisfy standard-library/user
-extensibility parity.
+Module `main` and definition bodies containing contextual surface forms enter
+the context-aware traversal. Core-only definition bodies retain the direct
+core parser path; all are still checked by the kernel. Surface templates are
+expanded first, visible module values are substituted, and aliases are resolved
+in annotations and extension-bearing forms. Type aliases and syntax helpers
+remain sequential and module-scoped.
+The module loader still lowers `data` declarations on the host, and imported
+object-language handlers are not yet usable as general binders-aware
+libraries.
+
+All callbacks are host-trusted. The checker validates generated core terms and
+typed representations, but type preservation does not prove that a rewrite
+matches the programmer's intended semantics.

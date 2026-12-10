@@ -28,7 +28,10 @@ parser-spans-tests: syntax.ml source_origin.ml parser.ml tests/parser_spans_test
 lexical-identity-tests: syntax.ml source_origin.ml parser.ml calculus.ml tests/lexical_identity_test.ml
 	$(OCAMLC) -w +a-4-70 -o $@ $^
 
-test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests lexical-identity-tests
+contextual-tests: syntax.ml source_origin.ml parser.ml calculus.ml quotation.ml typed_exp.ml surface_expansion.ml tests/contextual_elaboration.ml
+	$(OCAMLC) -w +a-4-70 -o $@ $^
+
+test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests lexical-identity-tests contextual-tests
 	sh tests/run.sh
 	./quotation-tests
 	./typed-exp-tests
@@ -37,6 +40,7 @@ test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests 
 	./binding-reference-tests
 	./parser-spans-tests
 	./lexical-identity-tests
+	./contextual-tests
 
 clean:
-	rm -f bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests lexical-identity-tests *.cmi *.cmo
+	rm -f bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests lexical-identity-tests contextual-tests *.cmi *.cmo

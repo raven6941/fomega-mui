@@ -4,6 +4,7 @@ open Typed_exp
 exception Expansion_fuel_exhausted of { limit : int; consumed : int }
 exception Expected_type_mismatch of ty * ty
 
+
 type verified_expansion = {
   form : string;
   core_program : term;
@@ -14,8 +15,12 @@ type verified_expansion = {
 type extension_handler =
   fuel:int -> label:string -> expected_type:ty option -> expr -> verified_expansion option
 
+type surface_extension_handler =
+  fuel:int -> label:string -> expected_type:ty option -> expr -> expr option
+
 type session = {
   mutable extension_registry : (string * extension_handler) list;
+  mutable surface_extension_registry : (string * surface_extension_handler) list;
   mutable expansion_budget : Calculus.evaluation_budget option;
   mutable source_origins : Source_origin.t option;
   mutable compile_closed_runner :
@@ -41,13 +46,14 @@ type contextual_result = {
   form : string;
   core_program : term;
   result_type : ty;
-  typed_representation : term;
-  object_expansion : term;
+  typed_representation : term option;
+  object_expansion : term option;
   used_surface_extension : bool;
 }
 
 let new_session ?source_origins () = {
   extension_registry = [];
+  surface_extension_registry = [];
   expansion_budget = None;
   source_origins;
   compile_closed_runner = (fun _ _ _ _ ->
@@ -55,12 +61,21 @@ let new_session ?source_origins () = {
 }
 
 let register_extension session name handler =
-  if List.mem_assoc name session.extension_registry then
+  if List.mem_assoc name session.extension_registry ||
+     List.mem_assoc name session.surface_extension_registry then
     invalid_arg ("surface extension already registered: " ^ name);
   session.extension_registry <- session.extension_registry @ [name, handler]
 
+let register_surface_extension session name handler =
+  if List.mem_assoc name session.extension_registry ||
+     List.mem_assoc name session.surface_extension_registry then
+    invalid_arg ("surface extension already registered: " ^ name);
+  session.surface_extension_registry <-
+    session.surface_extension_registry @ [name, handler]
+
 let registered_extension session name =
-  List.mem_assoc name session.extension_registry
+  List.mem_assoc name session.extension_registry ||
+  List.mem_assoc name session.surface_extension_registry
 
 let with_expansion_budget session fuel action =
   match session.expansion_budget with
@@ -144,6 +159,7 @@ let rec contains_surface_extension session = function
   | EList (EAtom name :: _) when registered_extension session name -> true
   | EList forms -> List.exists (contains_surface_extension session) forms
   | _ -> false
+
 
 (* Execute a Boolean-valued expansion through the object-language evaluator.
    This checked decoder intentionally covers only closed Church Booleans; all
@@ -332,6 +348,7 @@ let rec resolve_core_types resolve_type origin_map term =
    expected type, module type resolver, source map, and session resource state
    needed by every recursive case. *)
 let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
+    ?(representation = true)
     ?(kind_context = []) ?(term_context = []) ?(representation_context = [])
     ?(resolve_type = Fun.id) label syntax =
   let context = { session; label; fuel; kind_context; term_context;
@@ -448,7 +465,9 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
           (try compile (child ~expected_type:(Some yes_ty) ()) no with
            | Expected_type_mismatch _ -> failwith
                (context.label ^ ": if branches must have the same type")) in
-        require_bool "if condition" condition_ty;
+        if not (Calculus.type_equal condition_ty bool_ty) then
+          failwith (context.label ^
+            ": if condition: expected a Bool expression (if condition must have type Bool)");
         if not (Calculus.type_equal yes_ty no_ty) then
           failwith (context.label ^ ": if branches must have the same type");
         let core = App (App (TyApp (condition_core, yes_ty), yes_core), no_core) in
@@ -461,8 +480,12 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
           compile (child ()) condition in
         let body_core, body_ty, body_repr, body_expanded =
           compile (child ()) body in
-        require_bool "when condition" condition_ty;
-        require_bool "when body" body_ty;
+        if not (Calculus.type_equal condition_ty bool_ty) then
+          failwith (context.label ^
+            ": when condition: expected a Bool expression (when condition must have type Bool)");
+        if not (Calculus.type_equal body_ty bool_ty) then
+          failwith (context.label ^
+            ": when body: expected a Bool expression (when body must have type Bool)");
         let core = App (App (TyApp (condition_core, bool_ty), body_core), bool_term false) in
         let represented = apps (tyapps when_pexp [v]) [condition_repr; body_repr] in
         finish core bool_ty represented true
@@ -470,7 +493,7 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
         let binding_ty = resolve annotation in
         if Calculus.kind_of kctx binding_ty <> Star then
           failwith (context.label ^ ": let annotation must have kind *");
-        let rhs_core, rhs_ty, rhs_repr, rhs_expanded =
+        let rhs_core, rhs_ty, rhs_repr, _rhs_expanded =
           (try compile (child ~expected_type:(Some binding_ty) ()) rhs with
            | Expected_type_mismatch _ -> failwith
                (context.label ^ ": let annotation disagrees with rhs type")) in
@@ -478,7 +501,7 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
           failwith (context.label ^ ": let annotation disagrees with rhs type");
         let inner_terms = (name, binding_ty) :: terms in
         let object_name = fresh_object_name { context with term_context = inner_terms } in
-        let body_core, body_ty, body_repr, body_expanded =
+        let body_core, body_ty, body_repr, _body_expanded =
           compile (child ~term_context:inner_terms
             ~representation_context:((name, Var object_name) :: repr_env)
             ~expected_type:context.expected_type ()) body in
@@ -504,7 +527,7 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
              finish (App (fn_core, arg_core)) codomain
                (make_app v domain codomain fn_repr arg_repr)
                (fn_expanded || arg_expanded)
-         | _ -> failwith (context.label ^ ": application function is not a function"))
+         | _ -> failwith (context.label ^ ": application expects a function"))
     | EList [EAtom "tapp"; fn; argument_ty_syntax] ->
         let argument_ty = resolve argument_ty_syntax in
         let fn_core, fn_ty, fn_repr, fn_expanded = compile (child ()) fn in
@@ -563,6 +586,31 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
             terms repr_env core in
         finish core recursive_type represented fn_expanded
     | _ ->
+        let rewritten = match syntax with
+          | EList (EAtom name :: _) ->
+              (match List.assoc_opt name context.session.surface_extension_registry with
+               | Some handler ->
+                   (match handler ~fuel:context.fuel ~label:context.label
+                       ~expected_type:context.expected_type syntax with
+                    | Some rewritten ->
+                        if rewritten = syntax then
+                          failwith (context.label ^ ": surface extension " ^ name ^
+                            " returned its input unchanged");
+                        Option.iter (fun origins -> ignore
+                          (Source_origin.transfer_expr_origins origins syntax rewritten))
+                          context.session.source_origins;
+                        let core, ty, representation, _nested_extension =
+                          compile context rewritten in
+                        Some (core, ty, representation)
+                    | None ->
+                        failwith (context.label ^ ": surface extension " ^ name ^
+                          " declined this invocation"))
+               | None -> None)
+          | _ -> None
+        in
+        (match rewritten with
+         | Some (core, ty, representation) -> core, ty, representation, true
+         | None ->
         if contains_surface_extension context.session syntax then
           (match if terms = [] && kctx = []
               then !contextual_extension_runner context.session ~fuel:context.fuel
@@ -587,7 +635,7 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
                 expected
           in
           finish core result_ty
-            (quote_pexp_in_context ~kind_context:kctx v terms repr_env core) false
+            (quote_pexp_in_context ~kind_context:kctx v terms repr_env core) false)
     with Calculus.Error message ->
       (match context.session.source_origins with
        | Some origins ->
@@ -603,14 +651,19 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
           string_of_ty (Calculus.normalize inferred) ^ ", expected " ^
           string_of_ty (Calculus.normalize expected))
   in
-  let object_expansion = TyLam ("OpenSurfaceV", kstarfun, root_repr) in
-  Calculus.check ?origin_map:session.source_origins
-    (("OpenSurfaceV", kstarfun) :: kind_context) term_context
-    root_repr (pexp_ty v root_ty);
   Calculus.check ?origin_map:session.source_origins kind_context term_context
-    object_expansion (exp_ty root_ty);
+    root_core root_ty;
+  let object_expansion = if representation then
+      Some (TyLam ("OpenSurfaceV", kstarfun, root_repr)) else None in
+  Option.iter (fun _ ->
+    Calculus.check ?origin_map:session.source_origins
+      (("OpenSurfaceV", kstarfun) :: kind_context) term_context
+      root_repr (pexp_ty v root_ty);
+    Calculus.check ?origin_map:session.source_origins kind_context term_context
+      (Option.get object_expansion) (exp_ty root_ty)) object_expansion;
   { form = "contextual"; core_program = root_core; result_type = root_ty;
-    typed_representation = root_repr; object_expansion; used_surface_extension }
+    typed_representation = (if representation then Some root_repr else None);
+    object_expansion; used_surface_extension }
 
 let expand_open_surface_under_lambda session ?(fuel = 1_000_000) ?expected_type label syntax =
   (match syntax with
@@ -618,8 +671,10 @@ let expand_open_surface_under_lambda session ?(fuel = 1_000_000) ?expected_type 
    | _ -> failwith (label ^ ": open surface expansion requires a binder"));
   let result = elaborate_in_context session ~fuel ?expected_type label syntax in
   if result.used_surface_extension then
-    ignore (verified_result session ~fuel label "open-surface" result.core_program
-      result.result_type result.object_expansion);
+    (match result.object_expansion with
+     | Some object_expansion -> ignore (verified_result session ~fuel label
+         "open-surface" result.core_program result.result_type object_expansion)
+     | None -> failwith (label ^ ": extension has no checked representation"));
   result
 
 let expand_if_under_lambda session ?(fuel = 1_000_000) ?expected_type label syntax =
@@ -692,19 +747,39 @@ let compile_closed_impl session fuel label expected_type syntax =
   | None ->
       let result = elaborate_in_context session ~fuel ?expected_type label syntax in
       if result.used_surface_extension then
-        ignore (verified_result session ~fuel label result.form result.core_program
-          result.result_type result.object_expansion);
+        (match result.object_expansion with
+         | Some object_expansion -> ignore (verified_result session ~fuel label
+             result.form result.core_program result.result_type object_expansion)
+         | None -> failwith (label ^ ": extension has no checked representation"));
       result.core_program, result.result_type, result.used_surface_extension
+
+let compile_contextual session ?(fuel = 1_000_000) ?expected_type
+    ?(representation = true)
+    ?(kind_context = []) ?(term_context = []) ?(representation_context = [])
+    ?(resolve_type = Fun.id) label syntax =
+  with_expansion_budget session fuel (fun () ->
+    let result = elaborate_in_context session ~fuel ?expected_type ~representation ~kind_context
+        ~term_context ~representation_context ~resolve_type label syntax in
+    let result = match syntax with
+      | EList (EAtom ("let" | "if" | "when" as form) :: _) ->
+          { result with form }
+      | EList (EAtom form :: _)
+        when List.mem_assoc form session.surface_extension_registry ->
+          { result with form }
+      | EList (EAtom form :: _)
+        when List.mem_assoc form session.extension_registry ->
+          { result with form }
+      | _ when result.used_surface_extension -> { result with form = "nested" }
+      | _ -> result
+    in
+    if result.used_surface_extension then
+      (match result.object_expansion with
+       | Some object_expansion -> ignore (verified_result session ~fuel label result.form
+           result.core_program result.result_type object_expansion)
+       | None -> failwith (label ^ ": extension has no checked representation"));
+    result)
 
 let create_session ?source_origins () =
   let session = new_session ?source_origins () in
   session.compile_closed_runner <- compile_closed_impl session;
-  register_extension session "let"
-    (fun ~fuel ~label ~expected_type syntax ->
-      try_expand_let session ~fuel ?expected_type label syntax);
-  register_extension session "if"
-    (fun ~fuel ~label ~expected_type syntax ->
-      Some (expand_if session ~fuel ?expected_type label syntax));
-  register_extension session "when"
-    (fun ~fuel ~label ~expected_type:_ syntax -> Some (expand_when session ~fuel label syntax));
   session
