@@ -123,9 +123,24 @@ rejects `--emit-core`, since no ordinary core AST was produced. The compiler
 still constructs and typechecks an unreachable core placeholder for the
 legacy contextual result record; it is never reported or evaluated. This is a
 transition step, not the full #66 acceptance gate: arbitrary host-value
-decoding, malformed-result diagnostics, and complete resource accounting
-remain open. Output accounting covers the complete successful JSON record,
-but serialization still materializes the record before checking its size.
+decoding, validation of malformed structure inside a well-typed `Exp`, and
+complete resource accounting remain open. Output accounting covers the
+complete successful JSON record, but serialization still materializes the
+record before checking its size.
+
+## Wrong-index generated results
+
+The generated-only boundary has no untyped result channel: a handler is checked
+against the syntax declaration's derived `Exp R` signature before invocation.
+[`generated-wrong-result-index.fw`](../examples/modules/generated-wrong-result-index.fw)
+declares a well-typed handler returning `Exp Bool` for syntax declared to
+produce `Exp A`. Module checking rejects it with `E_COMPILE` and names the
+handler and declaration; the generated evaluator is never entered. This covers
+a wrong result index, not arbitrary malformed structure hidden inside a
+well-typed `Exp R` value. The latter has no host decoder or shape validator in
+the selected route and remains outside the current guarantee. A well-typed
+handler may choose different same-typed semantics, as the generated-only Bool
+example demonstrates; type checking alone does not prove semantic preservation.
 
 ## Separate expansion and execution budgets
 

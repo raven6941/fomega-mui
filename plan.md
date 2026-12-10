@@ -916,8 +916,11 @@ chain is reproducible from a documented seed.
    `E_GENERATED_RUNTIME_FUEL` error when that runtime budget is exhausted.
    A source-authored `fixExp` built from typed Exp constructors produces the
    diverging `fix Bool identity` artifact, whose runtime budget exhausts in the
-   generated evaluator. Arbitrary host-value decoding, malformed-result
-   diagnostics, and complete execution accounting remain open. Generated-only
+   generated evaluator. A generated-only handler with a wrong Exp result index
+   is rejected during module checking with `E_COMPILE`, before artifact
+   evaluation; arbitrary malformed structure inside a well-typed Exp value is
+   not validated by a host decoder. Complete execution accounting remains
+   open. Generated-only
    `--emit-core` is rejected because
    there is no ordinary core AST. See
    [`docs/generated-execution-design.md`](docs/generated-execution-design.md).

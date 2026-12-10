@@ -205,6 +205,19 @@ if "$root/bootstrap" --emit-core "$root/examples/modules/generated-only-bool.fw"
 fi
 grep -Fq 'typed Exp rather than a host core AST' "$tmp/generated-only-core.err"
 
+# A generated-only handler with a different Exp result index is rejected
+# against the syntax declaration before any generated artifact can run.
+if "$root/bootstrap" --json --check \
+    "$root/examples/modules/generated-wrong-result-index.fw" \
+    >"$tmp/generated-wrong-result-index.out" \
+    2>"$tmp/generated-wrong-result-index.err"; then
+  echo 'generated-only handler with the wrong Exp result index was accepted' >&2
+  exit 1
+fi
+grep -Fq '"code":"E_COMPILE"' "$tmp/generated-wrong-result-index.err"
+grep -Fq 'object syntax handler wrong-index-handler does not match this declaration' \
+  "$tmp/generated-wrong-result-index.err"
+
 "$root/bootstrap" --fuel 1000 "$root/examples/identity.fw" >"$tmp/fuel-identity.out"
 grep -Fq '=> (lambda (x : (forall X:*. X)) x)' "$tmp/fuel-identity.out"
 if "$root/bootstrap" --fuel 50 "$root/examples/fixpoint.fw" >"$tmp/fuel-fix.out" 2>"$tmp/fuel-fix.err"; then

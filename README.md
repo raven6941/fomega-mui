@@ -215,6 +215,9 @@ diverging represented fixpoint; CI checks that runtime `--fuel` reports
 also checks a non-Boolean generated result when its source operand is in a
 term-binder context, then verifies the closed CLI result remains a typed-Exp
 observation.
+[`generated-wrong-result-index.fw`](examples/modules/generated-wrong-result-index.fw)
+checks that a handler whose Exp result index disagrees with its declaration is
+rejected before generated evaluation.
 
 See [plan.md](plan.md) for the full research question, architecture options,
 implementation milestones, demos, regression tests, and decision gates.
