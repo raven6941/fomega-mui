@@ -753,9 +753,13 @@ limit. Exact-limit and over-limit tests cover direct input and imported bytes.
 PR #114 adds a shared `--substitution-fuel` counter for module definitions,
 syntax-template substitutions, object-syntax references, and module `main`.
 It charges visited surface nodes and core nodes copied into replacements, with
-exact-limit and one-under tests derived from a measured module. Parser
-nesting/node count, generated size, checker and normalization work still need
-explicit accounting.
+exact-limit and one-under tests derived from a measured module.
+PR #115 adds `--generated-nodes` for the final checked term and normalized
+result type and `--output-bytes` for the complete successful stdout record.
+Both have exact-limit and one-under tests. These are post-compilation
+artifact/output limits and do not bound intermediate syntax, peak formatting
+memory, parser nesting/node count, checker work, normalization work, or total
+heap; those ledger entries remain open.
 Templates have an explicit fresh-name marker for hygienic
 binder introduction when the author marks identifiers; CI checks a
 capture-sensitive example. Rule matching and substitution remain host-side,

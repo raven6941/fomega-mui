@@ -120,7 +120,11 @@ parser nesting, syntax-node count, checker work, or total memory.
 node visits plus the core nodes copied into each replacement. Module
 definitions, syntax templates, and `main` share this counter. JSON success
 records include a `resources` object with source bytes, module visits, and
-substitution nodes consumed.
+substitution and generated-core nodes consumed. `--generated-nodes N` defaults
+to 1,000,000 and caps the checked term plus its normalized result type before
+formatting. `--output-bytes N` defaults to 16,777,216 and caps bytes written to
+stdout, including the trailing newline. The output-byte check occurs after
+formatting, so it limits emitted output but not peak formatting memory.
 
 ```sh
 ./bootstrap --json --check --expansion-fuel 1000000 examples/if-true.fw
@@ -129,6 +133,7 @@ substitution nodes consumed.
 ./bootstrap --check core.fw
 ./bootstrap --json --check --source-bytes 4096 --module-visits 32 examples/modules/main.fw
 ./bootstrap --json --check --substitution-fuel 100000 examples/modules/main.fw
+./bootstrap --json --check --generated-nodes 100000 --output-bytes 1048576 examples/modules/main.fw
 ```
 
 Malformed parenthesis errors report the input line and column. The parser now
