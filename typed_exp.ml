@@ -4,9 +4,10 @@ let arrow a b = Arrow (a, b)
 let apps f xs = List.fold_left (fun fn x -> App (fn, x)) f xs
 let tyapps f xs = List.fold_left (fun fn x -> TyApp (fn, x)) f xs
 
-let quotation_alpha_equal left right =
+let quotation_alpha_equal ?meter left right =
   let same_ty env left right =
-    Calculus.alpha_equal env (Calculus.normalize left) (Calculus.normalize right) in
+    Calculus.alpha_equal ?meter env (Calculus.normalize ?meter left)
+      (Calculus.normalize ?meter right) in
   let rec same_repr env left right = match left, right with
     | Quotation.RBound x, Quotation.RBound y -> x = y
     | Quotation.RFree x, Quotation.RFree y -> x = y
@@ -534,22 +535,22 @@ let exp_in_context_ty context source_ty =
         arrow (TApp (TVar "V", variable_ty)) body)
       context (pexp_ty (TVar "V") source_ty))
 
-let ensure_exp_index context source_ty represented =
-  let represented_ty = Calculus.type_of [] [] represented in
+let ensure_exp_index ?meter context source_ty represented =
+  let represented_ty = Calculus.type_of ?meter [] [] represented in
   let expected_ty = exp_in_context_ty context source_ty in
-  if not (Calculus.type_equal represented_ty expected_ty) then
+  if not (Calculus.type_equal ?meter represented_ty expected_ty) then
     failwith "quotation produced an Exp value at the wrong type index"
 
 (* Quote a checked source term into PExp, with selected source variables
    mapped to already represented object-language values. The caller owns the
    typing evidence for those values; this is useful inside binder callbacks,
    where the value is itself a PExp node. *)
-let quote_pexp_in_context ?(kind_context = []) v context repr_env term =
+let quote_pexp_in_context ?meter ?(kind_context = []) v context repr_env term =
   List.iter (fun (_, variable_ty) ->
-    if Calculus.kind_of kind_context variable_ty <> Star then
+    if Calculus.kind_of ?meter kind_context variable_ty <> Star then
       failwith "quotation context types must have kind *") context;
-  let source_ty = Calculus.type_of kind_context context term in
-  if Calculus.kind_of kind_context source_ty <> Star then
+  let source_ty = Calculus.type_of ?meter kind_context context term in
+  if Calculus.kind_of ?meter kind_context source_ty <> Star then
     failwith "quote_exp expects a term whose type has kind *";
   let object_names = List.concat_map Calculus.free_term_vars (List.map snd repr_env) in
   let forbidden = Calculus.free_term_vars term @ List.map fst context @ object_names in
@@ -560,7 +561,7 @@ let quote_pexp_in_context ?(kind_context = []) v context repr_env term =
     in choose depth
   in
   let rec quote_p v kctx source_ctx repr_env depth term =
-    let result_ty = Calculus.type_of kctx source_ctx term in
+    let result_ty = Calculus.type_of ?meter kctx source_ctx term in
     match term with
     | Var x ->
         (match List.assoc_opt x repr_env with
@@ -569,7 +570,7 @@ let quote_pexp_in_context ?(kind_context = []) v context repr_env term =
     | Lam (x, arg_ty, body) ->
         (match result_ty with
          | Arrow (expected_arg, result_ty) ->
-             if not (Calculus.type_equal arg_ty expected_arg) then
+             if not (Calculus.type_equal ?meter arg_ty expected_arg) then
                failwith "quotation saw an inconsistent lambda annotation";
              let name = fresh depth in
              let body_repr = quote_p v kctx ((x, arg_ty) :: source_ctx)
@@ -578,7 +579,7 @@ let quote_pexp_in_context ?(kind_context = []) v context repr_env term =
                (Lam (name, pexp_ty v arg_ty, body_repr))
          | _ -> failwith "quotation expected a function type for lambda")
     | App (fn, arg) ->
-        (match Calculus.normalize (Calculus.type_of kctx source_ctx fn) with
+        (match Calculus.normalize ?meter (Calculus.type_of ?meter kctx source_ctx fn) with
          | Arrow (arg_ty, result_ty) ->
              make_app v arg_ty result_ty
                (quote_p v kctx source_ctx repr_env depth fn)
@@ -598,10 +599,11 @@ let quote_pexp_in_context ?(kind_context = []) v context repr_env term =
          | _ -> failwith "quotation expected a universal type for type lambda")
     | TyApp (fn, arg_ty) ->
         let function_ty =
-          Calculus.normalize (Calculus.type_of kctx source_ctx fn) in
+          Calculus.normalize ?meter (Calculus.type_of ?meter kctx source_ctx fn) in
         (match function_ty with
          | Forall (x, _, body_ty) ->
-             let result_ty = Calculus.normalize (Calculus.subst_ty x arg_ty body_ty) in
+             let result_ty = Calculus.normalize ?meter
+                 (Calculus.subst_ty ?meter x arg_ty body_ty) in
              make_tapp v function_ty result_ty
                (is_all_term function_ty)
                (inst_term function_ty arg_ty)
@@ -617,12 +619,12 @@ let quote_pexp_in_context ?(kind_context = []) v context repr_env term =
 (* A checked bootstrap quotation from a term in context to its typed
    representation. Context variables become object-language variable nodes;
    the result takes one V A value for each free source variable. *)
-let quote_exp_in_context context term =
+let quote_exp_in_context ?meter context term =
   List.iter (fun (_, variable_ty) ->
-    if Calculus.kind_of [] variable_ty <> Star then
+    if Calculus.kind_of ?meter [] variable_ty <> Star then
       failwith "quotation context types must have kind *") context;
-  let source_ty = Calculus.type_of [] context term in
-  if Calculus.kind_of [] source_ty <> Star then
+  let source_ty = Calculus.type_of ?meter [] context term in
+  if Calculus.kind_of ?meter [] source_ty <> Star then
     failwith "quote_exp expects a term whose type has kind *";
   let forbidden = Calculus.free_term_vars term @ List.map fst context in
   let fresh depth =
@@ -635,7 +637,7 @@ let quote_exp_in_context context term =
     name, variable_ty, fresh index) context in
   let variable_repr_env = List.map (fun (name, variable_ty, argument) ->
     name, make_var (TVar "V") variable_ty (Var argument)) variable_args in
-  let represented_body = quote_pexp_in_context (TVar "V") context variable_repr_env term in
+  let represented_body = quote_pexp_in_context ?meter (TVar "V") context variable_repr_env term in
   let represented_body = List.fold_right
     (fun (_, variable_ty, argument) body ->
       Lam (argument, TApp (TVar "V", variable_ty), body))
@@ -643,10 +645,10 @@ let quote_exp_in_context context term =
   let represented =
     TyLam ("V", kstarfun, represented_body)
   in
-  ensure_exp_index context source_ty represented;
+  ensure_exp_index ?meter context source_ty represented;
   represented
 
-let quote_exp term = quote_exp_in_context [] term
+let quote_exp ?meter term = quote_exp_in_context ?meter [] term
 
 let identity_repr v a =
   make_abs v a a (Lam ("x", pexp_ty v a, Var "x"))

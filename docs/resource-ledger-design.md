@@ -39,10 +39,10 @@ limits, and a separate runtime budget.
 | Template expansion | matched rewrite steps; generated nodes remain uncounted | A per-compilation template-step counter is shared by recursive expansion and imported modules. Default 10,000; `--expansion-fuel N` sets this limit to `N`. |
 | Object-language expansion | reduction visits, including produced terms | A separate per-compilation node-visit counter is shared through nested expansion evaluation and reference checks. Default 1,000,000; `--expansion-fuel N` sets this limit to `N`; runtime fuel remains separate. |
 | Surface substitution | visited/copied input and output nodes | `--substitution-fuel` bounds visited surface nodes and core term nodes copied into replacements, shared across module definitions, templates, and main. Other type expansion and copying paths remain outside this counter. |
-| Kind/type checking | checker rule visits | Not charged. |
-| Type normalization/equality | reduction visits and compared nodes | Not charged; exhaustion must remain distinct from inequality. |
+| Kind/type checking | recursive kind/type rule visits | `--checker-fuel` bounds recursive kind and term checking (10,000,000 default), shared across imports and elaboration. |
+| Type normalization/equality | normalization/substitution/equality visits | `--normalization-fuel` bounds type normalization, type substitution, and structural type comparison (10,000,000 default). Exhaustion remains distinct from inequality. |
 | Final artifact and output | final checked core/type nodes; successful stdout bytes | `--generated-nodes` bounds the final term and normalized result type (1,000,000 default), not intermediate syntax or peak memory. `--output-bytes` bounds the fully formatted successful stdout record including newline (16 MiB default); the check occurs after formatting. |
-| Runtime evaluation | strategy-specific reduction steps | Separately bounded by `--fuel` or `--weak-head --fuel`; this separation is implemented. |
+| Runtime evaluation | strategy-specific reduction steps | Separately bounded by `--fuel` or `--weak-head --fuel`; runtime fold/unfold type-guard comparisons are not separately charged yet. |
 
 Counters must charge before an operation can exceed its cap. For recursive
 operations, charge at each recursive visit and check before allocating the
@@ -79,7 +79,7 @@ result is returned as success.
 2. Share a phase-specific template rewrite counter across recursive expansion and imported modules, with phase-specific exhaustion diagnostics. Generated-node accounting remains outstanding. Test recursive templates and nested imports that invoke handlers.
 3. Bound source bytes and module visits with `--source-bytes` and `--module-visits`; import traversal and imported bytes share one session. Bound surface substitution visits and replacement-copy nodes with `--substitution-fuel`.
 4. Bound final checked core/type size with `--generated-nodes` and fully formatted successful stdout bytes with `--output-bytes`. These post-compilation checks do not bound intermediate syntax, formatting peak memory, or total heap.
-5. Instrument kind checking, term checking, type normalization, and equality so exhaustion cannot masquerade as a type error or inequality.
+5. Instrument kind checking, term checking, type normalization, and equality so exhaustion cannot masquerade as a type error or inequality. (In progress: `--checker-fuel` and `--normalization-fuel` now cover core/module/surface checks; typed quotation and evaluator edge paths still require audit.)
 6. Add stable structured `check`, `expand`, and `run` CLI results and compose flags with a parser rather than enumerating argv combinations. Keep runtime strategy and budget explicit.
 7. Pin/test the documented toolchain and run the external-directory walkthrough. Retain wall-clock timeouts until every expensive host operation has a measured bound.
 

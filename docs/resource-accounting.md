@@ -72,11 +72,30 @@ written to stderr are outside this output limit.
 Both counters have CLI regressions that first measure the required amount, then
 check exact-limit success and one-unit-under failure.
 
+## Bounded checking and type computation
+
+`--checker-fuel N` defaults to 10,000,000 visits. It charges recursive kind
+checking, term inference, and bidirectional checking. `--normalization-fuel N`
+also defaults to 10,000,000 and charges type normalization, type substitution
+performed by type application/normalization, and structural type equality.
+Both counters share the compilation session across imported module definitions,
+object-syntax operands, typed quotation checks, and the final program.
+Exhaustion reports `E_CHECKER_LIMIT` or `E_NORMALIZATION_LIMIT`, the phase,
+attempted visit count, limit, and current module/source path. Neither counter is
+used by runtime term reduction; runtime still uses its separate fuel option.
+Runtime `fold`/`unfold` guards compare type annotations without charging this
+ledger, so those comparisons remain a measured gap.
+
+CLI tests derive each budget from measured work, establish exact-limit success
+and one-unit-under exhaustion, and repeat the checks on an imported module so
+nested module work cannot reset the allowance.
+
 This ledger is an incremental boundary, not a complete compiler resource
-accounting system. Parser nesting/node count, parsed AST size, host-side type
-checking, type normalization/equality work, intermediate generated syntax,
-total heap, and wall-clock time remain unaccounted. Surface substitution node
-visits and inserted core-node copies are bounded, but type expansion and other
+accounting system. Parser nesting/node count, parsed AST size, checker and
+normalization work outside the metered compilation call paths, runtime
+fold/unfold type-guard comparisons, intermediate generated syntax, total heap,
+and wall-clock time remain unaccounted. Surface substitution node visits and
+inserted core-node copies are bounded, but type expansion and other
 module-copying paths remain outside that counter.
 Final runtime evaluation is separately controlled by
 `--fuel` or `--weak-head --fuel`; it does not spend the expansion budget.
