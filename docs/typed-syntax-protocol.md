@@ -1,6 +1,6 @@
 # Typed object syntax protocol: design contract
 
-This document is the first deliverable for roadmap issue [#67](https://github.com/raven6941/fomega-mui/issues/67). It defines the common path that syntax modules and ordinary user modules must use. The grammar below is a proposed, versioned API; it is not a claim that all forms are implemented yet.
+This document records the versioned path for roadmap issue [#67](https://github.com/raven6941/fomega-mui/issues/67). `syntax-object/v1` is implemented for explicitly checked type/expression operands and one scoped binding operand. The checked representation seed is imported explicitly as `builtin:typed-exp/v1`; remaining bootstrap limits are listed below.
 
 ## Design constraints
 
@@ -72,7 +72,7 @@ parameter such as `A` from capturing a caller's distinct type variable also
 spelled `A`. Quotation comparison treats type indices modulo the calculus'
 type β-equivalence, which is needed for aliases encoded as type-level lambdas.
 
-The implementation must reuse the regular contextual elaborator for both standard and user handlers. In particular, binding operands may occur beneath term and type binders; type aliases and imports must resolve identically for every author.
+The implementation reuses the regular contextual elaborator for both standard and user handlers. Binding operands work beneath term and type binders; type aliases and imports resolve through the same descriptor path for every author. The compiler-supplied `builtin:typed-exp/v1` publishes checked `PExpF`, `PExp`, and witness type aliases, plus the representation constructors, `matchExp`, `typedApplyExp`, `identityExp`, `isAbsExp`, and `sizeExp`. See [`object-language-syntax-modules.md`](object-language-syntax-modules.md) for the author-facing API and seed boundary.
 
 ## Explicit limits and proof obligations
 
@@ -87,7 +87,7 @@ type preservation alone. A reference expansion is a test oracle, not a proof
 for arbitrary handler programs; removal of that oracle requires an explicit
 trusted contract and new parity evidence.
 
-CI includes two independently imported object-language libraries (`let-one` and polymorphic `unless`) composed in both nesting orders beneath term and type binders, with a polymorphic function result and separate List and Pair result checks. A collision client binds `let-one-exp` and `unless-exp` in the caller's scope while using both libraries. Paired ill-typed standard/user clients require identical caller-context type errors after source paths are removed. CI also defines `let`, `if`, and `when` as `syntax-object/v1` declarations in `standard-object-syntax.fw`; a CI invocation disables their compiler-owned adapters and evaluates a nested composition through the shared contextual registry and object-language Boolean evaluator. The descriptor/caller type-name collision and type-level-encoded result types are regressions. The reference expansion remains a host-checked oracle, and the binding descriptor and descriptor parser are still bootstrap mechanisms; broader diagnostics parity is still open.
+CI includes two independently imported object-language libraries (`let-one` and polymorphic `unless`) composed in both nesting orders beneath term and type binders, with a polymorphic function result and separate List and Pair result checks. A collision client binds `let-one-exp` and `unless-exp` in the caller's scope while using both libraries. Paired ill-typed standard/user clients require identical caller-context type errors after source paths are removed. CI also defines `let`, `if`, and `when` as `syntax-object/v1` declarations in `standard-object-syntax.fw`; a CI invocation disables their compiler-owned adapters and evaluates a nested composition through the shared contextual registry and object-language Boolean evaluator. The descriptor/caller type-name collision and type-level-encoded result types are regressions. The reference expansion remains a host-checked oracle. The descriptor parser, lexical binder identity creation, and typed representation seed are still bootstrap mechanisms; gradual source-authored migration and the remaining trusted-boundary design are outstanding.
 
 ## Implementation sequence
 

@@ -50,6 +50,32 @@ parity. The underlying object-language `ifExp` and Boolean evaluator provide
 the executable metaprogramming path, while those limits keep this from being a
 general macro system.
 
+## Versioned representation API
+
+Ordinary handler modules can opt into `builtin:typed-exp/v1`. It includes the
+Boolean/`Exp` seed above and publishes checked aliases for `PExpF`, `PExp`,
+`Eq`, `IsAll`, `StripAll`, `UnderAll`, and `Inst`. Its checked terms include
+`reflExp`, `varNode`, `absNode`, `appNode`, `tabsNode`, `tappNode`,
+`foldNode`, `unfoldNode`, `matchExp`, `typedApplyExp`, `identityExp`,
+`isAbsExp`, and `sizeExp`. The constructors expose their equality and
+quantified-type witness arguments in their Fωμi types; they do not accept
+unchecked syntax. The existing typed-object descriptor operations supply
+caller-context expressions, type arguments, and one scoped binding operand.
+
+[`typed-exp-v1-api.fw`](../examples/modules/typed-exp-v1-api.fw) imports the
+versioned API and constructs the typed representation of a polymorphic
+identity function. Importing the prelude typechecks each exported term before
+it is available to the module.
+
+This is a compiler-supplied seed library, not yet a source-authored `.fw`
+library. Terms are generated from the OCaml `Typed_exp` definitions and
+checked on import; gradual migration to checked source generation remains a
+separate issue #67 gate. The API exposes witness *types* and constructors
+which accept witnesses; some type-specific `StripAll`/`UnderAll`/`Inst`
+witness values are still constructed by the trusted quotation/context bridge.
+Descriptor parsing, lexical binder identity creation, reference expansion,
+and the enclosing agreement check are also bootstrap responsibilities.
+
 ## Explicitly typed operands
 
 `syntax-object/v1` introduces a shared, check-mode registration path for a
@@ -106,9 +132,10 @@ body)`, `(if A condition yes no)`, and `(when condition body)`: annotations
 make the prototype's typed operands precise. `--no-legacy-forms` disables the
 compiler-owned forms and CI executes a nested standard-library demo, including
 its typed reference expansion and Boolean result through the object evaluator.
-Ordinary unannotated surface forms remain a convenience adapter. This
-demonstrates a common registration, checking, expansion, and execution path;
-broader diagnostics parity remains under issue #67. The legacy
+The paired caller-context type errors are also compared in CI after removing
+source locations. Ordinary unannotated surface forms remain a convenience
+adapter. This demonstrates a common registration, checking, expansion, and
+execution path. The legacy
 `syntax-object` form still uses its fixed Boolean descriptor list.
 
 ## Independently imported v1 extensions
@@ -127,6 +154,6 @@ descriptor type variables in the reference template before inserting caller
 operands, and compare quoted type indices up to Fωμi type β-equivalence.
 These examples cover cross-import composition. The standard forms have a
 separate disabled-adapter parity demo; that does not yet complete #67's
-remaining broader diagnostics and trusted-boundary cases. The cross-import
+remaining source-migration and trusted-boundary cases. The cross-import
 clients now include polymorphic function results and a caller-scope collision
 with the definition-site helpers `let-one-exp` and `unless-exp`.
