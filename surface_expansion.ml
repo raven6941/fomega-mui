@@ -404,7 +404,7 @@ let rec contains_surface_extension session = function
 let execute_object_boolean ?session ~fuel result_type object_expansion =
   let type_equal = match session with
     | Some session -> type_equal_for_session session
-    | None -> Calculus.type_equal in
+    | None -> (fun left right -> Calculus.type_equal left right) in
   let quote term = match session with
     | Some session -> quote_exp_for_session session term
     | None -> quote_exp term in
