@@ -164,6 +164,10 @@ grep -Fq '"result":"(Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))"' "$tm
 "$root/bootstrap" --json "$root/examples/modules/generated-pair-observation.fw" >"$tmp/generated-pair-observation.json"
 grep -Fq '"artifact":"typed-exp"' "$tmp/generated-pair-observation.json"
 grep -Fq '"result":"(fold (type-lambda' "$tmp/generated-pair-observation.json"
+"$root/bootstrap" --json "$root/examples/modules/generated-pair-open-context.fw" >"$tmp/generated-pair-open-context.json"
+grep -Fq '"artifact":"typed-exp"' "$tmp/generated-pair-open-context.json"
+grep -Fq '"type":"(forall R:*.' "$tmp/generated-pair-open-context.json"
+grep -Fq '"result":"(fold ' "$tmp/generated-pair-open-context.json"
 if "$root/bootstrap" --json --fuel 100 \
     "$root/examples/modules/generated-divergent-result.fw" \
     >"$tmp/generated-divergence.json" 2>"$tmp/generated-divergence.err"; then

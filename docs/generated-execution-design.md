@@ -1,9 +1,10 @@
 # Generated-program execution bridge: design spike
 
-This spike compares the two routes required by roadmap issue #66. It uses the
-existing object-language `typed_apply_exp` and `weakHead` terms as the
-executable reference point; it does not claim that the CLI integration is
-complete.
+This design record compares the two routes required by roadmap issue #66. It
+uses the existing object-language `typed_apply_exp` and `weakHead` terms as the
+execution interface. Subsequent increments integrate that interface into the
+CLI for reference-free typed handlers, while the remaining acceptance gaps
+are listed below.
 
 ## Route A: checked reification
 
@@ -102,6 +103,12 @@ container-specific host decoding.
 `generated-pair-observation.fw` returns a generated `Exp Pair` directly and
 checks the CLI's encoded weak-head observation in JSON. This observes the
 represented syntax artifact; it does not claim to decode a host Pair value.
+`generated-pair-open-context.fw` passes a Pair value through a generated-only
+handler while the operand is a variable beneath a term binder, then closes the
+context by applying that function. The CLI returns the non-Boolean Pair as a
+typed-Exp weak-head observation. Together these examples cover a non-Boolean
+result at both a closed root and an open call site; the latter does not add a
+host Pair decoder.
 `generated-fix-lib.fw` builds the derived fixpoint term inside Fω using the
 typed `absNode`, `appNode`, `foldNode`, and `unfoldNode` constructors. Its
 `generated-divergent-result.fw` client represents `fix Bool identity`; running
@@ -116,8 +123,9 @@ rejects `--emit-core`, since no ordinary core AST was produced. The compiler
 still constructs and typechecks an unreachable core placeholder for the
 legacy contextual result record; it is never reported or evaluated. This is a
 transition step, not the full #66 acceptance gate: arbitrary host-value
-observation, generated-only open contexts with non-Bool results,
-malformed-result diagnostics, and complete output accounting remain open.
+decoding, malformed-result diagnostics, and complete resource accounting
+remain open. Output accounting covers the complete successful JSON record,
+but serialization still materializes the record before checking its size.
 
 ## Separate expansion and execution budgets
 
