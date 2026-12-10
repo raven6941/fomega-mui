@@ -5,7 +5,8 @@ let apps f xs = List.fold_left (fun fn x -> App (fn, x)) f xs
 let tyapps f xs = List.fold_left (fun fn x -> TyApp (fn, x)) f xs
 
 let quotation_alpha_equal left right =
-  let same_ty env left right = Calculus.alpha_equal env left right in
+  let same_ty env left right =
+    Calculus.alpha_equal env (Calculus.normalize left) (Calculus.normalize right) in
   let rec same_repr env left right = match left, right with
     | Quotation.RBound x, Quotation.RBound y -> x = y
     | Quotation.RFree x, Quotation.RFree y -> x = y
@@ -596,12 +597,14 @@ let quote_pexp_in_context ?(kind_context = []) v context repr_env term =
                represented_body
          | _ -> failwith "quotation expected a universal type for type lambda")
     | TyApp (fn, arg_ty) ->
-        (match Calculus.type_of kctx source_ctx fn with
+        let function_ty =
+          Calculus.normalize (Calculus.type_of kctx source_ctx fn) in
+        (match function_ty with
          | Forall (x, _, body_ty) ->
-             let result_ty = Calculus.subst_ty x arg_ty body_ty in
-             make_tapp v (Calculus.type_of kctx source_ctx fn) result_ty
-               (is_all_term (Calculus.type_of kctx source_ctx fn))
-               (inst_term (Calculus.type_of kctx source_ctx fn) arg_ty)
+             let result_ty = Calculus.normalize (Calculus.subst_ty x arg_ty body_ty) in
+             make_tapp v function_ty result_ty
+               (is_all_term function_ty)
+               (inst_term function_ty arg_ty)
                (quote_p v kctx source_ctx repr_env depth fn)
          | _ -> failwith "quotation expected a universal type for type application")
     | Fold (f, a, body) ->

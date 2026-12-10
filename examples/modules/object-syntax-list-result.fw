@@ -1,0 +1,28 @@
+(module
+  (import "object-let-binding-lib.fw")
+  (type List (* -> *)
+    (tlam (A *)
+      (forall (Result *)
+        (-> (-> A (-> Result Result))
+          (-> Result Result)))))
+  (def nil (forall (A *) (tapp List A))
+    (tlam (A *)
+      (tlam (Result *)
+        (lam (step (-> A (-> Result Result)))
+          (lam (initial Result) initial)))))
+  (def cons
+    (forall (A *) (-> A (-> (tapp List A) (tapp List A))))
+    (tlam (A *)
+      (lam (head A)
+        (lam (tail (tapp List A))
+          (tlam (Result *)
+            (lam (step (-> A (-> Result Result)))
+              (lam (initial Result)
+                (app (app step head)
+                  (app (app (tapp tail Result) step) initial)))))))))
+  (main
+    (let-one Bool (tapp List Bool) true head
+      (app
+        (app (tapp cons Bool) head)
+        (tapp nil Bool))))
+)

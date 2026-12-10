@@ -1,0 +1,22 @@
+(module
+  (import "object-let-binding-lib.fw")
+  (type Pair (* -> (* -> *))
+    (tlam (A *)
+      (tlam (B *)
+        (forall (Result *)
+          (-> (-> A (-> B Result)) Result)))))
+  (def pair
+    (forall (A *)
+      (forall (B *)
+        (-> A (-> B (tapp (tapp Pair A) B)))))
+    (tlam (A *)
+      (tlam (B *)
+        (lam (first A)
+          (lam (second B)
+            (tlam (Result *)
+              (lam (continuation (-> A (-> B Result)))
+                (app (app continuation first) second))))))))
+  (main
+    (let-one Bool (tapp (tapp Pair Bool) Bool) true left
+      (app (app (tapp (tapp pair Bool) Bool) left) left)))
+)
