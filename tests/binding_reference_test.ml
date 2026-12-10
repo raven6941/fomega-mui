@@ -140,6 +140,57 @@ let rec ref_subst_term_types target replacement = function
         ref_subst_type target replacement index,
         ref_subst_term_types target replacement body)
 
+(* The reduction oracle substitutes a de Bruijn index directly. Replacements
+   used here are closed, so no lifting is needed when crossing a binder. *)
+let ref_subst_bound target replacement term =
+  let rec go depth = function
+    | RBoundTerm index when index = target + depth -> replacement
+    | RBoundTerm index when index > target + depth -> RBoundTerm (index - 1)
+    | RBoundTerm _ as term -> term
+    | RFreeTerm _ as term -> term
+    | RLamTerm (ty, body) -> RLamTerm (ty, go (depth + 1) body)
+    | RAppTerm (fn, arg) -> RAppTerm (go depth fn, go depth arg)
+    | RTyLamTerm (kind, body) -> RTyLamTerm (kind, go depth body)
+    | RTyAppTerm (fn, ty) -> RTyAppTerm (go depth fn, ty)
+    | RFoldTerm (family, index, body) -> RFoldTerm (family, index, go depth body)
+    | RUnfoldTerm (family, index, body) -> RUnfoldTerm (family, index, go depth body)
+  in
+  go 0 term
+
+let ref_subst_type_bound target replacement ty =
+  let rec go depth = function
+    | RVar (Bound index) when index = target + depth -> replacement
+    | RVar (Bound index) when index > target + depth -> RVar (Bound (index - 1))
+    | RVar _ as ty -> ty
+    | RArrow (a, b) -> RArrow (go depth a, go depth b)
+    | RForall (kind, body) -> RForall (kind, go (depth + 1) body)
+    | RTLam (kind, body) -> RTLam (kind, go (depth + 1) body)
+    | RTApp (fn, arg) -> RTApp (go depth fn, go depth arg)
+    | RTMu (family, index) -> RTMu (go depth family, go depth index)
+    | RTypecase (a, b, c, d, e) ->
+        RTypecase (go depth a, go depth b, go depth c, go depth d, go depth e)
+    | (RMuOp | RTypecaseOp) as operator -> operator
+  in
+  go 0 ty
+
+let ref_subst_term_type_bound target replacement term =
+  let rec go depth = function
+    | RBoundTerm _ | RFreeTerm _ as term -> term
+    | RLamTerm (ty, body) ->
+        RLamTerm (ref_subst_type_bound target replacement ty, go depth body)
+    | RAppTerm (fn, arg) -> RAppTerm (go depth fn, go depth arg)
+    | RTyLamTerm (kind, body) -> RTyLamTerm (kind, go (depth + 1) body)
+    | RTyAppTerm (fn, ty) ->
+        RTyAppTerm (go depth fn, ref_subst_type_bound target replacement ty)
+    | RFoldTerm (family, index, body) ->
+        RFoldTerm (ref_subst_type_bound target replacement family,
+          ref_subst_type_bound target replacement index, go depth body)
+    | RUnfoldTerm (family, index, body) ->
+        RUnfoldTerm (ref_subst_type_bound target replacement family,
+          ref_subst_type_bound target replacement index, go depth body)
+  in
+  go 0 term
+
 let check_alpha_case context left right =
   let expected = scope_ty [] left = scope_ty [] right in
   let actual = Calculus.alpha_equal [] left right in
@@ -194,6 +245,38 @@ let () =
       failwith ("host quotation differs from independent nameless model: " ^
         string_of_term term)
   ) terms;
+  let check_root_reduction label source reference_step =
+    let expected = reference_step (scope_term [] [] source) in
+    let actual = Calculus.eval_weak_head source |> scope_term [] [] in
+    if actual <> expected then
+      failwith ("root reduction disagrees with independent nameless step: " ^ label);
+    let before = Calculus.type_of [] [] source in
+    let after = Calculus.type_of [] [] (Calculus.eval_weak_head source) in
+    if not (Calculus.type_equal before after) then
+      failwith ("root reduction changed its type: " ^ label)
+  in
+  let replacement = identity in
+  let term_beta = App
+      (Lam ("argument", identity_type,
+        Lam ("shadow", identity_type, Var "argument")), replacement) in
+  check_root_reduction "term beta under a shadowing binder" term_beta
+    (function
+      | RAppTerm (RLamTerm (_, body), argument) ->
+          ref_subst_bound 0 argument body
+      | _ -> failwith "reference term-beta shape mismatch");
+  let type_beta = TyApp
+      (TyLam ("T", Star, Lam ("value", TVar "T", Var "value")), identity_type) in
+  check_root_reduction "type beta in an open term body" type_beta
+    (function
+      | RTyAppTerm (RTyLamTerm (_, body), argument) ->
+          ref_subst_term_type_bound 0 argument body
+      | _ -> failwith "reference type-beta shape mismatch");
+  let fold_redex = Fold (family, identity_type, replacement) in
+  let unfold_redex = Unfold (family, identity_type, fold_redex) in
+  check_root_reduction "unfold of fold" unfold_redex
+    (function
+      | RUnfoldTerm (_, _, RFoldTerm (_, _, body)) -> body
+      | _ -> failwith "reference fold/unfold shape mismatch");
   let substitution_sources = terms @ List.map (fun ty ->
     Lam ("input", ty, App (Var "f", Var "input"))) generated_types in
   let term_replacements = [Var "input"; Lam ("z", TVar "Free", Var "z");

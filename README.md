@@ -193,6 +193,10 @@ expansion/elaboration, and experiments on open syntax and type-directed
 transformations. See [plan.md](plan.md) for the current gate and decision
 criteria.
 
+`make test` also runs an independent nameless binding oracle; it cross-checks
+root term beta, type beta under an open term body, and unfold-of-fold reductions
+against the weak-head evaluator, including result-type preservation.
+
 The generated-execution design spike selects typed object-language consumers
 over host reification of `Exp`; see
 [docs/generated-execution-design.md](docs/generated-execution-design.md).
