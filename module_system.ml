@@ -17,6 +17,7 @@ type object_syntax_definition = {
   object_syntax_arguments : string list;
   object_syntax_type_parameters : (string * string * kind) list;
   object_syntax_expression_arguments : (string * ty) list;
+  object_syntax_operands : object_syntax_operand list;
   object_syntax_argument_types : ty list;
   object_syntax_result_type : ty;
   object_syntax_handler : term;
@@ -684,6 +685,25 @@ let rec load_internal stack path source_origins expansion_session =
   let type_definitions = ref [] in
   let syntax_definitions = ref [] in
   let object_syntax_definitions = ref [] in
+  let lexical_binding_forms () =
+    List.filter_map (fun definition ->
+      match List.filter_map (function
+        | Object_binding_operand (binder, body, _, _) -> Some (binder, body)
+        | Object_expression_operand _ -> None) definition.object_syntax_operands with
+      | [] -> None
+      | [binder, body] ->
+          let index placeholder =
+            let rec find at = function
+              | [] -> fail path ("unknown binding placeholder " ^ placeholder)
+              | head :: _ when head = placeholder -> at
+              | _ :: rest -> find (at + 1) rest
+            in find 0 definition.object_syntax_arguments
+          in
+          Some (definition.object_syntax_name, (index binder, index body))
+      | _ -> fail path ("syntax " ^ definition.object_syntax_name ^
+          " currently supports one scoped binding descriptor"))
+      !object_syntax_definitions
+  in
   let context = ref [] in
   let runtime_values = ref [] in
   let main = ref None in
@@ -784,6 +804,7 @@ let rec load_internal stack path source_origins expansion_session =
           && existing.object_syntax_arguments = syntax.object_syntax_arguments
           && existing.object_syntax_type_parameters = syntax.object_syntax_type_parameters
           && existing.object_syntax_expression_arguments = syntax.object_syntax_expression_arguments
+          && existing.object_syntax_operands = syntax.object_syntax_operands
           && existing.object_syntax_argument_types = syntax.object_syntax_argument_types
           && existing.object_syntax_result_type = syntax.object_syntax_result_type
           && existing.object_syntax_handler = syntax.object_syntax_handler
@@ -816,7 +837,8 @@ let rec load_internal stack path source_origins expansion_session =
        make_definition "false" (Typed_exp.bool_term false);
        make_definition "trueExp" (Typed_exp.quote_exp (Typed_exp.bool_term true));
        make_definition "falseExp" (Typed_exp.quote_exp (Typed_exp.bool_term false));
-       make_definition "ifExp" Typed_exp.if_exp]
+       make_definition "ifExp" Typed_exp.if_exp;
+       make_definition "letExp" Typed_exp.let_exp_function]
   in
   let rec process_form form =
     if !saw_main then fail path "main must be the final module form";
@@ -856,7 +878,8 @@ let rec load_internal stack path source_origins expansion_session =
         in
         let representation = needs_typed_surface_representation expression ||
           Surface_expansion.contains_surface_extension expansion_session expression in
-        let expression = Parser.resolve_lexical_ids ~origin_map:source_origins expression in
+        let expression = Parser.resolve_lexical_ids ~origin_map:source_origins
+            ~binding_forms:(lexical_binding_forms ()) expression in
         let label = match !current_form_span with
           | Some span -> Printf.sprintf "%s:%d:%d" path
               span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column
@@ -943,6 +966,8 @@ let rec load_internal stack path source_origins expansion_session =
         let source = { object_syntax_name = name; object_syntax_arguments = arguments;
           object_syntax_type_parameters = [];
           object_syntax_expression_arguments = List.combine arguments argument_types;
+          object_syntax_operands = List.map2 (fun placeholder ty ->
+            Object_expression_operand (placeholder, ty)) arguments argument_types;
           object_syntax_argument_types = argument_types;
           object_syntax_result_type = result_type;
           object_syntax_handler = handler.value; object_syntax_reference = reference;
@@ -973,6 +998,7 @@ let rec load_internal stack path source_origins expansion_session =
         let type_parameters = ref [] in
         let expression_arguments = ref [] in
         let kind_context = ref [] in
+        let binding_count = ref 0 in
         let descriptors = List.map (function
           | EList [EAtom "type"; EAtom placeholder; EAtom ":"; kind_syntax]
               when String.length placeholder > 1 && placeholder.[0] = '$' ->
@@ -997,12 +1023,34 @@ let rec load_internal stack path source_origins expansion_session =
                with Calculus.Error message -> fail path message);
               expression_arguments := !expression_arguments @ [placeholder, ty];
               `Expr (placeholder, ty)
+          | EList [EAtom "bind"; EAtom binder; EAtom body; EAtom ":";
+              domain_syntax; EAtom "=>"; codomain_syntax]
+              when String.length binder > 1 && binder.[0] = '$' &&
+                   String.length body > 1 && body.[0] = '$' ->
+              saw_expression := true;
+              incr binding_count;
+              let parse_binding_type role syntax =
+                let ty = (try Parser.ty syntax with Failure message -> fail path message)
+                  |> expand_type !type_definitions in
+                (try if Calculus.kind_of !kind_context ty <> Star then
+                   fail path ("object syntax binding " ^ role ^ " type must have kind *")
+                 with Calculus.Error message -> fail path message);
+                ty
+              in
+              let domain = parse_binding_type "domain" domain_syntax in
+              let codomain = parse_binding_type "codomain" codomain_syntax in
+              `Bind (binder, body, domain, codomain)
           | _ -> fail path ("syntax-object/v1 " ^ name ^
-              " accepts (type $name : Kind) and (expr $name : Type) descriptors")) descriptors
+              " accepts type, expr, and (bind $name $body : A => B) descriptors")) descriptors
         in
         let descriptor_names = List.map (function
-          | `Type (placeholder, _, _) | `Expr (placeholder, _) -> placeholder) descriptors in
-        if List.length arguments <> List.length descriptors then
+          | `Type (placeholder, _, _) | `Expr (placeholder, _) -> [placeholder]
+          | `Bind (binder, body, _, _) -> [binder; body]) descriptors
+          |> List.concat in
+        if !binding_count > 1 then
+          fail path ("syntax-object/v1 " ^ name ^
+            " currently supports one scoped binding descriptor");
+        if List.length arguments <> List.length descriptor_names then
           fail path ("syntax-object/v1 " ^ name ^
             " pattern and descriptor arities differ");
         if List.length (List.sort_uniq String.compare arguments) <> List.length arguments
@@ -1025,9 +1073,18 @@ let rec load_internal stack path source_origins expansion_session =
           | None -> fail path ("unknown object syntax handler " ^ handler_name)
         in
         let exp_type ty = Typed_exp.exp_ty ty in
+        let operands = List.filter_map (function
+          | `Expr (placeholder, ty) ->
+              Some (Object_expression_operand (placeholder, ty))
+          | `Bind (binder, body, domain, codomain) ->
+              Some (Object_binding_operand
+                (binder, body, domain, codomain))
+          | `Type _ -> None) descriptors in
         let handler_type = List.fold_right (fun descriptor rest -> match descriptor with
             | `Type (_, binder, kind) -> Forall (binder, kind, rest)
-            | `Expr (_, operand_type) -> Arrow (exp_type operand_type, rest))
+            | `Expr (_, operand_type) -> Arrow (exp_type operand_type, rest)
+            | `Bind (_, _, domain, codomain) ->
+                Arrow (exp_type (Arrow (domain, codomain)), rest))
             descriptors (exp_type result_type) in
         if not (Calculus.type_equal handler.ty handler_type) then
           fail path ("object syntax handler " ^ handler_name ^ " must have type " ^
@@ -1035,6 +1092,7 @@ let rec load_internal stack path source_origins expansion_session =
         let source = { object_syntax_name = name; object_syntax_arguments = arguments;
           object_syntax_type_parameters = !type_parameters;
           object_syntax_expression_arguments = !expression_arguments;
+          object_syntax_operands = operands;
           object_syntax_argument_types = List.map snd !expression_arguments;
           object_syntax_result_type = result_type;
           object_syntax_handler = handler.value; object_syntax_reference = reference;
@@ -1064,7 +1122,8 @@ let rec load_internal stack path source_origins expansion_session =
             (fun expression (name, value) ->
               substitute_surface_term ~source_origins name value expression)
             expression !runtime_values in
-        let expression = Parser.resolve_lexical_ids ~origin_map:source_origins expression in
+        let expression = Parser.resolve_lexical_ids ~origin_map:source_origins
+            ~binding_forms:(lexical_binding_forms ()) expression in
         main_syntax := Some expression;
         (match try Some (Parser.term_with_origins source_origins expression)
           with Failure _ -> None with

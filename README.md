@@ -114,11 +114,13 @@ It includes typed self-representation and a weak-head evaluator slice. The
 source/scope tranche (#64) is complete: lexical identities, per-node origins,
 expansion traces, transitive-import checks, and repeated fresh-name behavior
 have regressions. These mechanisms still use the host implementation and are
-not a proof of semantic preservation. The next active work package (#65) is
-unifying closed, open, and module elaboration in one context-aware driver;
-host-registered surface rewrites now elaborate under binders, while the older
-closed `Exp` callback protocol and module-authored object handlers still lack a
-general open-context interface. Library parity remains incomplete.
+not a proof of semantic preservation. Work package #65 is complete. Work
+package #67 is active: `syntax-object/v1` checks typed operands in caller
+contexts and supports one scoped binding descriptor; the `let-one` library
+demo checks shadowing beneath term and type binders. These mechanisms still
+use host descriptor parsing and a reference expansion, so ordinary-library
+parity remains unestablished. See the issue-linked acceptance matrix in
+[plan.md](plan.md).
 The larger plan still calls for artifact-level reproduction, broader Figure
 3.12 and Theorem 3.5.1 coverage, GADT-like declarations, self-hosted
 expansion/elaboration, and experiments on open syntax and type-directed
@@ -150,9 +152,10 @@ evaluation to compute parity. `List.map` is defined through `foldList` in a
 separate module and tested over both elements. The `let` bridge covers four
 restricted source shapes. Conditional examples and the module-authored
 `unless` handler package typed operands and invoke object-language expanders.
-The `unless` protocol is restricted to closed Boolean arguments and checked
-against a host reference expansion; raw surface syntax and general module
-macro dispatch remain host-owned.
+The legacy `unless` protocol is restricted to closed Boolean arguments and
+checked against a host reference expansion. The v1 protocol also supports
+typed caller-context operands and one scoped binding form; general macro
+dispatch, multiple bindings and standard-library parity remain open.
 The checker also exposes `Calculus.check` for introduction forms against an
 expected type; CI covers lambda, type-abstraction, and fold checking plus
 forged elaboration rejection in `tests/elaboration_test.ml`.

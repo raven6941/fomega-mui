@@ -1,0 +1,22 @@
+(module
+  (import "builtin:typed-exp")
+  (def let-one-exp
+    (forall (A *)
+      (forall (B *)
+        (-> (tapp Exp A)
+          (-> (tapp Exp (-> A B)) (tapp Exp B)))))
+    (tlam (A *)
+      (tlam (B *)
+        (lam (rhs (tapp Exp A))
+          (lam (body (tapp Exp (-> A B)))
+            (app (app (tapp (tapp letExp A) B) rhs) body))))))
+  (syntax-object/v1 let-one
+    (let-one $A $B $rhs $name $body)
+    ((type $A : *)
+     (type $B : *)
+     (expr $rhs : A)
+     (bind $name $body : A => B))
+    B
+    let-one-exp
+    (let ($name A $rhs) $body))
+)

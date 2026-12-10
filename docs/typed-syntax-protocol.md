@@ -6,7 +6,7 @@ This document is the first deliverable for roadmap issue [#67](https://github.co
 
 * **Explicit checking first.** A declaration names operand and result types. The compiler checks the handler against the derived Fωμi type and checks every invocation in its lexical context. Existential result-type inference is a separate extension.
 * **One protocol.** Standard forms and user forms are registered through the same descriptor interpreter. There must be no form-name or arity-specific handler branch in the host.
-* **Bindings are scoped values.** A binding operand is compiled under a fresh, typed term variable and packaged as a closed representation of a function. The handler receives `Exp (A -> B)`, not a source string or a body compiled with an unbound name. This keeps capture avoidance in the existing core substitution/quotation machinery.
+* **Bindings are scoped values.** A binding operand is compiled under a fresh, typed term variable and packaged as `Exp (A -> B)`. Its represented function closes over the introduced binder while retaining any typed caller-context representation it captures. The handler receives no source string or unchecked body.
 * **Type arguments are kinds, not runtime syntax.** A type descriptor binds a type variable at its stated kind. Handler types are universally quantified over those variables; a call instantiates the handler with the caller's resolved type argument before applying term operands.
 * **The kernel remains the trust boundary.** The handler's result must have the declared `Exp R` type, its decoded core must typecheck at `R`, and the existing agreement check remains in force wherever a reference expansion is supplied. No handler can assert a type for unchecked core.
 
@@ -33,19 +33,36 @@ example below is:
 Exp (Bool -> Bool) -> Exp (Bool -> Bool)
 ```
 
-`bind` descriptors remain a design target, not implemented syntax. The eventual
-binding form will match one body operand, check it under the declared fresh
-term variable, and present it to the handler as a represented function. Its
-handler signature will be derived mechanically. The parser rejects duplicate
-or mismatched placeholders, unsupported kinds, and malformed or conflicting
-expression descriptors before registering a handler.
+`bind` descriptors may occur once in the current executable subset. For
+example, [`object-let-binding-lib.fw`](../examples/modules/object-let-binding-lib.fw)
+declares a library-defined binding form:
+
+```lisp
+(syntax-object/v1 let-one
+  (let-one $A $B $rhs $name $body)
+  ((type $A : *)
+   (type $B : *)
+   (expr $rhs : A)
+   (bind $name $body : A => B))
+  B
+  let-one-exp
+  (let ($name A $rhs) $body))
+```
+
+The handler type is derived as
+`forall A. forall B. Exp A -> Exp (A -> B) -> Exp B`. The binding identifier
+is freshened by the lexical resolver; the body is checked as a function under
+the caller's current term/type contexts. Multiple bind descriptors per syntax
+declaration are not supported yet. The parser rejects duplicate or mismatched
+placeholders, unsupported kinds, and malformed descriptors before registering
+a handler.
 
 ## Invocation algorithm
 
 1. Match the syntax head and descriptor arity; bind call-site operands to placeholders without textual substitution into core terms.
 2. Parse type arguments, resolve module aliases and lexical type variables, check their kinds in the active kind context, and instantiate the handler's leading `forall`s.
 3. Elaborate expression operands at their declared types in the invocation's active kind and term contexts, preserving their typed open `PExp` representation.
-4. (Planned) For each binding operand, extend the term context with a fresh variable of its declared domain, elaborate the body at its declared codomain, and form a checked lambda. Quote that closed lambda at `Exp (A -> B)`.
+4. For each binding operand, resolve a fresh binder, elaborate the body at its declared codomain under that binder and the caller's contexts, then form a checked lambda at `A -> B` and package it as `Exp (A -> B)`.
 5. Apply the object-language handler to the typed quotations. Check the returned representation against `Exp R`, obtain/check its core result at `R`, and compare it with an optional independently authored reference expansion under the normal fuel bound.
 6. Continue elaboration with the checked core result and the caller's expected type.
 
@@ -54,9 +71,9 @@ The implementation must reuse the regular contextual elaborator for both standar
 ## Explicit limits and proof obligations
 
 Version 1 starts in check mode: each expression and result type is declared.
-The current executable subset accepts contextual expression operands and type
-arguments. Scoped binding descriptors and existential result packages are
-not yet implemented. The compiler still uses the declared reference
+The current executable subset accepts contextual expression operands, type
+arguments, and one scoped binding descriptor per syntax declaration.
+Existential result packages are not yet implemented. The compiler still uses the declared reference
 expansion to produce the core program and checks the generated object
 representation against that result at the enclosing compilation boundary. It
 does not introduce new type constructors or claim semantic preservation from
@@ -70,7 +87,7 @@ Before this protocol can be called usable, tests must cover independently author
 
 1. Land this contract and generic explicitly typed expression operands/results.
 2. Add type-argument descriptors and kind-checked instantiation.
-3. Elaborate expression and type arguments in caller contexts (implemented; binding descriptors remain open).
-4. Add scoped binding descriptors using contextual elaboration and checked quotations.
-5. Migrate `let`, `if`, and `when` through the shared public registration path; test against old adapters before deleting them.
+3. Elaborate expression and type arguments in caller contexts.
+4. Add one scoped binding descriptor using the same contextual elaborator; `let-one` now exercises its typed handler path.
+5. Migrate standard `let`, `if`, and `when` through the shared public registration path; test against old adapters before deleting them.
 6. Complete the acceptance matrix above, update the trust-boundary guide, then close #67 only when all gates pass.

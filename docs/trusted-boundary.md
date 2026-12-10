@@ -11,9 +11,9 @@ the same kind and term checker before they are accepted.
 | --- | --- | --- |
 | Core AST and parser | Represent kinds, types, and terms; parse the core and a few derived forms | [`syntax.ml`](../syntax.ml), [`parser.ml`](../parser.ml) |
 | Kind and term checker | Check kinds, infer terms, and check introductions against expected types | [`calculus.ml`](../calculus.ml), especially `kind_of`, `type_of`, and `check` |
-| Module loader | Canonicalize existing import paths, provide the explicit `builtin:typed-exp` prelude, expand bounded syntax templates (including fresh-name markers), load legacy fixed-signature and v1 explicitly typed expression-handler declarations with kind-checked closed type parameters, lower `data`, and check declarations | [`module_system.ml`](../module_system.ml), [`module-syntax-templates.md`](module-syntax-templates.md), [`object-language-syntax-modules.md`](object-language-syntax-modules.md) |
+| Module loader | Canonicalize existing import paths, provide the explicit `builtin:typed-exp` prelude, expand bounded syntax templates (including fresh-name markers), parse v1 typed expression and one-binding descriptors, resolve binding operands to fresh lexical identities, lower `data`, and check declarations | [`module_system.ml`](../module_system.ml), [`parser.ml`](../parser.ml), [`module-syntax-templates.md`](module-syntax-templates.md), [`object-language-syntax-modules.md`](object-language-syntax-modules.md) |
 | Surface elaborator | Traverse core forms, derived `fix`, and `let`/`if`/`when` with explicit kind/term/representation contexts and expected types; resolve module aliases and create typed `Exp` representations | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml), [`surface-extension-registry.md`](surface-extension-registry.md) |
-| Contextual object-syntax bridge | Dispatch module-authored handlers through the shared registry; elaborate declared expression operands and kinded type arguments in the caller's active kind/term context; check the declared result and generated `PExp` at the enclosing boundary against the reference core | [`surface_expansion.ml`](../surface_expansion.ml), [`typed-syntax-protocol.md`](typed-syntax-protocol.md) |
+| Contextual object-syntax bridge | Dispatch module-authored handlers through the shared registry; elaborate declared expressions and binding bodies in the caller's active kind/term context; pass bindings as typed `Exp (A -> B)` values; check the generated `PExp` at the enclosing boundary against the reference core | [`surface_expansion.ml`](../surface_expansion.ml), [`typed-syntax-protocol.md`](typed-syntax-protocol.md) |
 | Evaluators | Reduce accepted core programs using full or weak-head evaluation, optionally with fuel | [`calculus.ml`](../calculus.ml) |
 
 The checker now documents its named-AST binding invariants in
@@ -64,11 +64,12 @@ import bounded first-order syntax templates; generated `lam`, `let`, and `tlam`
 binders are freshened by the host expander, while `(fresh hint)` remains a
 compatibility marker and `(bind $name)` explicitly binds a caller identifier.
 Matching, scope rewriting, and substitution are still host code.
-Modules can also bind a checked Fω handler to a two-Boolean `syntax-object`.
-The host still parses the fixed call shape, quotes closed arguments, compiles a
-reference expansion, and verifies the returned `Exp Bool`. This is a first
-object-language-authored expansion slice, not general user/standard-library
-parity. Modules own imports, aliases,
+Modules can also bind a checked Fω handler to a legacy two-Boolean
+`syntax-object`, or use `syntax-object/v1` for declared expression/type
+operands and one scoped binding operand. The v1 bridge elaborates operands in
+the active caller context and checks the handler's indexed result against a
+reference expansion. It is an early object-language-authored extension, not
+general user/standard-library parity. Modules own imports, aliases,
 definitions, `main`, and two
 host-lowered `data` encodings: non-recursive Church sums and one restricted
 recursive, one-parameter `μ` data form. See
@@ -86,9 +87,10 @@ extension isolation, or user/standard-library parity.
 ## What remains privileged
 
 1. The reader decides which core and surface forms can be written.
-2. The host bridge parses source shape, constructs typed macro arguments, and
-   chooses which object-language expander to run; module handlers are currently
-   fixed to two closed `Bool` operands and a reference expansion.
+2. The host bridge parses source shape and descriptors, resolves binding
+   identity, constructs typed macro arguments, and chooses which
+   object-language expander to run; the legacy adapter is fixed to two closed
+   `Bool` operands, and v1 still requires a reference expansion.
 3. The host module loader owns declaration expansion, import resolution,
    declaration ordering, and type/term environments.
 4. The object-language representation has a checked host decoder for canonical

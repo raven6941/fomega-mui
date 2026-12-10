@@ -36,7 +36,8 @@ both `unless` branches; `bad-object-unless.fw` returns a forged constant and is
 rejected at the object/core agreement check.
 
 `builtin:typed-exp` exposes the `Bool` and `Exp` type aliases, the two Boolean
-values and their quotations, and `ifExp`. It is compiler-supplied but explicit
+values and their quotations, `ifExp`, and the typed `letExp` application
+builder. It is compiler-supplied but explicit
 at the import site. The object-language author writes and typechecks the
 transformer; the reference expansion remains a host-compiled correctness
 witness and is also what the CLI prints as the program form.
@@ -65,8 +66,8 @@ declared list of expression operands and a declared result type:
 
 The compiler derives the handler type from the descriptors; here it checks
 `Exp (Bool -> Bool) -> Exp (Bool -> Bool)`. At invocation it
-checks each closed operand at the declared type, applies the handler to its
-quoted representation, and checks the reference expansion at the declared
+checks each operand at the declared type in the current caller context, applies
+the handler to its typed representation, and checks the reference expansion at the declared
 result type. `typed-object-function.fw` demonstrates a function operand with
 a module-defined `Bool` type alias and `bad-typed-object-function.fw` verifies
 rejection of a value at a different type. Type arguments can be declared
@@ -84,8 +85,20 @@ and used to instantiate the handler's universal type:
 
 `typed-object-type-argument.fw` applies this form at `Bool`; the negative
 `bad-typed-object-kind.fw` passes a type operator where `*` is required and
-checks the kind error. This generic path currently accepts closed type
-arguments and closed expression operands only. Operands elaborated in the
-caller's context, scoped binding operands, standard-library migration, and
-parity tests remain open under roadmap issue #67. The legacy form still uses
-the same runtime registration function with its fixed Boolean descriptor list.
+checks the kind error. Type arguments and expression operands are elaborated
+in caller contexts.
+
+## A library-defined binding form
+
+`object-let-binding-lib.fw` uses one `bind` descriptor to define `let-one`.
+The resolver gives the introduced name a fresh lexical identity; the handler
+receives the checked body as `Exp (A -> B)`. Its explicit reference expansion
+uses the ordinary contextual `let` route. The consumer demo invokes it beneath
+both a type binder and an outer term binder, deliberately reusing `outer` as
+the introduced name to test shadowing. Negative examples reject an ill-typed
+body and a non-identifier binding target.
+
+The current protocol allows one scoped binding descriptor per declaration.
+The standard `let`, `if`, and `when` paths have not yet migrated to this public
+module protocol, and standard/user parity remains open under issue #67. The
+legacy `syntax-object` form still uses its fixed Boolean descriptor list.

@@ -1,0 +1,7 @@
+(module
+  (import "object-let-binding-lib.fw")
+  (main
+    (tlam (A *)
+      (lam (outer (-> A A))
+        (let-one (-> A A) (-> A A) outer outer outer))))
+)

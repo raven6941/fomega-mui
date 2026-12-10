@@ -1,0 +1,4 @@
+(module
+  (import "object-let-binding-lib.fw")
+  (main (let-one Bool Bool true value (lam (x Bool) x)))
+)
