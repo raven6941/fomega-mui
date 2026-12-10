@@ -42,7 +42,7 @@ limits, and a separate runtime budget.
 | Kind/type checking | recursive kind/type rule visits | `--checker-fuel` bounds recursive kind and term checking (50,000,000 default; current typed-metaprogramming tests exceed 10 million), shared across imports and elaboration. |
 | Type normalization/equality | normalization/substitution/equality visits | `--normalization-fuel` bounds type normalization, type substitution, and structural type comparison (50,000,000 default; current recursive List examples exceed 10 million). Exhaustion remains distinct from inequality. |
 | Final artifact and output | final checked core/type nodes; successful stdout bytes | `--generated-nodes` bounds the final term and normalized result type (1,000,000 default), not intermediate syntax or peak memory. `--output-bytes` bounds the fully formatted successful stdout record including newline (16 MiB default); the check occurs after formatting. |
-| Runtime evaluation | strategy-specific reduction steps | Separately bounded by `--fuel` or `--weak-head --fuel`; runtime fold/unfold type-guard comparisons are not separately charged yet. |
+| Runtime evaluation | strategy-specific reduction steps | Separately bounded by `--fuel` or `--weak-head --fuel`; fold/unfold type-guard comparisons charge the shared session normalization ledger. |
 
 Counters must charge before an operation can exceed its cap. For recursive
 operations, charge at each recursive visit and check before allocating the
