@@ -1,0 +1,7 @@
+(module
+  (import "object-unless-v1-lib.fw")
+  (main
+    (unless Bool true
+      (lam (value Bool) value)
+      false))
+)

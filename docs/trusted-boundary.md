@@ -73,7 +73,9 @@ operands and one scoped binding operand. The v1 bridge elaborates operands in
 the active caller context and checks the handler's indexed result against a
 reference expansion. This provides a common registration/checking route for
 the experimental standard forms, but does not establish complete
-user/standard-library diagnostic or composition parity. Modules own imports, aliases,
+user/standard-library diagnostic or composition parity. CI compares the same
+caller-context operand type error for standard and user handlers after
+removing source locations. Modules own imports, aliases,
 definitions, `main`, and two
 host-lowered `data` encodings: non-recursive Church sums and one restricted
 recursive, one-parameter `μ` data form. See

@@ -79,6 +79,26 @@ for legacy_form in let-nested-if if-under-lambda when-false; do
   fi
 done
 
+# Standard and user-authored typed handlers share caller-context type errors.
+if "$root/bootstrap" --no-legacy-forms --check \
+    "$root/examples/modules/standard-object-syntax-bad-operand.fw" \
+    >"$tmp/standard-object-syntax-bad.out" 2>"$tmp/standard-object-syntax-bad.err"; then
+  echo 'ill-typed standard object syntax operand unexpectedly compiled' >&2
+  exit 1
+fi
+if "$root/bootstrap" --check \
+    "$root/examples/modules/user-object-syntax-bad-operand.fw" \
+    >"$tmp/user-object-syntax-bad.out" 2>"$tmp/user-object-syntax-bad.err"; then
+  echo 'ill-typed user object syntax operand unexpectedly compiled' >&2
+  exit 1
+fi
+sed -E 's/^error: .*: (inferred type.*)$/\1/' \
+  "$tmp/standard-object-syntax-bad.err" >"$tmp/standard-object-syntax-diagnostic.txt"
+sed -E 's/^error: .*: (inferred type.*)$/\1/' \
+  "$tmp/user-object-syntax-bad.err" >"$tmp/user-object-syntax-diagnostic.txt"
+cmp "$tmp/standard-object-syntax-diagnostic.txt" \
+  "$tmp/user-object-syntax-diagnostic.txt"
+
 "$root/bootstrap" --trace-expansion "$root/examples/modules/contextual-alias-def.fw" >"$tmp/contextual-alias-def.out"
 grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/contextual-alias-def.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/contextual-alias-def.out"
