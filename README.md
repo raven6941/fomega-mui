@@ -110,12 +110,19 @@ term rendering. `--emit-core` prints the checked, fully elaborated core as a
 parser-compatible S-expression, with no module declarations or source macros.
 The JSON form uses mode `emit-core` and a `core` field alongside the normalized
 type. That output can be saved as a `.fw` term and passed back to `--check`.
+`--source-bytes N` bounds bytes read from distinct canonical source files
+(default 67,108,864); repeated reads in the same compilation use a source cache.
+`--module-visits N` bounds module loads, including the root module and repeated
+import traversals (default 10,000). These limits report phase, observed work,
+configured limit, source path, and a stable error code. They do not bound
+parser nesting, syntax-node count, checker work, or total memory.
 
 ```sh
 ./bootstrap --json --check --expansion-fuel 1000000 examples/if-true.fw
 ./bootstrap --weak-head --fuel 100000 --json examples/modules/list-length-one.fw
 ./bootstrap --emit-core examples/modules/standard-object-syntax.fw > core.fw
 ./bootstrap --check core.fw
+./bootstrap --json --check --source-bytes 4096 --module-visits 32 examples/modules/main.fw
 ```
 
 Malformed parenthesis errors report the input line and column. The parser now

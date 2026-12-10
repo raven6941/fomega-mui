@@ -747,6 +747,11 @@ including JSON `core` records; CLI regressions reparse identity, fixpoint,
 Typecase, fold/unfold, and object-syntax module outputs with the normal checker.
 This closes the parseable core-emission subdeliverable but not #68's broader
 accounting, complete provenance, toolchain pin, or external walkthrough gates.
+PR #113 adds per-session `--source-bytes` and `--module-visits` ceilings; the
+root and recursively imported modules share them, and byte reads stop at the
+limit. Exact-limit and over-limit tests cover direct input and imported bytes.
+Parser nesting/node count, surface substitution, generated size, checker and
+normalization work still need explicit accounting.
 Templates have an explicit fresh-name marker for hygienic
 binder introduction when the author marks identifiers; CI checks a
 capture-sensitive example. Rule matching and substitution remain host-side,

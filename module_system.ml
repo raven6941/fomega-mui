@@ -44,14 +44,6 @@ let rec debug_expr = function
   | EVar variable -> variable
   | EList forms -> "(" ^ String.concat " " (List.map debug_expr forms) ^ ")"
 
-let read_file path =
-  try
-    let ic = open_in path in
-    let contents = really_input_string ic (in_channel_length ic) in
-    close_in ic;
-    contents
-  with Sys_error message -> raise (Module_error message)
-
 let strip_quotes value =
   let length = String.length value in
   if length >= 2 && value.[0] = '"' && value.[length - 1] = '"' then
@@ -682,10 +674,15 @@ let expand_recursive_data_form path name parameter_forms constructor_forms =
 let rec load_internal stack path source_origins expansion_session =
   let path = canonical_module_path path in
   if List.mem path stack then fail path "cyclic module import";
+  Surface_expansion.charge_module_visit expansion_session ~source:path;
   let located =
-    try Parser.parse_located (read_file path) with
+    try
+      let contents = Surface_expansion.read_source_file expansion_session path in
+      Parser.parse_located contents
+    with
     | Parser.Parse_error message -> fail path message
     | Failure message -> fail path message
+    | Sys_error message -> fail path message
   in
   let syntax = Parser.erase_locations ~origin_map:source_origins ~source:path located in
   let forms = match syntax with

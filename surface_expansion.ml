@@ -2,9 +2,20 @@ open Syntax
 open Typed_exp
 
 exception Expansion_fuel_exhausted of { phase : string; limit : int; consumed : int }
+exception Compilation_limit_exhausted of {
+  phase : string; code : string; limit : int; consumed : int; source : string;
+}
 exception Expected_type_mismatch of ty * ty
 
 type template_budget = { template_limit : int; mutable template_remaining : int }
+
+type compilation_limits = { source_bytes : int; module_visits : int }
+type compilation_usage = {
+  limits : compilation_limits;
+  mutable source_bytes : int;
+  mutable module_visits : int;
+  source_cache : (string, string) Hashtbl.t;
+}
 
 
 type verified_expansion = {
@@ -35,6 +46,7 @@ type session = {
   mutable expansion_budget : Calculus.evaluation_budget option;
   mutable template_budget : template_budget option;
   mutable source_origins : Source_origin.t option;
+  mutable compilation_usage : compilation_usage option;
   mutable legacy_forms_enabled : bool;
   mutable compile_closed_runner :
     int -> string -> ty option -> expr -> term * ty * bool;
@@ -68,12 +80,16 @@ type contextual_result = {
   used_surface_extension : bool;
 }
 
-let new_session ?source_origins () = {
+let new_session ?source_origins ?(source_byte_limit = 64 * 1024 * 1024)
+    ?(module_visit_limit = 10_000) () = {
   extension_registry = [];
   surface_extension_registry = [];
   expansion_budget = None;
   template_budget = None;
   source_origins;
+  compilation_usage = Some {
+    limits = { source_bytes = source_byte_limit; module_visits = module_visit_limit };
+    source_bytes = 0; module_visits = 0; source_cache = Hashtbl.create 16 };
   legacy_forms_enabled = true;
   compile_closed_runner = (fun _ _ _ _ ->
     failwith "surface expansion compiler is not initialized");
@@ -976,8 +992,63 @@ let compile_contextual session ?(fuel = 1_000_000) ?expected_type
        | None -> failwith (label ^ ": extension has no checked representation"));
     result)
 
-let create_session ?source_origins ?(legacy_forms_enabled=true) () =
-  let session = new_session ?source_origins () in
+let create_session ?source_origins ?source_byte_limit ?module_visit_limit
+    ?(legacy_forms_enabled=true) () =
+  let session = new_session ?source_origins ?source_byte_limit ?module_visit_limit () in
   session.legacy_forms_enabled <- legacy_forms_enabled;
   session.compile_closed_runner <- compile_closed_impl session;
   session
+
+let canonical_source_key path =
+  try Unix.realpath path with Unix.Unix_error _ ->
+    if Filename.is_relative path then Filename.concat (Sys.getcwd ()) path else path
+
+let read_source_file session path =
+  let source = canonical_source_key path in
+  match session.compilation_usage with
+  | None ->
+      let channel = open_in_bin path in
+      Fun.protect (fun () -> really_input_string channel (in_channel_length channel))
+        ~finally:(fun () -> close_in_noerr channel)
+  | Some usage ->
+      (match Hashtbl.find_opt usage.source_cache source with
+       | Some contents -> contents
+       | None ->
+           let available = usage.limits.source_bytes - usage.source_bytes in
+           let channel = open_in_bin path in
+           let contents = Buffer.create (min 4096 (max 1 (available + 1))) in
+           let rec read () =
+             let still_allowed = available - Buffer.length contents in
+             let chunk_size = min 4096 (still_allowed + 1) in
+             let chunk = Bytes.create chunk_size in
+             let count = input channel chunk 0 chunk_size in
+             if count = 0 then ()
+             else (
+               Buffer.add_subbytes contents chunk 0 count;
+               if Buffer.length contents > available then
+                 raise (Compilation_limit_exhausted {
+                   phase = "source bytes"; code = "E_SOURCE_BYTES_LIMIT";
+                   limit = usage.limits.source_bytes;
+                   consumed = usage.source_bytes + Buffer.length contents; source
+                 });
+               read ()
+             )
+           in
+           let contents = Fun.protect
+               (fun () -> read (); Buffer.contents contents)
+               ~finally:(fun () -> close_in_noerr channel) in
+           usage.source_bytes <- usage.source_bytes + String.length contents;
+           Hashtbl.add usage.source_cache source contents;
+           contents)
+
+let charge_module_visit session ~source =
+  match session.compilation_usage with
+  | None -> ()
+  | Some usage ->
+      let attempted = usage.module_visits + 1 in
+      if attempted > usage.limits.module_visits then
+        raise (Compilation_limit_exhausted {
+          phase = "module visits"; code = "E_MODULE_VISITS_LIMIT";
+          limit = usage.limits.module_visits; consumed = attempted;
+          source = canonical_source_key source })
+      else usage.module_visits <- attempted

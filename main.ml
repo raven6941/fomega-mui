@@ -47,15 +47,14 @@ let compile_surface session ~fuel filename syntax =
          then result.Surface_expansion.object_expansion else None))
 
 let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
+    ?source_byte_limit ?module_visit_limit
     ?(legacy_forms_enabled = true) ?(emit_core = false) ~evaluate filename =
-  let ic = open_in filename in
-  let input = really_input_string ic (in_channel_length ic) in
-  close_in ic;
-  let located = Parser.parse_located input in
   let source_origins = Source_origin.create () in
-  let syntax = Parser.erase_locations ~origin_map:source_origins ~source:filename located in
   let expansion_session = Surface_expansion.create_session
-      ~source_origins ~legacy_forms_enabled () in
+      ?source_byte_limit ?module_visit_limit ~source_origins ~legacy_forms_enabled () in
+  let input = Surface_expansion.read_source_file expansion_session filename in
+  let located = Parser.parse_located input in
+  let syntax = Parser.erase_locations ~origin_map:source_origins ~source:filename located in
   let source_label span = Printf.sprintf "%s:%d:%d" filename
       span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column in
   let root_label = source_label located.Parser.span in
@@ -210,6 +209,8 @@ type cli_options = {
   filename : string;
   fuel : int option;
   expansion_fuel : int option;
+  source_byte_limit : int option;
+  module_visit_limit : int option;
   weak_head : bool;
   trace_expansion : bool;
   legacy_forms_enabled : bool;
@@ -217,7 +218,7 @@ type cli_options = {
 
 let usage () =
   Printf.sprintf
-    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check|--emit-core] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\n"
+    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check|--emit-core] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--source-bytes N] [--module-visits N] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\n"
     Sys.argv.(0) Sys.argv.(0)
 
 let parse_nonnegative flag value =
@@ -229,6 +230,7 @@ let parse_nonnegative flag value =
 let parse_cli arguments =
   let command = ref Run and command_was_set = ref false in
   let filename = ref None and fuel = ref None and expansion_fuel = ref None in
+  let source_byte_limit = ref None and module_visit_limit = ref None in
   let weak_head = ref false and trace_expansion = ref false in
   let legacy_forms_enabled = ref true and special_mode = ref false in
   let set_command next =
@@ -261,6 +263,14 @@ let parse_cli arguments =
         if !expansion_fuel <> None then raise (Usage_error "duplicate --expansion-fuel");
         expansion_fuel := Some (parse_nonnegative "--expansion-fuel" amount); loop rest
     | "--expansion-fuel" :: [] -> raise (Usage_error "--expansion-fuel requires STEPS")
+    | "--source-bytes" :: amount :: rest ->
+        if !source_byte_limit <> None then raise (Usage_error "duplicate --source-bytes");
+        source_byte_limit := Some (parse_nonnegative "--source-bytes" amount); loop rest
+    | "--source-bytes" :: [] -> raise (Usage_error "--source-bytes requires N")
+    | "--module-visits" :: amount :: rest ->
+        if !module_visit_limit <> None then raise (Usage_error "duplicate --module-visits");
+        module_visit_limit := Some (parse_nonnegative "--module-visits" amount); loop rest
+    | "--module-visits" :: [] -> raise (Usage_error "--module-visits requires N")
     | "--help" :: _ -> raise Help_requested
     | argument :: rest when String.length argument > 0 && argument.[0] = '-' ->
         raise (Usage_error ("unknown option " ^ argument))
@@ -274,12 +284,14 @@ let parse_cli arguments =
     | Some path -> path
     | None -> raise (Usage_error "missing input file") in
   if !special_mode && (!weak_head || !trace_expansion || !fuel <> None ||
-      !expansion_fuel <> None || not !legacy_forms_enabled ||
+      !expansion_fuel <> None || !source_byte_limit <> None ||
+      !module_visit_limit <> None || not !legacy_forms_enabled ||
       (!command <> Is_abstraction && !command <> Quote_roundtrip)) then
     raise (Usage_error "special commands cannot be combined with compilation options");
   if List.mem !command [Check; Emit_core] && (!weak_head || !fuel <> None) then
     raise (Usage_error "--weak-head and --fuel apply only to run mode");
   { command = !command; filename; fuel = !fuel; expansion_fuel = !expansion_fuel;
+    source_byte_limit = !source_byte_limit; module_visit_limit = !module_visit_limit;
     weak_head = !weak_head; trace_expansion = !trace_expansion;
     legacy_forms_enabled = !legacy_forms_enabled }
 
@@ -290,13 +302,19 @@ let () =
      | Is_abstraction -> run_is_abs options.filename
      | Quote_roundtrip -> run_quote_roundtrip options.filename
      | Check -> run ?fuel:options.fuel ?expansion_fuel:options.expansion_fuel
+         ?source_byte_limit:options.source_byte_limit
+         ?module_visit_limit:options.module_visit_limit
          ~weak_head:options.weak_head ~trace_expansion:options.trace_expansion
          ~legacy_forms_enabled:options.legacy_forms_enabled ~evaluate:false options.filename
      | Emit_core -> run ?expansion_fuel:options.expansion_fuel
+         ?source_byte_limit:options.source_byte_limit
+         ?module_visit_limit:options.module_visit_limit
          ~trace_expansion:options.trace_expansion
          ~legacy_forms_enabled:options.legacy_forms_enabled ~emit_core:true
          ~evaluate:false options.filename
      | Run -> run ?fuel:options.fuel ?expansion_fuel:options.expansion_fuel
+         ?source_byte_limit:options.source_byte_limit
+         ?module_visit_limit:options.module_visit_limit
          ~weak_head:options.weak_head ~trace_expansion:options.trace_expansion
          ~legacy_forms_enabled:options.legacy_forms_enabled ~evaluate:true options.filename)
   with
@@ -323,6 +341,16 @@ let () =
           "consumed", string_of_int consumed; "limit", string_of_int limit;
           "message", json_string message])
       else prerr_endline ("error: " ^ message);
+      exit 1
+  | Surface_expansion.Compilation_limit_exhausted { phase; code; limit; consumed; source } ->
+      let message = Printf.sprintf "%s limit exhausted after %d/%d units"
+          phase consumed limit in
+      if !json_output then
+        prerr_endline (json_object ["status", json_string "error";
+          "code", json_string code; "phase", json_string phase;
+          "consumed", string_of_int consumed; "limit", string_of_int limit;
+          "source", json_string source; "message", json_string message])
+      else prerr_endline (Printf.sprintf "error: %s: %s" source message);
       exit 1
   | Calculus.Located_error (origin, message) ->
       emit_error ~code:"E_TYPE" (Source_origin.string_of_origin origin ^ ": " ^ message);

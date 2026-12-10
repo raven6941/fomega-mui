@@ -82,4 +82,44 @@ assert "program" not in emitted_record
 bad_emit_options = invoke("--emit-core", "--fuel", "10", "examples/identity.fw")
 assert bad_emit_options.returncode == 2
 
-print("Composable CLI JSON records and parseable core emission passed.")
+with tempfile.TemporaryDirectory() as directory:
+    directory = Path(directory)
+    source = directory / "identity.fw"
+    source_text = "(tapp (tlam (A *) (lam (x A) x)) (forall (X *) X))\n"
+    source.write_text(source_text, encoding="utf-8")
+    byte_count = len(source_text.encode("utf-8"))
+    exact_bytes = invoke("--json", "--check", "--source-bytes", str(byte_count), source)
+    assert exact_bytes.returncode == 0, exact_bytes.stderr
+    over_bytes = invoke("--json", "--check", "--source-bytes", str(byte_count - 1), source)
+    assert over_bytes.returncode == 1
+    byte_error = json.loads(over_bytes.stderr)
+    assert byte_error["code"] == "E_SOURCE_BYTES_LIMIT"
+    assert byte_error["phase"] == "source bytes"
+    assert byte_error["consumed"] == byte_count and byte_error["limit"] == byte_count - 1
+
+    dependency = directory / "dependency.fw"
+    root_module = directory / "root.fw"
+    dependency.write_text(
+        "(module (def id (forall (A *) (-> A A)) "
+        "(tlam (A *) (lam (x A) x))))\n", encoding="utf-8")
+    root_text = '(module (import "dependency.fw") (main id))\n'
+    root_module.write_text(root_text, encoding="utf-8")
+    combined_bytes = len(root_text.encode("utf-8")) + len(dependency.read_bytes())
+    exact_module_limits = invoke("--json", "--check", "--module-visits", "2",
+                                 "--source-bytes", str(combined_bytes), root_module)
+    assert exact_module_limits.returncode == 0, exact_module_limits.stderr
+    over_imported_bytes = invoke("--json", "--check", "--module-visits", "2",
+                                 "--source-bytes", str(combined_bytes - 1), root_module)
+    assert over_imported_bytes.returncode == 1
+    imported_byte_error = json.loads(over_imported_bytes.stderr)
+    assert imported_byte_error["code"] == "E_SOURCE_BYTES_LIMIT"
+    assert imported_byte_error["source"] == str(dependency.resolve())
+    assert imported_byte_error["consumed"] == combined_bytes
+    over_module_limit = invoke("--json", "--check", "--module-visits", "1", root_module)
+    assert over_module_limit.returncode == 1
+    module_error = json.loads(over_module_limit.stderr)
+    assert module_error["code"] == "E_MODULE_VISITS_LIMIT"
+    assert module_error["phase"] == "module visits"
+    assert module_error["consumed"] == 2 and module_error["limit"] == 1
+
+print("CLI JSON, parseable core, source-byte and module-visit limits passed.")
