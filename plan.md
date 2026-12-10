@@ -57,9 +57,9 @@ minimality or extensibility parity. Report those outcomes separately.
 | --- | --- | --- |
 | Kernel minimality | Partial | OCaml Fωμi seed and CI exist; `--fuel` bounds full reduction, and `--weak-head --fuel` bounds the opt-in weak-head strategy. PR #72 fixes the P0 nested-binder alpha-equivalence, type-abstraction capture, and cross-sort term-substitution cases; focused tests also check public contexts and post-substitution module closure/type. Rule correspondence and completeness against the artifact still need review. |
 | Language minimality | Early fragment | Typed `let`/`if` have narrow S-expression adapters; Church pair, iso-recursive `Maybe`, recursive `List`, indexed `Expr A`, and a filter/map query pipeline are library terms. Host lowering supports non-recursive parameterized sums and restricted one-parameter recursive data with same-parameter recursion, checked μ aliases, constructors, and one-layer eliminators. CI exercises List and branching Tree with two recursive fields. Indexed data syntax and general user-defined declaration forms remain absent. |
-| Extensibility parity | Early experiment | [`docs/trusted-boundary.md`](docs/trusted-boundary.md) inventories the current kernel, host bridge, and module-loader responsibilities. `syntax-object/v1` checks declared closed type arguments and typed expression operands, derives the Fω handler type, and kind-checks type instantiation; examples cover a function operand, a module `Bool` alias, and rejection of a wrong-kind argument. It still requires a host-compiled reference expansion and lacks caller-context bindings and standard-library parity support. |
-| Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, `sizeExp`, `normalFormExp`, Church-encoded `LetSyntax`/`IfSyntax`, `when`, and the module-authored `expand-unless` run as Fω terms. `syntax-object/v1` now describes kinded closed type arguments, typed closed expression operands, and results, though the host still parses descriptors, quotes operands, invokes handlers, and compares their `Exp` output against a reference expansion. |
-| Compositionality | Early evidence | `when` and module-authored `expand-unless` compose the object-language `if` expander; `list-map-lib.fw` and `list-filter-lib.fw` build on `foldList`; and `query-lib.fw` composes filtering and mapping as an ordinary module-authored DSL. `syntax-object/v1` has a shared checked path for type-instantiated, typed closed operands, but it is not yet used by standard forms; user/standard-library parity is untested. |
+| Extensibility parity | Early experiment | [`docs/trusted-boundary.md`](docs/trusted-boundary.md) inventories the current kernel, host bridge, and module-loader responsibilities. `syntax-object/v1` checks typed expression operands and kinded type arguments in the active caller term/type contexts; examples cover a function operand capturing a surrounding term variable, a polymorphic function under a type binder, a module `Bool` alias, and wrong-type/wrong-kind rejection. It still requires a reference expansion and lacks scoped binding descriptors and standard-library parity support. |
+| Metaprogramming uniformity | Early experiment | `matchExp`, `isAbs`, `sizeExp`, `normalFormExp`, Church-encoded `LetSyntax`/`IfSyntax`, `when`, and the module-authored `expand-unless` run as Fω terms. `syntax-object/v1` has contextual typed operands and type arguments, though the host still parses descriptors, invokes handlers, and checks the generated `Exp` at the enclosing compilation boundary against a reference expansion. |
+| Compositionality | Early evidence | `when` and module-authored `expand-unless` compose the object-language `if` expander; `list-map-lib.fw` and `list-filter-lib.fw` build on `foldList`; and `query-lib.fw` composes filtering and mapping as an ordinary module-authored DSL. `syntax-object/v1` has a shared checked path for type-instantiated operands in caller contexts, but it is not yet used by standard forms; user/standard-library parity is untested. |
 | Typed metaprogramming | Partial fragment | All seven `PExpF` cases and equality/quantified-type witnesses are type-indexed and checked; `typed_apply_exp` preserves its output index, and recursive `Expr A` uses equality witnesses for Nat/Bool literals and addition. Object-language `sizeExp` folds over all seven represented term constructors; `normalFormExp` checks redexes at the root and recursively beneath binders. CI checks size parity across constructors, exact identity size, normal forms and nested redexes, type preservation, addition parity, rejection of an integer literal at `Expr Bool`, and rejection of a Boolean child passed to `Add`. Object-language `betaStep` and `weakHeadV` cover term application, type application, and unfold-of-fold weak-head reduction. PR #73 adds the initial independent locally nameless reference tests: bounded well-kinded types and checked term quotation across all seven constructors, including generated open contexts. PR #89 adds bounded term/type substitution comparisons against the nameless model and generated beta-step preservation checks. Broader typed generation and extension-composition coverage remain. The branch-by-branch Figure 13 correspondence is now recorded in
 [`docs/artifact-comparison.md`](docs/artifact-comparison.md); it is structural
 comparison with executable coverage, not a semantic-equivalence proof. The
@@ -91,23 +91,23 @@ definitions and `main`, checking expected-type delivery, alias resolution,
 and the object-evaluator result. The four-shape let bridge is no longer needed
 by compiler entry points, though its standalone research helper remains.
 These changes do not establish object-language library parity: the legacy
-closed-`Exp` callback and module-authored object handler still lack a general
-typed operand and open-binding protocol. Issue #65 records the completed
-acceptance matrix.
+closed-`Exp` callback and module-authored object handler still lack scoped
+binding operands. Issue #65 records the completed acceptance matrix.
 
 Work package #67 is now active. PR #99 records the shared typed object-syntax
 contract in [`docs/typed-syntax-protocol.md`](docs/typed-syntax-protocol.md).
 The proposed v1 starts in explicit check mode and defines typed expression,
 kinded type-argument, and scoped binding operands. PR #100 begins the
 implementation: `syntax-object/v1` accepts leading kinded type descriptors
-and an ordered list of explicitly typed closed expression operands, derives
-and checks the handler signature, and checks its declared result against a
+and an ordered list of explicitly typed expression operands, derives and
+checks the handler signature, and checks its declared result against a
 reference expansion. A function operand with a module `Bool` alias and a
-rejected mismatched operand are in the examples suite. PR #102 adds closed
-type-argument instantiation with kind-checking and a polymorphic identity
-handler, including a wrong-kind regression. Caller-context operands, scoped
-binding descriptors, and user/standard-library parity remain open. Issue #67
-remains authoritative for the full acceptance gate.
+rejected mismatched operand are in the examples suite. PR #102 adds kind-checked
+type arguments. The current increment adds
+invocation-context compilation for expression operands and type arguments,
+with regressions for term capture and type-binder scope. Scoped binding
+descriptors, standard-library parity, and the rest of the acceptance matrix
+remain open. Issue #67 remains authoritative for the full acceptance gate.
 PR #75 moves the mutable surface registry into a fresh per-compilation session.
 PR #76 snapshots syntax definitions' visible term/type environments, resolves
 template helpers before inserting caller operands, and includes a macro-name

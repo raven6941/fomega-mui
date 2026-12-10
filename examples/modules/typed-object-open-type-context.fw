@@ -1,0 +1,17 @@
+(module
+  (import "builtin:typed-exp")
+  (def identity-exp
+    (forall (A *)
+      (-> (tapp Exp (-> A A)) (tapp Exp (-> A A))))
+    (tlam (A *)
+      (lam (representation (tapp Exp (-> A A))) representation)))
+  (syntax-object/v1 typed-identity
+    (typed-identity $A $expression)
+    ((type $A : *) (expr $expression : (-> A A)))
+    (-> A A)
+    identity-exp
+    $expression)
+  (main
+    (tlam (A *)
+      (typed-identity A (lam (value A) value))))
+)

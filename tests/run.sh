@@ -81,13 +81,13 @@ if "$root/bootstrap" --expansion-fuel 3000 --trace-expansion --check \
 fi
 grep -Fq 'expansion fuel exhausted after 3000/3000 term-node visits' \
   "$tmp/shared-expansion-fuel.err"
-if "$root/bootstrap" --expansion-fuel 18000 --trace-expansion --check \
+if "$root/bootstrap" --expansion-fuel 5000 --trace-expansion --check \
     "$root/examples/modules/object-unless-true.fw" >"$tmp/imported-expansion-fuel.out" \
     2>"$tmp/imported-expansion-fuel.err"; then
   echo 'imported object-language extension unexpectedly reset the compilation budget' >&2
   exit 1
 fi
-grep -Fq 'expansion fuel exhausted after 18000/18000 term-node visits' \
+grep -Fq 'expansion fuel exhausted after 5000/5000 term-node visits' \
   "$tmp/imported-expansion-fuel.err"
 "$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-when.fw" >"$tmp/nested-open-when.out"
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-when.out"
@@ -259,7 +259,7 @@ if "$root/bootstrap" --check "$root/examples/modules/bad-object-unless.fw" >"$tm
   echo 'forged object-language syntax output unexpectedly accepted' >&2
   exit 1
 fi
-grep -Fq 'extension Exp disagrees with its checked core program' "$tmp/object-unless-bad.err"
+grep -Fq 'object-language expansion disagrees with explicit core' "$tmp/object-unless-bad.err"
 "$root/bootstrap" --check "$root/examples/modules/typed-object-function.fw" >"$tmp/typed-object-function.out"
 grep -Fq '(lambda (flag : (forall C:*. (C -> (C -> C)))) flag)' "$tmp/typed-object-function.out"
 grep -Fq '((forall C:*. (C -> (C -> C))) -> (forall C:*. (C -> (C -> C))))' "$tmp/typed-object-function.out"
@@ -276,6 +276,11 @@ if "$root/bootstrap" --check "$root/examples/modules/bad-typed-object-kind.fw" >
   exit 1
 fi
 grep -Fq 'type argument $A has kind (* -> *), expected *' "$tmp/bad-typed-object-kind.err"
+"$root/bootstrap" --check "$root/examples/modules/typed-object-open-term-context.fw" >"$tmp/typed-object-open-term-context.out"
+grep -Fq '(lambda (outer :' "$tmp/typed-object-open-term-context.out"
+grep -Fq '(lambda (inner :' "$tmp/typed-object-open-term-context.out"
+"$root/bootstrap" --check "$root/examples/modules/typed-object-open-type-context.fw" >"$tmp/typed-object-open-type-context.out"
+grep -Fq '(forall A:*. (A -> A))' "$tmp/typed-object-open-type-context.out"
 "$root/bootstrap" --check "$root/examples/modules/main.fw" >"$tmp/module-check.out"
 if grep -Fq '=>' "$tmp/module-check.out"; then
   echo 'module --check unexpectedly evaluated its main expression' >&2
