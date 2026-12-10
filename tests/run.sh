@@ -5,6 +5,8 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
+python3 "$root/tests/test_cli_json.py" "$root/bootstrap"
+
 # Parsed spans must survive lexical resolution, syntax expansion, and type
 # checking, selecting the failing node and retaining its expansion frames.
 cat >"$tmp/located-error.fw" <<'EOF'

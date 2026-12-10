@@ -1,5 +1,36 @@
 open Syntax
 
+exception Usage_error of string
+exception Help_requested
+
+let json_output = ref false
+
+let json_string value =
+  let buffer = Buffer.create (String.length value + 2) in
+  Buffer.add_char buffer '"';
+  String.iter (function
+    | '"' -> Buffer.add_string buffer "\\\""
+    | '\\' -> Buffer.add_string buffer "\\\\"
+    | '\n' -> Buffer.add_string buffer "\\n"
+    | '\r' -> Buffer.add_string buffer "\\r"
+    | '\t' -> Buffer.add_string buffer "\\t"
+    | c when Char.code c < 0x20 ->
+        Buffer.add_string buffer (Printf.sprintf "\\u%04x" (Char.code c))
+    | c -> Buffer.add_char buffer c
+  ) value;
+  Buffer.add_char buffer '"';
+  Buffer.contents buffer
+
+let json_object fields =
+  "{" ^ String.concat "," (List.map (fun (key, value) ->
+    json_string key ^ ":" ^ value) fields) ^ "}"
+
+let emit_error ?(code = "E_ERROR") message =
+  if !json_output then
+    prerr_endline (json_object ["status", json_string "error";
+      "code", json_string code; "message", json_string message])
+  else prerr_endline ("error: " ^ message)
+
 let compile_surface session ~fuel filename syntax =
   Surface_expansion.with_expansion_budget session fuel (fun () ->
     match Surface_expansion.try_expand session ~fuel filename syntax with
@@ -34,11 +65,14 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
     try compile_surface expansion_session
         ~fuel:(Option.value expansion_fuel ~default:1_000_000) label syntax
     with
-    | Calculus.Error message | Failure message -> failwith (label ^ ": " ^ message)
+    | Calculus.Error message -> raise (Calculus.Error (label ^ ": " ^ message))
+    | Failure message -> failwith (label ^ ": " ^ message)
     | Calculus.Located_error (origin, message) ->
-        failwith (Source_origin.string_of_origin origin ^ ": " ^ message)
+        raise (Calculus.Error (Source_origin.string_of_origin origin ^ ": " ^ message))
     | Surface_expansion.Expansion_fuel_exhausted { phase; limit; consumed } ->
-        failwith (Printf.sprintf "%s: %s fuel exhausted after %d/%d units"
+        if !json_output then
+          raise (Surface_expansion.Expansion_fuel_exhausted { phase; limit; consumed })
+        else failwith (Printf.sprintf "%s: %s fuel exhausted after %d/%d units"
           label phase consumed limit)
   in
   let t, ty, expansion_form, object_expansion =
@@ -93,20 +127,15 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
       compile_at root_label syntax)
   in
   let ty = Calculus.normalize ty in
-  Printf.printf "%s : %s\n" (string_of_term t) (string_of_ty ty);
-  if trace_expansion then
-    Option.iter (fun form ->
-      Printf.printf "Fωμi %s expander: verified typed Exp result against host lowering\n" form)
-      expansion_form;
+  let program_text = string_of_term t in
+  let type_text = string_of_ty ty in
   let object_boolean_result = match object_expansion with
     | Some expansion when evaluate ->
         Surface_expansion.execute_object_boolean
           ~fuel:(Option.value expansion_fuel ~default:1_000_000) ty expansion
     | _ -> None
   in
-  if trace_expansion && object_boolean_result <> None then
-    Printf.printf "Fωμi object evaluator: decoded Boolean result\n";
-  if evaluate then
+  let result = if evaluate then
     let value = match object_boolean_result with
       | Some result -> result
       | None -> match weak_head, fuel with
@@ -114,7 +143,27 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
         | true, None -> Calculus.eval_weak_head t
         | false, Some budget -> Calculus.eval_with_fuel budget t
         | false, None -> Calculus.eval t
-    in Printf.printf "=> %s\n" (string_of_term value)
+    in Some (string_of_term value)
+  else None in
+  if !json_output then
+    print_endline (json_object (["status", json_string "ok";
+      "mode", json_string (if evaluate then "run" else "check");
+      "file", json_string filename;
+      "type", json_string type_text;
+      "program", json_string program_text] @
+      (match result with None -> [] | Some value -> ["result", json_string value]) @
+      (match expansion_form with None -> [] | Some form ->
+        ["expansion_form", json_string form])))
+  else (
+    Printf.printf "%s : %s\n" program_text type_text;
+    if trace_expansion then
+      Option.iter (fun form ->
+        Printf.printf "Fωμi %s expander: verified typed Exp result against host lowering\n" form)
+        expansion_form;
+    if trace_expansion && object_boolean_result <> None then
+      Printf.printf "Fωμi object evaluator: decoded Boolean result\n";
+    Option.iter (fun value -> Printf.printf "=> %s\n" value) result
+  )
 
 let run_is_abs filename =
   let ic = open_in filename in
@@ -122,7 +171,12 @@ let run_is_abs filename =
   close_in ic;
   let t = Parser.term (Parser.parse input) in
   ignore (Calculus.type_of [] [] t);
-  Printf.printf "%b\n" (Metaprogram.is_abstraction t)
+  let result = Metaprogram.is_abstraction t in
+  if !json_output then
+    print_endline (json_object ["status", json_string "ok";
+      "mode", json_string "is-abstraction"; "file", json_string filename;
+      "result", string_of_bool result])
+  else Printf.printf "%b\n" result
 
 let run_quote_roundtrip filename =
   let ic = open_in filename in
@@ -130,65 +184,132 @@ let run_quote_roundtrip filename =
   close_in ic;
   let t = Parser.term (Parser.parse input) in
   let rebuilt = Quotation.round_trip t in
-  Printf.printf "%s : %s\n" (string_of_term rebuilt)
-    (string_of_ty (Calculus.normalize (Calculus.type_of [] [] rebuilt)))
+  let type_text = string_of_ty (Calculus.normalize
+      (Calculus.type_of [] [] rebuilt)) in
+  if !json_output then
+    print_endline (json_object ["status", json_string "ok";
+      "mode", json_string "quote-roundtrip"; "file", json_string filename;
+      "type", json_string type_text; "program", json_string (string_of_term rebuilt)])
+  else Printf.printf "%s : %s\n" (string_of_term rebuilt) type_text
+
+type command = Run | Check | Is_abstraction | Quote_roundtrip
+
+type cli_options = {
+  command : command;
+  filename : string;
+  fuel : int option;
+  expansion_fuel : int option;
+  weak_head : bool;
+  trace_expansion : bool;
+  legacy_forms_enabled : bool;
+}
+
+let usage () =
+  Printf.sprintf
+    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\n"
+    Sys.argv.(0) Sys.argv.(0)
+
+let parse_nonnegative flag value =
+  let parsed = try int_of_string value with _ ->
+    raise (Usage_error (flag ^ " expects a nonnegative integer")) in
+  if parsed < 0 then raise (Usage_error (flag ^ " expects a nonnegative integer"));
+  parsed
+
+let parse_cli arguments =
+  let command = ref Run and command_was_set = ref false in
+  let filename = ref None and fuel = ref None and expansion_fuel = ref None in
+  let weak_head = ref false and trace_expansion = ref false in
+  let legacy_forms_enabled = ref true and special_mode = ref false in
+  let set_command next =
+    if !command_was_set then raise (Usage_error "choose only one command mode");
+    command := next;
+    command_was_set := true
+  in
+  let rec loop = function
+    | [] -> ()
+    | "--json" :: rest -> json_output := true; loop rest
+    | "--run" :: rest -> set_command Run; loop rest
+    | "--check" :: rest -> set_command Check; loop rest
+    | "--is-abstraction" :: rest -> set_command Is_abstraction; special_mode := true; loop rest
+    | "--quote-roundtrip" :: rest -> set_command Quote_roundtrip; special_mode := true; loop rest
+    | "--weak-head" :: rest ->
+        if !weak_head then raise (Usage_error "duplicate --weak-head");
+        weak_head := true; loop rest
+    | "--trace-expansion" :: rest ->
+        if !trace_expansion then raise (Usage_error "duplicate --trace-expansion");
+        trace_expansion := true; loop rest
+    | "--no-legacy-forms" :: rest ->
+        if not !legacy_forms_enabled then raise (Usage_error "duplicate --no-legacy-forms");
+        legacy_forms_enabled := false; loop rest
+    | "--fuel" :: amount :: rest ->
+        if !fuel <> None then raise (Usage_error "duplicate --fuel");
+        fuel := Some (parse_nonnegative "--fuel" amount); loop rest
+    | "--fuel" :: [] -> raise (Usage_error "--fuel requires STEPS")
+    | "--expansion-fuel" :: amount :: rest ->
+        if !expansion_fuel <> None then raise (Usage_error "duplicate --expansion-fuel");
+        expansion_fuel := Some (parse_nonnegative "--expansion-fuel" amount); loop rest
+    | "--expansion-fuel" :: [] -> raise (Usage_error "--expansion-fuel requires STEPS")
+    | "--help" :: _ -> raise Help_requested
+    | argument :: rest when String.length argument > 0 && argument.[0] = '-' ->
+        raise (Usage_error ("unknown option " ^ argument))
+    | path :: rest ->
+        (match !filename with
+         | Some _ -> raise (Usage_error "provide exactly one input file")
+         | None -> filename := Some path; loop rest)
+  in
+  loop arguments;
+  let filename = match !filename with
+    | Some path -> path
+    | None -> raise (Usage_error "missing input file") in
+  if !special_mode && (!weak_head || !trace_expansion || !fuel <> None ||
+      !expansion_fuel <> None || not !legacy_forms_enabled ||
+      (!command <> Is_abstraction && !command <> Quote_roundtrip)) then
+    raise (Usage_error "special commands cannot be combined with compilation options");
+  if !command = Check && (!weak_head || !fuel <> None) then
+    raise (Usage_error "--weak-head and --fuel apply only to run mode");
+  { command = !command; filename; fuel = !fuel; expansion_fuel = !expansion_fuel;
+    weak_head = !weak_head; trace_expansion = !trace_expansion;
+    legacy_forms_enabled = !legacy_forms_enabled }
 
 let () =
-  try match Array.to_list Sys.argv with
-    | [_; filename] -> run ~evaluate:true filename
-    | [_; "--weak-head"; filename] ->
-        run ~weak_head:true ~evaluate:true filename
-    | [_; "--weak-head"; "--fuel"; amount; filename] ->
-        let fuel = int_of_string amount in
-        if fuel < 0 then failwith "evaluation fuel must be nonnegative";
-        run ~fuel ~weak_head:true ~evaluate:true filename
-    | [_; "--fuel"; amount; "--weak-head"; filename] ->
-        let fuel = int_of_string amount in
-        if fuel < 0 then failwith "evaluation fuel must be nonnegative";
-        run ~fuel ~weak_head:true ~evaluate:true filename
-    | [_; "--fuel"; amount; filename] ->
-        let fuel = int_of_string amount in
-        if fuel < 0 then failwith "evaluation fuel must be nonnegative";
-        run ~fuel ~evaluate:true filename
-    | [_; "--expansion-fuel"; amount; filename] ->
-        let expansion_fuel = int_of_string amount in
-        if expansion_fuel < 0 then failwith "expansion fuel must be nonnegative";
-        run ~expansion_fuel ~evaluate:true filename
-    | [_; "--expansion-fuel"; amount; "--check"; filename] ->
-        let expansion_fuel = int_of_string amount in
-        if expansion_fuel < 0 then failwith "expansion fuel must be nonnegative";
-        run ~expansion_fuel ~evaluate:false filename
-    | [_; "--expansion-fuel"; amount; "--trace-expansion"; filename] ->
-        let expansion_fuel = int_of_string amount in
-        if expansion_fuel < 0 then failwith "expansion fuel must be nonnegative";
-        run ~expansion_fuel ~trace_expansion:true ~evaluate:true filename
-    | [_; "--expansion-fuel"; amount; "--trace-expansion"; "--check"; filename] ->
-        let expansion_fuel = int_of_string amount in
-        if expansion_fuel < 0 then failwith "expansion fuel must be nonnegative";
-        run ~expansion_fuel ~trace_expansion:true ~evaluate:false filename
-    | [_; "--check"; filename] -> run ~evaluate:false filename
-    | [_; "--trace-expansion"; filename] ->
-        run ~trace_expansion:true ~evaluate:true filename
-    | [_; "--trace-expansion"; "--check"; filename] ->
-        run ~trace_expansion:true ~evaluate:false filename
-    | [_; "--no-legacy-forms"; filename] ->
-        run ~legacy_forms_enabled:false ~evaluate:true filename
-    | [_; "--no-legacy-forms"; "--trace-expansion"; filename] ->
-        run ~legacy_forms_enabled:false ~trace_expansion:true ~evaluate:true filename
-    | [_; "--no-legacy-forms"; "--check"; filename] ->
-        run ~legacy_forms_enabled:false ~evaluate:false filename
-    | [_; "--no-legacy-forms"; "--trace-expansion"; "--check"; filename] ->
-        run ~legacy_forms_enabled:false ~trace_expansion:true ~evaluate:false filename
-    | [_; "--is-abstraction"; filename] -> run_is_abs filename
-    | [_; "--quote-roundtrip"; filename] -> run_quote_roundtrip filename
-    | _ -> Printf.printf "typed calculus bootstrap (Fωμi core)\nusage: %s [--check|--trace-expansion|--no-legacy-forms [--trace-expansion] [--check]|--is-abstraction|--quote-roundtrip|--fuel STEPS|--expansion-fuel STEPS|--weak-head [--fuel STEPS]] FILE\n" Sys.argv.(0)
+  try
+    let options = parse_cli (List.tl (Array.to_list Sys.argv)) in
+    (match options.command with
+     | Is_abstraction -> run_is_abs options.filename
+     | Quote_roundtrip -> run_quote_roundtrip options.filename
+     | Check -> run ?fuel:options.fuel ?expansion_fuel:options.expansion_fuel
+         ~weak_head:options.weak_head ~trace_expansion:options.trace_expansion
+         ~legacy_forms_enabled:options.legacy_forms_enabled ~evaluate:false options.filename
+     | Run -> run ?fuel:options.fuel ?expansion_fuel:options.expansion_fuel
+         ~weak_head:options.weak_head ~trace_expansion:options.trace_expansion
+         ~legacy_forms_enabled:options.legacy_forms_enabled ~evaluate:true options.filename)
   with
-  | Parser.Parse_error message -> prerr_endline ("error: " ^ message); exit 1
-  | Module_system.Module_error message -> prerr_endline ("error: " ^ message); exit 1
+  | Help_requested ->
+      if !json_output then
+        print_endline (json_object ["status", json_string "ok";
+          "mode", json_string "help"; "usage", json_string (usage ())])
+      else print_string (usage ());
+      exit 0
+  | Usage_error message ->
+      emit_error ~code:"E_USAGE" message;
+      if not !json_output then prerr_endline (usage ());
+      exit 2
+  | Parser.Parse_error message -> emit_error ~code:"E_PARSE" message; exit 1
+  | Module_system.Module_error message -> emit_error ~code:"E_MODULE" message; exit 1
   | Calculus.Evaluation_fuel_exhausted ->
-      prerr_endline "error: evaluation fuel exhausted"; exit 1
+      emit_error ~code:"E_RUNTIME_FUEL" "evaluation fuel exhausted"; exit 1
   | Surface_expansion.Expansion_fuel_exhausted { phase; limit; consumed } ->
-      prerr_endline (Printf.sprintf
-        "error: %s fuel exhausted after %d/%d units" phase consumed limit);
+      let message = Printf.sprintf "%s fuel exhausted after %d/%d units"
+          phase consumed limit in
+      if !json_output then
+        prerr_endline (json_object ["status", json_string "error";
+          "code", json_string "E_EXPANSION_FUEL"; "phase", json_string phase;
+          "consumed", string_of_int consumed; "limit", string_of_int limit;
+          "message", json_string message])
+      else prerr_endline ("error: " ^ message);
       exit 1
-  | Calculus.Error message | Failure message -> prerr_endline ("error: " ^ message); exit 1
+  | Calculus.Located_error (origin, message) ->
+      emit_error ~code:"E_TYPE" (Source_origin.string_of_origin origin ^ ": " ^ message);
+      exit 1
+  | Calculus.Error message -> emit_error ~code:"E_TYPE" message; exit 1
+  | Failure message -> emit_error ~code:"E_COMPILE" message; exit 1

@@ -100,6 +100,19 @@ default remains full β-reduction. For example, the imported list library uses
 ./bootstrap --weak-head --fuel 100000 examples/modules/list-length.fw
 ```
 
+CLI flags are composable and may appear in any order. `--json` emits a single
+JSON success record on stdout and a JSON error record on stderr; usage errors
+exit with status 2, while compile/runtime failures exit with status 1. Check
+records include `status`, `mode`, `file`, `type`, and `program`; run records
+also include `result`. Expansion failures include a stable error code, phase,
+consumed work units, and limit. The `program` field remains the human-readable
+term rendering; a separate parseable core-emission format remains open.
+
+```sh
+./bootstrap --json --check --expansion-fuel 1000000 examples/if-true.fw
+./bootstrap --weak-head --fuel 100000 --json examples/modules/list-length-one.fw
+```
+
 Malformed parenthesis errors report the input line and column. The parser now
 also exposes a located-syntax API with spans on every atom and list; the
 existing compiler entry point still erases those spans, so grammar-shape,
