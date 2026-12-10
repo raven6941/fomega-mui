@@ -9,11 +9,16 @@ exception Expected_type_mismatch of ty * ty
 
 type template_budget = { template_limit : int; mutable template_remaining : int }
 
-type compilation_limits = { source_bytes : int; module_visits : int }
+type compilation_limits = {
+  source_bytes : int;
+  module_visits : int;
+  surface_substitution_nodes : int;
+}
 type compilation_usage = {
   limits : compilation_limits;
   mutable source_bytes : int;
   mutable module_visits : int;
+  mutable surface_substitution_nodes : int;
   source_cache : (string, string) Hashtbl.t;
 }
 
@@ -81,15 +86,18 @@ type contextual_result = {
 }
 
 let new_session ?source_origins ?(source_byte_limit = 64 * 1024 * 1024)
-    ?(module_visit_limit = 10_000) () = {
+    ?(module_visit_limit = 10_000)
+    ?(substitution_limit = 1_000_000) () = {
   extension_registry = [];
   surface_extension_registry = [];
   expansion_budget = None;
   template_budget = None;
   source_origins;
   compilation_usage = Some {
-    limits = { source_bytes = source_byte_limit; module_visits = module_visit_limit };
-    source_bytes = 0; module_visits = 0; source_cache = Hashtbl.create 16 };
+    limits = { source_bytes = source_byte_limit; module_visits = module_visit_limit;
+      surface_substitution_nodes = substitution_limit };
+    source_bytes = 0; module_visits = 0; surface_substitution_nodes = 0;
+    source_cache = Hashtbl.create 16 };
   legacy_forms_enabled = true;
   compile_closed_runner = (fun _ _ _ _ ->
     failwith "surface expansion compiler is not initialized");
@@ -993,8 +1001,9 @@ let compile_contextual session ?(fuel = 1_000_000) ?expected_type
     result)
 
 let create_session ?source_origins ?source_byte_limit ?module_visit_limit
-    ?(legacy_forms_enabled=true) () =
-  let session = new_session ?source_origins ?source_byte_limit ?module_visit_limit () in
+    ?substitution_limit ?(legacy_forms_enabled=true) () =
+  let session = new_session ?source_origins ?source_byte_limit ?module_visit_limit
+      ?substitution_limit () in
   session.legacy_forms_enabled <- legacy_forms_enabled;
   session.compile_closed_runner <- compile_closed_impl session;
   session
@@ -1053,3 +1062,23 @@ let charge_module_visit session ~source =
           limit = usage.limits.module_visits; consumed = attempted;
           source = canonical_source_key source })
       else usage.module_visits <- attempted
+
+let charge_surface_substitution session ~source nodes =
+  match session.compilation_usage with
+  | None -> ()
+  | Some usage ->
+      let attempted = usage.surface_substitution_nodes + nodes in
+      if attempted > usage.limits.surface_substitution_nodes then
+        raise (Compilation_limit_exhausted {
+          phase = "surface substitution nodes"; code = "E_SUBSTITUTION_LIMIT";
+          limit = usage.limits.surface_substitution_nodes; consumed = attempted;
+          source = canonical_source_key source })
+      else usage.surface_substitution_nodes <- attempted
+
+let compilation_usage_snapshot session =
+  match session.compilation_usage with
+  | None -> []
+  | Some usage -> [
+      "source_bytes", usage.source_bytes;
+      "module_visits", usage.module_visits;
+      "surface_substitution_nodes", usage.surface_substitution_nodes ]

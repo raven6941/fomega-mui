@@ -750,8 +750,12 @@ accounting, complete provenance, toolchain pin, or external walkthrough gates.
 PR #113 adds per-session `--source-bytes` and `--module-visits` ceilings; the
 root and recursively imported modules share them, and byte reads stop at the
 limit. Exact-limit and over-limit tests cover direct input and imported bytes.
-Parser nesting/node count, surface substitution, generated size, checker and
-normalization work still need explicit accounting.
+PR #114 adds a shared `--substitution-fuel` counter for module definitions,
+syntax-template substitutions, object-syntax references, and module `main`.
+It charges visited surface nodes and core nodes copied into replacements, with
+exact-limit and one-under tests derived from a measured module. Parser
+nesting/node count, generated size, checker and normalization work still need
+explicit accounting.
 Templates have an explicit fresh-name marker for hygienic
 binder introduction when the author marks identifiers; CI checks a
 capture-sensitive example. Rule matching and substitution remain host-side,

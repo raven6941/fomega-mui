@@ -25,6 +25,10 @@ let json_object fields =
   "{" ^ String.concat "," (List.map (fun (key, value) ->
     json_string key ^ ":" ^ value) fields) ^ "}"
 
+let resource_usage_json session =
+  let fields = Surface_expansion.compilation_usage_snapshot session in
+  json_object (List.map (fun (name, count) -> name, string_of_int count) fields)
+
 let emit_error ?(code = "E_ERROR") message =
   if !json_output then
     prerr_endline (json_object ["status", json_string "error";
@@ -47,11 +51,12 @@ let compile_surface session ~fuel filename syntax =
          then result.Surface_expansion.object_expansion else None))
 
 let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
-    ?source_byte_limit ?module_visit_limit
+    ?source_byte_limit ?module_visit_limit ?substitution_limit
     ?(legacy_forms_enabled = true) ?(emit_core = false) ~evaluate filename =
   let source_origins = Source_origin.create () in
   let expansion_session = Surface_expansion.create_session
-      ?source_byte_limit ?module_visit_limit ~source_origins ~legacy_forms_enabled () in
+      ?source_byte_limit ?module_visit_limit ?substitution_limit
+      ~source_origins ~legacy_forms_enabled () in
   let input = Surface_expansion.read_source_file expansion_session filename in
   let located = Parser.parse_located input in
   let syntax = Parser.erase_locations ~origin_map:source_origins ~source:filename located in
@@ -87,6 +92,8 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
           let reference = List.fold_left (fun expression definition ->
             Module_system.substitute_surface_term
               ~source_origins:loaded.Module_system.source_origins
+              ~session:expansion_session
+              ~source:extension.Module_system.object_syntax_source_path
               definition.Module_system.name
               definition.Module_system.value expression)
               extension.Module_system.object_syntax_reference
@@ -153,14 +160,16 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
     if !json_output then
       print_endline (json_object ["status", json_string "ok";
         "mode", json_string "emit-core"; "file", json_string filename;
-        "type", json_string type_text; "core", json_string core_text])
+        "type", json_string type_text; "core", json_string core_text;
+        "resources", resource_usage_json expansion_session])
     else print_endline core_text
   ) else if !json_output then
     print_endline (json_object (["status", json_string "ok";
       "mode", json_string (if evaluate then "run" else "check");
       "file", json_string filename;
       "type", json_string type_text;
-      "program", json_string program_text] @
+      "program", json_string program_text;
+      "resources", resource_usage_json expansion_session] @
       (match result with None -> [] | Some value -> ["result", json_string value]) @
       (match expansion_form with None -> [] | Some form ->
         ["expansion_form", json_string form])))
@@ -211,6 +220,7 @@ type cli_options = {
   expansion_fuel : int option;
   source_byte_limit : int option;
   module_visit_limit : int option;
+  substitution_limit : int option;
   weak_head : bool;
   trace_expansion : bool;
   legacy_forms_enabled : bool;
@@ -218,7 +228,7 @@ type cli_options = {
 
 let usage () =
   Printf.sprintf
-    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check|--emit-core] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--source-bytes N] [--module-visits N] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\n"
+    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check|--emit-core] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--source-bytes N] [--module-visits N] [--substitution-fuel N] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\n"
     Sys.argv.(0) Sys.argv.(0)
 
 let parse_nonnegative flag value =
@@ -231,6 +241,7 @@ let parse_cli arguments =
   let command = ref Run and command_was_set = ref false in
   let filename = ref None and fuel = ref None and expansion_fuel = ref None in
   let source_byte_limit = ref None and module_visit_limit = ref None in
+  let substitution_limit = ref None in
   let weak_head = ref false and trace_expansion = ref false in
   let legacy_forms_enabled = ref true and special_mode = ref false in
   let set_command next =
@@ -271,6 +282,10 @@ let parse_cli arguments =
         if !module_visit_limit <> None then raise (Usage_error "duplicate --module-visits");
         module_visit_limit := Some (parse_nonnegative "--module-visits" amount); loop rest
     | "--module-visits" :: [] -> raise (Usage_error "--module-visits requires N")
+    | "--substitution-fuel" :: amount :: rest ->
+        if !substitution_limit <> None then raise (Usage_error "duplicate --substitution-fuel");
+        substitution_limit := Some (parse_nonnegative "--substitution-fuel" amount); loop rest
+    | "--substitution-fuel" :: [] -> raise (Usage_error "--substitution-fuel requires N")
     | "--help" :: _ -> raise Help_requested
     | argument :: rest when String.length argument > 0 && argument.[0] = '-' ->
         raise (Usage_error ("unknown option " ^ argument))
@@ -285,13 +300,15 @@ let parse_cli arguments =
     | None -> raise (Usage_error "missing input file") in
   if !special_mode && (!weak_head || !trace_expansion || !fuel <> None ||
       !expansion_fuel <> None || !source_byte_limit <> None ||
-      !module_visit_limit <> None || not !legacy_forms_enabled ||
+      !module_visit_limit <> None || !substitution_limit <> None ||
+      not !legacy_forms_enabled ||
       (!command <> Is_abstraction && !command <> Quote_roundtrip)) then
     raise (Usage_error "special commands cannot be combined with compilation options");
   if List.mem !command [Check; Emit_core] && (!weak_head || !fuel <> None) then
     raise (Usage_error "--weak-head and --fuel apply only to run mode");
   { command = !command; filename; fuel = !fuel; expansion_fuel = !expansion_fuel;
     source_byte_limit = !source_byte_limit; module_visit_limit = !module_visit_limit;
+    substitution_limit = !substitution_limit;
     weak_head = !weak_head; trace_expansion = !trace_expansion;
     legacy_forms_enabled = !legacy_forms_enabled }
 
@@ -304,17 +321,20 @@ let () =
      | Check -> run ?fuel:options.fuel ?expansion_fuel:options.expansion_fuel
          ?source_byte_limit:options.source_byte_limit
          ?module_visit_limit:options.module_visit_limit
+         ?substitution_limit:options.substitution_limit
          ~weak_head:options.weak_head ~trace_expansion:options.trace_expansion
          ~legacy_forms_enabled:options.legacy_forms_enabled ~evaluate:false options.filename
      | Emit_core -> run ?expansion_fuel:options.expansion_fuel
          ?source_byte_limit:options.source_byte_limit
          ?module_visit_limit:options.module_visit_limit
+         ?substitution_limit:options.substitution_limit
          ~trace_expansion:options.trace_expansion
          ~legacy_forms_enabled:options.legacy_forms_enabled ~emit_core:true
          ~evaluate:false options.filename
      | Run -> run ?fuel:options.fuel ?expansion_fuel:options.expansion_fuel
          ?source_byte_limit:options.source_byte_limit
          ?module_visit_limit:options.module_visit_limit
+         ?substitution_limit:options.substitution_limit
          ~weak_head:options.weak_head ~trace_expansion:options.trace_expansion
          ~legacy_forms_enabled:options.legacy_forms_enabled ~evaluate:true options.filename)
   with

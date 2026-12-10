@@ -38,7 +38,7 @@ limits, and a separate runtime budget.
 | Imports | visited module, imported bytes | Module visits are bounded per compilation (10,000 default), including the root and repeated diamond traversals; imported bytes share the source-byte limit. |
 | Template expansion | matched rewrite steps; generated nodes remain uncounted | A per-compilation template-step counter is shared by recursive expansion and imported modules. Default 10,000; `--expansion-fuel N` sets this limit to `N`. |
 | Object-language expansion | reduction visits, including produced terms | A separate per-compilation node-visit counter is shared through nested expansion evaluation and reference checks. Default 1,000,000; `--expansion-fuel N` sets this limit to `N`; runtime fuel remains separate. |
-| Surface substitution | visited/copied input and output nodes | Not charged. |
+| Surface substitution | visited/copied input and output nodes | `--substitution-fuel` bounds visited surface nodes and core term nodes copied into replacements, shared across module definitions, templates, and main. Other type expansion and copying paths remain outside this counter. |
 | Kind/type checking | checker rule visits | Not charged. |
 | Type normalization/equality | reduction visits and compared nodes | Not charged; exhaustion must remain distinct from inequality. |
 | Output construction | generated syntax/core nodes and bytes | Not charged. |
@@ -77,7 +77,7 @@ result is returned as success.
 
 1. Keep the shared object-language expansion budget and its existing nested-call tests; make its exhaustion type distinct end-to-end.
 2. Share a phase-specific template rewrite counter across recursive expansion and imported modules, with phase-specific exhaustion diagnostics. Generated-node accounting remains outstanding. Test recursive templates and nested imports that invoke handlers.
-3. Bound source bytes and module visits with `--source-bytes` and `--module-visits`; import traversal and imported bytes share one session. Surface substitution and generated output size remain outstanding in this step.
+3. Bound source bytes and module visits with `--source-bytes` and `--module-visits`; import traversal and imported bytes share one session. Bound surface substitution visits and replacement-copy nodes with `--substitution-fuel`. Generated output size remains outstanding.
 4. Instrument kind checking, term checking, type normalization, and equality so exhaustion cannot masquerade as a type error or inequality.
 5. Add stable structured `check`, `expand`, and `run` CLI results and compose flags with a parser rather than enumerating argv combinations. Keep runtime strategy and budget explicit.
 6. Pin/test the documented toolchain and run the external-directory walkthrough. Retain wall-clock timeouts until every expensive host operation has a measured bound.

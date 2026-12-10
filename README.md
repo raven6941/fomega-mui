@@ -116,6 +116,11 @@ type. That output can be saved as a `.fw` term and passed back to `--check`.
 import traversals (default 10,000). These limits report phase, observed work,
 configured limit, source path, and a stable error code. They do not bound
 parser nesting, syntax-node count, checker work, or total memory.
+`--substitution-fuel N` defaults to 1,000,000 and bounds surface-substitution
+node visits plus the core nodes copied into each replacement. Module
+definitions, syntax templates, and `main` share this counter. JSON success
+records include a `resources` object with source bytes, module visits, and
+substitution nodes consumed.
 
 ```sh
 ./bootstrap --json --check --expansion-fuel 1000000 examples/if-true.fw
@@ -123,6 +128,7 @@ parser nesting, syntax-node count, checker work, or total memory.
 ./bootstrap --emit-core examples/modules/standard-object-syntax.fw > core.fw
 ./bootstrap --check core.fw
 ./bootstrap --json --check --source-bytes 4096 --module-visits 32 examples/modules/main.fw
+./bootstrap --json --check --substitution-fuel 100000 examples/modules/main.fw
 ```
 
 Malformed parenthesis errors report the input line and column. The parser now

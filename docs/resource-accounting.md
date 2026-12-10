@@ -21,6 +21,17 @@ imports share the session counter. Limit errors use `E_SOURCE_BYTES_LIMIT` or
 in human and JSON output. CLI tests cover exact-limit success, one-unit-over
 exhaustion, and byte exhaustion while reading an imported dependency.
 
+## Bounded surface substitution
+
+`--substitution-fuel N` defaults to 1,000,000 node visits. Module definition
+expansion, syntax-template substitution, object-syntax reference preparation,
+and module `main` share this counter. Each input surface node visited is charged;
+when a term definition is inserted, each core term node copied to surface form
+is charged as well. Exhaustion uses `E_SUBSTITUTION_LIMIT` and reports the
+source path, phase, attempted count, and limit. Successful JSON check/run/core
+records include resource counters. Tests first measure a module's work, then
+prove success at exactly that limit and failure one unit below it.
+
 The CLI keeps expansion work separate from runtime reduction. `--expansion-fuel
 N` supplies separate per-phase counters owned by one compilation session:
 object-language `Exp` evaluation and syntax-template rewrite steps. Nested
@@ -47,8 +58,10 @@ template counter.
 This ledger is an incremental boundary, not a complete compiler resource
 accounting system. Source bytes and module visits are bounded, but parser
 nesting/node count, parsed AST size, host-side type checking, type normalization,
-surface substitution/copying, generated syntax/core size, output bytes, and
-total heap remain unaccounted. Final runtime evaluation is separately controlled by
+generated syntax/core size, output bytes, and total heap remain unaccounted.
+Surface substitution node visits and inserted core-node copies are now bounded,
+but type expansion and other module-copying paths remain outside that counter.
+Final runtime evaluation is separately controlled by
 `--fuel` or `--weak-head --fuel`; it does not spend the expansion budget.
 Until the remaining work is accounted for, external timeouts remain appropriate
 for adversarial inputs.
