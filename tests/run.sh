@@ -477,7 +477,8 @@ if "$root/bootstrap" --expansion-fuel -1 --check "$root/examples/let-identity.fw
   echo 'negative expansion fuel unexpectedly accepted' >&2
   exit 1
 fi
-grep -Fq 'expansion fuel must be nonnegative' "$tmp/expansion-fuel.err"
+grep -Fq 'error: --expansion-fuel expects a nonnegative integer' \
+  "$tmp/expansion-fuel.err"
 
 "$root/bootstrap" --trace-expansion "$root/examples/if-true.fw" >"$tmp/if-expansion.out"
 grep -Fq 'Fωμi if expander: verified typed Exp result against host lowering' "$tmp/if-expansion.out"
