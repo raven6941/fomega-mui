@@ -1,0 +1,4 @@
+(module
+  (import "generated-fix-lib.fw")
+  (main
+    (generated-fix Bool (lam (value Bool) value))))

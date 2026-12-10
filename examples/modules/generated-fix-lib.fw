@@ -1,0 +1,50 @@
+(module
+  (import "builtin:typed-exp/v1")
+  (type FixRec ((* -> *) -> (* -> *))
+    (tlam (R (* -> *))
+      (tlam (X *) (-> (tapp R X) X))))
+  (def fixExp
+    (forall (A *) (-> (tapp Exp (-> A A)) (tapp Exp A)))
+    (tlam (A *)
+      (lam (function (tapp Exp (-> A A)))
+        (tlam (V (* -> *))
+          (app
+            (lam (recursive-body
+                (tapp (tapp PExp V) (-> (mu FixRec A) A)))
+              (app
+                (lam (rolled-self
+                    (tapp (tapp PExp V) (mu FixRec A)))
+                  (app
+                    (lam (unfolded-rolled
+                        (tapp (tapp PExp V) (-> (mu FixRec A) A)))
+                      (app
+                        (app (tapp (tapp (tapp appNode V) (mu FixRec A)) A)
+                          unfolded-rolled)
+                        rolled-self))
+                    (app (tapp (tapp (tapp unfoldNode V) FixRec) A)
+                      rolled-self)))
+                (app (tapp (tapp (tapp foldNode V) FixRec) A)
+                  recursive-body)))
+            (app (tapp (tapp (tapp absNode V) (mu FixRec A)) A)
+              (lam (self (tapp (tapp PExp V) (mu FixRec A)))
+                (app
+                  (lam (unfolded-self
+                      (tapp (tapp PExp V) (-> (mu FixRec A) A)))
+                    (app
+                      (lam (self-result (tapp (tapp PExp V) A))
+                        (app
+                          (app (tapp (tapp (tapp appNode V) A) A)
+                            (tapp function V))
+                          self-result))
+                      (app
+                        (app (tapp (tapp (tapp appNode V) (mu FixRec A)) A)
+                          unfolded-self)
+                        self)))
+                  (app (tapp (tapp (tapp unfoldNode V) FixRec) A) self)))))))))
+  (syntax-object/v1 generated-fix
+    (generated-fix $A $function)
+    ((type $A : *)
+     (expr $function : (-> A A)))
+    A
+    fixExp
+    (generated-only)))
