@@ -121,9 +121,14 @@ contexts and supports one scoped binding descriptor. CI composes independent
 Church List/Pair results. The standard `let`, `if`, and `when` forms are also
 available as v1 library declarations; a CI demo disables their old adapters
 and checks their nested composition through the same typed registry. These
-mechanisms still use host descriptor parsing and a reference expansion, and
-the remaining composition, hygiene, and diagnostics matrix is open. See the
-issue-linked acceptance matrix in
+handlers can import the checked representation seed as
+`builtin:typed-exp/v1`; its constructor/eliminator API and host-generated seed
+boundary are described in
+[`docs/object-language-syntax-modules.md`](docs/object-language-syntax-modules.md).
+Caller/helper collisions and paired user/standard operand diagnostics are now
+covered. The bridge still uses host descriptor parsing, binder resolution,
+reference expansion, and generated seed terms; source-authored migration and
+the remaining trusted-boundary work are open. See the issue-linked acceptance matrix in
 [plan.md](plan.md).
 The larger plan still calls for artifact-level reproduction, broader Figure
 3.12 and Theorem 3.5.1 coverage, GADT-like declarations, self-hosted
