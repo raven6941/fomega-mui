@@ -1,0 +1,11 @@
+(module
+  (import "object-let-binding-lib.fw")
+  (import "object-unless-v1-lib.fw")
+  (main
+    (tlam (A *)
+      (lam (flag Bool)
+        (let-one Bool (-> A A) true flag
+          (unless (-> A A) flag
+            (lam (left A) left)
+            (lam (right A) right))))))
+)

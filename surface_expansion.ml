@@ -245,8 +245,11 @@ let register_object_syntax session ~name ~arguments ~type_parameters
                   string_of_ty ty ^ ", expected " ^ string_of_ty binding_type);
               term, representation
         ) operand_descriptors in
-        let core_syntax = instantiate substitutions reference
-          |> substitute_surface_term_types type_arguments |> expand_types in
+        (* Substitute descriptor type variables before inserting caller
+           operands, so an identically named type variable in an operand stays
+           in its caller scope. *)
+        let core_syntax = substitute_surface_term_types type_arguments reference
+          |> instantiate substitutions |> expand_types in
         let core_program, reference_type, _reference_representation =
           compile_operand ~kind_context ~term_context ~representation_context ~resolve_type
             ~expected_type:(Some result_type) core_syntax in

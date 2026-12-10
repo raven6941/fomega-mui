@@ -117,9 +117,11 @@ have regressions. These mechanisms still use the host implementation and are
 not a proof of semantic preservation. Work package #65 is complete. Work
 package #67 is active: `syntax-object/v1` checks typed operands in caller
 contexts and supports one scoped binding descriptor; the `let-one` library
-demo checks shadowing beneath term and type binders. These mechanisms still
-use host descriptor parsing and a reference expansion, so ordinary-library
-parity remains unestablished. See the issue-linked acceptance matrix in
+demo checks shadowing beneath term and type binders. This CI increment
+composes independent `let-one` and polymorphic `unless` libraries in both
+nesting orders and checks Church List/Pair results. These mechanisms still use
+host descriptor parsing and a reference expansion, so standard-library parity
+remains unestablished. See the issue-linked acceptance matrix in
 [plan.md](plan.md).
 The larger plan still calls for artifact-level reproduction, broader Figure
 3.12 and Theorem 3.5.1 coverage, GADT-like declarations, self-hosted
@@ -130,7 +132,9 @@ criteria.
 The generated-execution design spike selects typed object-language consumers
 over host reification of `Exp`; see
 [docs/generated-execution-design.md](docs/generated-execution-design.md).
-CLI integration remains future work.
+The CLI executes supported generated Boolean results through the
+object-language evaluator and still relies on host lowering/printing for other
+result types.
 
 See [plan.md](plan.md) for the full research question, architecture options,
 implementation milestones, demos, regression tests, and decision gates.

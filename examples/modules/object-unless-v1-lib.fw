@@ -1,0 +1,26 @@
+(module
+  (import "builtin:typed-exp")
+  (def unless-exp
+    (forall (A *)
+      (-> (tapp Exp Bool)
+        (-> (tapp Exp A)
+          (-> (tapp Exp A) (tapp Exp A)))))
+    (tlam (A *)
+      (lam (condition (tapp Exp Bool))
+        (lam (body (tapp Exp A))
+          (lam (otherwise (tapp Exp A))
+            (app
+              (app
+                (app (tapp ifExp A) condition)
+                otherwise)
+              body))))))
+  (syntax-object/v1 unless
+    (unless $A $condition $body $otherwise)
+    ((type $A : *)
+     (expr $condition : Bool)
+     (expr $body : A)
+     (expr $otherwise : A))
+    A
+    unless-exp
+    (if $condition $otherwise $body))
+)

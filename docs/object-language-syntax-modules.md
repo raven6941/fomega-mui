@@ -102,3 +102,20 @@ The current protocol allows one scoped binding descriptor per declaration.
 The standard `let`, `if`, and `when` paths have not yet migrated to this public
 module protocol, and standard/user parity remains open under issue #67. The
 legacy `syntax-object` form still uses its fixed Boolean descriptor list.
+
+## Independently imported v1 extensions
+
+[`object-unless-v1-lib.fw`](../examples/modules/object-unless-v1-lib.fw)
+defines a typed, polymorphic `unless` through `ifExp`; it is separate from the
+legacy `object-unless-lib.fw`. The two clients import `let-one` and v1
+`unless` in opposite orders and compose them in both nesting directions under
+a term binder and a type binder. The descriptor's `A` is deliberately
+instantiated with the caller's own type variable also named `A`, exercising
+the separation between descriptor substitution and caller operands.
+
+Separate clients check `let-one` at Church-encoded List and Pair result types.
+These cases exposed two bridge requirements now covered in CI: substitute
+descriptor type variables in the reference template before inserting caller
+operands, and compare quoted type indices up to Fωμi type β-equivalence.
+These examples cover cross-import composition, not standard-library parity;
+the built-in `let`, `if`, and `when` adapters have not yet been disabled.

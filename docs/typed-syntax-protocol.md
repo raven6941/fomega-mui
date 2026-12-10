@@ -66,6 +66,12 @@ a handler.
 5. Apply the object-language handler to the typed quotations. Check the returned representation against `Exp R`, obtain/check its core result at `R`, and compare it with an optional independently authored reference expansion under the normal fuel bound.
 6. Continue elaboration with the checked core result and the caller's expected type.
 
+Type substitutions apply to the declaration's reference template before
+call-site expression operands are inserted. This prevents a descriptor
+parameter such as `A` from capturing a caller's distinct type variable also
+spelled `A`. Quotation comparison treats type indices modulo the calculus'
+type β-equivalence, which is needed for aliases encoded as type-level lambdas.
+
 The implementation must reuse the regular contextual elaborator for both standard and user handlers. In particular, binding operands may occur beneath term and type binders; type aliases and imports must resolve identically for every author.
 
 ## Explicit limits and proof obligations
@@ -81,7 +87,7 @@ type preservation alone. A reference expansion is a test oracle, not a proof
 for arbitrary handler programs; removal of that oracle requires an explicit
 trusted contract and new parity evidence.
 
-Before this protocol can be called usable, tests must cover independently authored binding and nonbinding handlers, both composition orders, term and type binder contexts, multiple imports, function/polymorphic and List/pair results, and definition-site helper names that collide with caller bindings. The legacy Boolean adapters must be disabled in the parity suite, and standard-library and user modules must traverse the same registration, checking, execution, and diagnostics code.
+CI now includes two independently imported object-language libraries (`let-one` and polymorphic `unless`) composed in both nesting orders beneath term and type binders, plus separate List and Pair result checks. The descriptor/caller type-name collision and type-level-encoded result types are regressions. Before this protocol can be called usable, the remaining acceptance matrix still includes function/polymorphic results in cross-import clients, definition-site helper names that collide with caller bindings, and standard-library/user parity. The legacy Boolean adapters must be disabled in the parity suite, and standard-library and user modules must traverse the same registration, checking, execution, and diagnostics code.
 
 ## Implementation sequence
 

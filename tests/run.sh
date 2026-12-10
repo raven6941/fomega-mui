@@ -294,6 +294,15 @@ if "$root/bootstrap" --check "$root/examples/modules/bad-object-let-binding-name
   exit 1
 fi
 grep -Fq 'binding syntax let-one requires an identifier' "$tmp/bad-object-let-binding-name.err"
+"$root/bootstrap" --check "$root/examples/modules/object-syntax-composition-client.fw" >"$tmp/object-syntax-composition.out"
+grep -Fq '(forall A:*. ((forall C:*. (C -> (C -> C))) -> (A -> A)))' "$tmp/object-syntax-composition.out"
+grep -Fq 'flag_0' "$tmp/object-syntax-composition.out"
+"$root/bootstrap" --check "$root/examples/modules/object-syntax-reverse-composition-client.fw" >"$tmp/object-syntax-reverse-composition.out"
+grep -Fq '(forall A:*. ((forall C:*. (C -> (C -> C))) -> (A -> A)))' "$tmp/object-syntax-reverse-composition.out"
+"$root/bootstrap" --check "$root/examples/modules/object-syntax-list-result.fw" >"$tmp/object-syntax-list-result.out"
+grep -Fq '(forall Result:*. (((forall C:*. (C -> (C -> C))) -> (Result -> Result)) -> (Result -> Result)))' "$tmp/object-syntax-list-result.out"
+"$root/bootstrap" --check "$root/examples/modules/object-syntax-pair-result.fw" >"$tmp/object-syntax-pair-result.out"
+grep -Fq '(forall Result:*. (((forall C:*. (C -> (C -> C))) -> ((forall C:*. (C -> (C -> C))) -> Result)) -> Result))' "$tmp/object-syntax-pair-result.out"
 "$root/bootstrap" --check "$root/examples/modules/main.fw" >"$tmp/module-check.out"
 if grep -Fq '=>' "$tmp/module-check.out"; then
   echo 'module --check unexpectedly evaluated its main expression' >&2
