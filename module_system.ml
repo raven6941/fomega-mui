@@ -840,11 +840,63 @@ let rec load_internal stack path source_origins expansion_session =
        make_definition "ifExp" Typed_exp.if_exp;
        make_definition "letExp" Typed_exp.let_exp_function]
   in
+  let import_typed_exp_v1 () =
+    import_typed_exp_prelude ();
+    let source = "<builtin:typed-exp/v1>" in
+    let type_definition name kind body : type_definition =
+      { type_name = name; kind; body; type_source_path = source }
+    in
+    let make_definition name value = {
+      name; ty = Calculus.type_of ~origin_map:source_origins [] [] value; value;
+      definition_source_path = source;
+    } in
+    List.iter (add_type_definition ~deduplicate_import:true)
+      [ type_definition "PExpF"
+          (KArrow (KArrow (Star, Star),
+            KArrow (KArrow (Star, Star), KArrow (Star, Star))))
+          (TLam ("PExpAPI_V", KArrow (Star, Star),
+            Typed_exp.pexp_f (TVar "PExpAPI_V")));
+        type_definition "PExp" (KArrow (KArrow (Star, Star), KArrow (Star, Star)))
+          (TLam ("PExpAPI_V", KArrow (Star, Star),
+            TLam ("PExpAPI_A", Star,
+              Typed_exp.pexp_ty (TVar "PExpAPI_V") (TVar "PExpAPI_A"))));
+        type_definition "Eq" (KArrow (Star, KArrow (Star, Star)))
+          (TLam ("PExpAPI_A", Star,
+            TLam ("PExpAPI_B", Star,
+              Typed_exp.eq_ty (TVar "PExpAPI_A") (TVar "PExpAPI_B"))));
+        type_definition "IsAll" (KArrow (Star, Star))
+          (TLam ("PExpAPI_A", Star, Typed_exp.is_all_ty (TVar "PExpAPI_A")));
+        type_definition "StripAll" (KArrow (Star, Star))
+          (TLam ("PExpAPI_A", Star, Typed_exp.strip_all_ty (TVar "PExpAPI_A")));
+        type_definition "UnderAll" (KArrow (Star, Star))
+          (TLam ("PExpAPI_A", Star, Typed_exp.under_all_ty (TVar "PExpAPI_A")));
+        type_definition "Inst" (KArrow (Star, KArrow (Star, Star)))
+          (TLam ("PExpAPI_A", Star,
+            TLam ("PExpAPI_B", Star,
+              Typed_exp.inst_ty (TVar "PExpAPI_A") (TVar "PExpAPI_B"))))];
+    List.iter (add_definition ~deduplicate_import:true)
+      [ make_definition "reflExp" (TyLam ("A", Star, Typed_exp.refl (TVar "A")));
+        make_definition "varNode" Typed_exp.var_constructor;
+        make_definition "absNode" Typed_exp.abs_constructor;
+        make_definition "appNode" Typed_exp.app_constructor;
+        make_definition "tabsNode" Typed_exp.tabs_constructor;
+        make_definition "tappNode" Typed_exp.tapp_constructor;
+        make_definition "foldNode" Typed_exp.fold_constructor;
+        make_definition "unfoldNode" Typed_exp.unfold_constructor;
+        make_definition "matchExp" Typed_exp.match_exp;
+        make_definition "typedApplyExp" Typed_exp.typed_apply_exp;
+        make_definition "identityExp"
+          (TyLam ("A", Star,
+            Typed_exp.closed_identity_repr (Arrow (TVar "A", TVar "A"))));
+        make_definition "isAbsExp" Typed_exp.is_abs;
+        make_definition "sizeExp" Typed_exp.size_exp ];
+  in
   let rec process_form form =
     if !saw_main then fail path "main must be the final module form";
     match form with
     | EList [EAtom "import"; EAtom child] ->
         if strip_quotes child = "builtin:typed-exp" then import_typed_exp_prelude ()
+        else if strip_quotes child = "builtin:typed-exp/v1" then import_typed_exp_v1 ()
         else (
           let imported = load_internal (path :: stack) (imported_path path child)
               source_origins expansion_session in

@@ -11,7 +11,7 @@ the same kind and term checker before they are accepted.
 | --- | --- | --- |
 | Core AST and parser | Represent kinds, types, and terms; parse the core and a few derived forms | [`syntax.ml`](../syntax.ml), [`parser.ml`](../parser.ml) |
 | Kind and term checker | Check kinds, infer terms, and check introductions against expected types | [`calculus.ml`](../calculus.ml), especially `kind_of`, `type_of`, and `check` |
-| Module loader | Canonicalize existing import paths, provide the explicit `builtin:typed-exp` prelude, expand bounded syntax templates (including fresh-name markers), parse v1 typed expression and one-binding descriptors, resolve binding operands to fresh lexical identities, lower `data`, and check declarations | [`module_system.ml`](../module_system.ml), [`parser.ml`](../parser.ml), [`module-syntax-templates.md`](module-syntax-templates.md), [`object-language-syntax-modules.md`](object-language-syntax-modules.md) |
+| Module loader | Canonicalize existing import paths, provide `builtin:typed-exp` and the checked `builtin:typed-exp/v1` representation API, expand bounded syntax templates (including fresh-name markers), parse v1 typed expression and one-binding descriptors, resolve binding operands to fresh lexical identities, lower `data`, and check declarations | [`module_system.ml`](../module_system.ml), [`parser.ml`](../parser.ml), [`module-syntax-templates.md`](module-syntax-templates.md), [`object-language-syntax-modules.md`](object-language-syntax-modules.md) |
 | Surface elaborator | Traverse core forms, derived `fix`, and `let`/`if`/`when` with explicit kind/term/representation contexts and expected types; resolve module aliases and create typed `Exp` representations | [`surface_expansion.ml`](../surface_expansion.ml), [`main.ml`](../main.ml), [`surface-extension-registry.md`](surface-extension-registry.md) |
 | Contextual object-syntax bridge | Dispatch module-authored handlers through the shared registry; elaborate declared expressions and binding bodies in the caller's active kind/term context; substitute descriptor types before inserting caller operands; pass bindings as typed `Exp (A -> B)` values; compare generated quotations with type indices modulo type β-equivalence | [`surface_expansion.ml`](../surface_expansion.ml), [`typed_exp.ml`](../typed_exp.ml), [`typed-syntax-protocol.md`](typed-syntax-protocol.md) |
 | Evaluators | Reduce accepted core programs using full or weak-head evaluation, optionally with fuel | [`calculus.ml`](../calculus.ml) |
@@ -47,6 +47,12 @@ origins and precise nested-node traces in typechecking errors remain open under
 issue #64. Module-main type errors now retain the root call location and the
 macro names/definition locations recorded during successful syntax expansion;
 this is a root-level trace, not a source map for each generated node.
+
+The v1 typed representation API is generated from `Typed_exp` definitions in
+the host and then kind/type checked when imported. This means the published
+terms cannot bypass the checker, while their source authoring and generation
+remain part of the bootstrap trust boundary. See the API seed and migration
+limits in [`object-language-syntax-modules.md`](object-language-syntax-modules.md).
 
 The current core has two kind constructors, nine type AST constructors, and
 seven term AST constructors. This is a syntax inventory, not a measure of

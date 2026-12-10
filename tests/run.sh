@@ -55,6 +55,12 @@ fi
 grep -Fq ': ((forall C:*. (C -> (C -> C))) -> (forall C:*. (C -> (C -> C))))' "$tmp/if-under-lambda.out"
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/if-under-lambda.out"
 
+# The versioned typed representation API is checked on import and can construct
+# a typed Exp identity value from an ordinary module.
+"$root/bootstrap" --check "$root/examples/modules/typed-exp-v1-api.fw" \
+  >"$tmp/typed-exp-v1-api.out"
+grep -Fq 'forall V:' "$tmp/typed-exp-v1-api.out"
+
 "$root/bootstrap" --trace-expansion --check "$root/examples/when-under-lambda.fw" >"$tmp/when-under-lambda.out"
 grep -Fq ': ((forall C:*. (C -> (C -> C))) -> (forall C:*. (C -> (C -> C))))' "$tmp/when-under-lambda.out"
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/when-under-lambda.out"
