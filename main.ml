@@ -175,7 +175,7 @@ let () =
         run ~legacy_forms_enabled:false ~trace_expansion:true ~evaluate:false filename
     | [_; "--is-abstraction"; filename] -> run_is_abs filename
     | [_; "--quote-roundtrip"; filename] -> run_quote_roundtrip filename
-    | _ -> Printf.printf "typed calculus bootstrap (Fωμi core)\nusage: %s [--check|--trace-expansion|--is-abstraction|--quote-roundtrip|--fuel STEPS|--expansion-fuel STEPS|--weak-head [--fuel STEPS]] FILE\n" Sys.argv.(0)
+    | _ -> Printf.printf "typed calculus bootstrap (Fωμi core)\nusage: %s [--check|--trace-expansion|--no-legacy-forms [--trace-expansion] --check|--is-abstraction|--quote-roundtrip|--fuel STEPS|--expansion-fuel STEPS|--weak-head [--fuel STEPS]] FILE\n" Sys.argv.(0)
   with
   | Parser.Parse_error message -> prerr_endline ("error: " ^ message); exit 1
   | Module_system.Module_error message -> prerr_endline ("error: " ^ message); exit 1
