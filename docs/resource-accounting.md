@@ -4,6 +4,23 @@ The staged accounting contract and failure semantics are in
 [`resource-ledger-design.md`](resource-ledger-design.md). This page records
 which parts are implemented today.
 
+## Bounded source and import work
+
+Each compilation session has a source-byte ceiling and module-visit ceiling.
+`--source-bytes N` defaults to 67,108,864 bytes. The root source and imported
+sources share this ceiling. Canonical paths are read once per session and kept
+in a source cache, so module loading a root after CLI parsing does not charge or
+read those bytes again. Reads stop when the remaining allowance is exceeded;
+the compiler consumes at most one byte beyond the configured limit to
+distinguish exact-limit EOF from over-limit input.
+
+`--module-visits N` defaults to 10,000 and counts each module load, including
+the root module and repeated traversals through import diamonds. Recursive
+imports share the session counter. Limit errors use `E_SOURCE_BYTES_LIMIT` or
+`E_MODULE_VISITS_LIMIT` and report phase, attempted work, limit, and source path
+in human and JSON output. CLI tests cover exact-limit success, one-unit-over
+exhaustion, and byte exhaustion while reading an imported dependency.
+
 The CLI keeps expansion work separate from runtime reduction. `--expansion-fuel
 N` supplies separate per-phase counters owned by one compilation session:
 object-language `Exp` evaluation and syntax-template rewrite steps. Nested
@@ -28,9 +45,10 @@ exactly one rewrite step available, establishing the at-limit behavior for the
 template counter.
 
 This ledger is an incremental boundary, not a complete compiler resource
-accounting system. It does not yet bound host-side type checking, type
-normalization, surface substitution, generated syntax size, import traversal,
-or file size. Final runtime evaluation is separately controlled by
+accounting system. Source bytes and module visits are bounded, but parser
+nesting/node count, parsed AST size, host-side type checking, type normalization,
+surface substitution/copying, generated syntax/core size, output bytes, and
+total heap remain unaccounted. Final runtime evaluation is separately controlled by
 `--fuel` or `--weak-head --fuel`; it does not spend the expansion budget.
 Until the remaining work is accounted for, external timeouts remain appropriate
 for adversarial inputs.
