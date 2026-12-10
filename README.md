@@ -40,7 +40,6 @@ filtering and mapping; see
 [docs/library-query.md](docs/library-query.md). Examples:
 
 ```sh
-export PATH=/workspace/.local/bin:$PATH
 make
 ./bootstrap examples/identity.fw
 ./bootstrap examples/typecase.fw
@@ -104,7 +103,7 @@ CLI flags are composable and may appear in any order. `--json` emits a single
 JSON success record on stdout and a JSON error record on stderr; usage errors
 exit with status 2, while compile/runtime failures exit with status 1. Check
 records include `status`, `mode`, `file`, `type`, and `program`; run records
-also include `result`. Expansion failures include a stable error code, phase,
+also include `result`. Resource-limit failures include a stable error code, phase,
 consumed work units, and limit. The `program` field remains the human-readable
 term rendering. `--emit-core` prints the checked, fully elaborated core as a
 parser-compatible S-expression, with no module declarations or source macros.
@@ -150,8 +149,12 @@ also exposes a located-syntax API with spans on every atom and list; the
 existing compiler entry point still erases those spans, so grammar-shape,
 type, and expansion errors do not yet preserve full provenance.
 
-Build and run the checks with OCaml 5.x and `make test`. CI uses the OCaml setup
-action and runs the same suite on pull requests and pushes.
+Build and run the checks with OCaml 5.4.1 and `make test`; this is the exact
+compiler version used by CI. The project uses only the OCaml standard library
+and `unix.cma`. [`docs/first-project.md`](docs/first-project.md) walks through
+the pinned setup and a client module kept outside the repository. CI runs the
+same suite, including that external-directory walkthrough, on pull requests
+and pushes.
 
 ## Next research steps
 

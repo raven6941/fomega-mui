@@ -543,4 +543,6 @@ expect_failure bad-let-application.fw 'application expects a function'
 "$root/bootstrap" --check "$root/examples/tapp-higher-kind.fw" >"$tmp/tapp-higher-kind.out"
 grep -Fq ': ((forall A:*. A) -> (forall A:*. A))' "$tmp/tapp-higher-kind.out"
 
+sh "$root/tests/external_walkthrough.sh" "$root/bootstrap"
+
 echo 'All example checks passed.'
