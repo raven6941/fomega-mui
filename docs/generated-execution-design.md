@@ -99,6 +99,9 @@ recursive `List Nat` and an ordinary `is-empty` consumer. The final Boolean
 observer is the only host decoder in either path. This exercises Pair and
 recursive List results through typed object-language consumers without adding
 container-specific host decoding.
+`generated-pair-observation.fw` returns a generated `Exp Pair` directly and
+checks the CLI's encoded weak-head observation in JSON. This observes the
+represented syntax artifact; it does not claim to decode a host Pair value.
 
 For result types other than Church `Bool`, the CLI returns the weak-head
 observation as an encoded `Exp` term; it does not claim to decode or execute a
@@ -107,7 +110,7 @@ rejects `--emit-core`, since no ordinary core AST was produced. The compiler
 still constructs and typechecks an unreachable core placeholder for the
 legacy contextual result record; it is never reported or evaluated. This is a
 transition step, not the full #66 acceptance gate: ordinary consumers for
-arbitrary result observation, generated-only open contexts with non-Bool
+ arbitrary result observation, generated-only open contexts with non-Bool
 results, distinct fuel diagnostics, and complete output accounting remain
 open.
 

@@ -205,6 +205,10 @@ weak-head `Exp` observations. See the explicit limits in
 generated result and reports a distinct structured exhaustion error.
 The generated-only Pair and recursive List demos consume their `Exp` values
 with ordinary typed object-language handlers and decode only the final Bool.
+[`generated-pair-observation.fw`](examples/modules/generated-pair-observation.fw)
+also demonstrates the CLI's non-Boolean contract: it reports the checked
+`typed-exp` artifact and its encoded weak-head Exp observation without a
+Pair-specific host decoder.
 
 See [plan.md](plan.md) for the full research question, architecture options,
 implementation milestones, demos, regression tests, and decision gates.
