@@ -403,7 +403,8 @@ let () =
     (fun ~fuel:_ ~label:_ ~expected_type:_ _syntax ->
       Some { Surface_expansion.form = "bad-choice";
         core_program = bool_term true; result_type = bool_ty;
-        object_expansion = quote_exp (bool_term false) });
+        object_expansion = quote_exp (bool_term false);
+        typed_representation = None });
   let rejects_unchecked_extension =
     try ignore (Surface_expansion.try_expand session "bad-choice" (EList [EAtom "bad-choice"])); false
     with Failure message ->
