@@ -16,7 +16,9 @@ it at top level, in an application argument, inside term and type binders, in
 a higher-kinded type application, in fold/unfold payloads, in a derived `fix`
 operand, and in an arbitrary `let` body. This is a host-side rewriting API;
 the test does not establish object-language library parity or semantic
-preservation for arbitrary rewrites.
+preservation for arbitrary rewrites. A module test registers the same
+`choose` callback and exercises it in both a definition body and module `main`,
+including module alias resolution.
 
 The separate `register_extension` callback API remains for closed handlers
 that return both a core term and an object-language `Exp` result. The bridge

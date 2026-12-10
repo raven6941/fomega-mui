@@ -83,19 +83,18 @@ origin records to each syntax node. PR #86–#88 attach the module main call-sit
 
 Work package #65 is now in progress. PR #96 merged the explicit context and a
 recursive traversal for the seven core forms, derived `fix`, and `let`/`if`/
-`when`, including actual-kind checking for type application. The follow-up
-branch adds a contextual surface-rewrite registry which recursively elaborates
-replacement syntax under term/type binders, routes module `main` and
-surface-form-bearing definition bodies through the same entry point, and
-resolves aliases in their annotations. Core-only definition bodies retain the
-direct core parser path and kernel check.
-Regression cases cover an arbitrary let body and the core positions listed in
-the issue. This remains an implementation increment, not completion of #65:
-closed `Exp` callbacks and module-authored object handlers still lack an open
-context contract, and more module/definition extension cases need to exercise
-one registered handler end-to-end. The four-shape let bridge is no longer
-needed by the compiler entry points, though its standalone research helper
-remains. The exit criteria in issue #65 remain authoritative.
+`when`, including actual-kind checking for type application. PR #97 merged a
+contextual surface-rewrite registry, routed module `main` and surface-form-
+bearing definition bodies through the traversal, and resolved aliases in
+their annotations. Core-only definition bodies retain the direct core parser
+path and kernel check. The shared `choose` test callback now has regression
+coverage for all listed term positions; the module test loads a definition and
+`main` that use that same callback and checks its Boolean result. This still
+does not establish object-language library parity: legacy closed `Exp`
+callbacks and module-authored object handlers lack a general open-context
+contract. The four-shape let bridge is no longer needed by compiler entry
+points, though its standalone research helper remains. The exit criteria in
+issue #65 remain authoritative.
 PR #75 moves the mutable surface registry into a fresh per-compilation session.
 PR #76 snapshots syntax definitions' visible term/type environments, resolves
 template helpers before inserting caller operands, and includes a macro-name

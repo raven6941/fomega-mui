@@ -365,10 +365,6 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
       if List.mem candidate forbidden then choose () else candidate
     in choose ()
   in
-  let require_bool label ty =
-    if not (Calculus.type_equal ty bool_ty) then
-      failwith (label ^ ": expected a Bool expression")
-  in
   let resolve_surface_type context syntax =
     context.resolve_type (Parser.ty syntax)
   in
