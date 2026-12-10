@@ -268,6 +268,14 @@ if "$root/bootstrap" --check "$root/examples/modules/bad-typed-object-function.f
   exit 1
 fi
 grep -Fq 'inferred type' "$tmp/bad-typed-object-function.err"
+"$root/bootstrap" --trace-expansion "$root/examples/modules/typed-object-type-argument.fw" >"$tmp/typed-object-type-argument.out"
+grep -Fq 'typed-identity expander: verified typed Exp result against host lowering' "$tmp/typed-object-type-argument.out"
+grep -Fq 'Fωμi object evaluator: decoded Boolean result' "$tmp/typed-object-type-argument.out"
+if "$root/bootstrap" --check "$root/examples/modules/bad-typed-object-kind.fw" >"$tmp/bad-typed-object-kind.out" 2>"$tmp/bad-typed-object-kind.err"; then
+  echo 'object syntax accepted a type argument at the wrong kind' >&2
+  exit 1
+fi
+grep -Fq 'type argument $A has kind (* -> *), expected *' "$tmp/bad-typed-object-kind.err"
 "$root/bootstrap" --check "$root/examples/modules/main.fw" >"$tmp/module-check.out"
 if grep -Fq '=>' "$tmp/module-check.out"; then
   echo 'module --check unexpectedly evaluated its main expression' >&2

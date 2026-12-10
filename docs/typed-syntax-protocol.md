@@ -21,34 +21,52 @@ This document is the first deliverable for roadmap issue [#67](https://github.co
   $function)
 ```
 
-The implemented `syntax-object/v1` subset accepts an ordered list of explicitly typed `expr` descriptors and an explicit result type. Its handler signature is derived mechanically; for the example it is:
+The implemented `syntax-object/v1` subset accepts leading kinded `type`
+descriptors, followed by an ordered list of explicitly typed `expr`
+descriptors and an explicit result type. Type arguments are currently closed,
+resolved through module aliases, and kind-checked before the handler is
+instantiated. Its handler signature for the example below is:
 
 ```text
 Exp (Bool -> Bool) -> Exp (Bool -> Bool)
 ```
 
-`type` and `bind` descriptors below remain design targets, not implemented syntax. The eventual binding form will match one body operand, check it under the declared fresh term variable, and present it to the handler as a represented function. Its handler signature will be derived mechanically. The parser rejects duplicate or mismatched placeholders, unbound/free type variables, unsupported kinds, and malformed or conflicting expression descriptors before registering a handler.
+`bind` descriptors remain a design target, not implemented syntax. The eventual
+binding form will match one body operand, check it under the declared fresh
+term variable, and present it to the handler as a represented function. Its
+handler signature will be derived mechanically. The parser rejects duplicate
+or mismatched placeholders, unbound/free type variables, unsupported kinds,
+and malformed or conflicting expression descriptors before registering a
+handler.
 
 ## Invocation algorithm
 
 1. Match the syntax head and descriptor arity; bind call-site operands to placeholders without textual substitution into core terms.
-2. Elaborate the currently supported closed expression operands at their declared types. Type arguments and contextual operands are not yet implemented.
-3. (Planned) For each binding operand, extend the term context with a fresh variable of its declared domain, elaborate the body at its declared codomain, and form a checked lambda. Quote that closed lambda at `Exp (A -> B)`.
-4. Apply the object-language handler to the typed quotations. Check the returned representation against `Exp R`, obtain/check its core result at `R`, and compare it with an optional independently authored reference expansion under the normal fuel bound.
-5. Continue elaboration with the checked core result and the caller's expected type.
+2. Parse closed type arguments, resolve module aliases, check their kinds, and instantiate the handler's leading `forall`s.
+3. Elaborate the currently supported closed expression operands at their declared types. Caller-context operands are not yet implemented.
+4. (Planned) For each binding operand, extend the term context with a fresh variable of its declared domain, elaborate the body at its declared codomain, and form a checked lambda. Quote that closed lambda at `Exp (A -> B)`.
+5. Apply the object-language handler to the typed quotations. Check the returned representation against `Exp R`, obtain/check its core result at `R`, and compare it with an optional independently authored reference expansion under the normal fuel bound.
+6. Continue elaboration with the checked core result and the caller's expected type.
 
 The implementation must reuse the regular contextual elaborator for both standard and user handlers. In particular, binding operands may occur beneath term and type binders; type aliases and imports must resolve identically for every author.
 
 ## Explicit limits and proof obligations
 
-Version 1 starts in check mode: each expression and result type is declared. The current executable subset accepts closed operands; contextual expressions, type-argument descriptors, binding descriptors, and existential result packages are not yet implemented. It does not introduce new type constructors or claim semantic preservation from type preservation alone. A reference expansion is a test oracle, not a proof for arbitrary handler programs; removal of that oracle requires an explicit trusted contract and new parity evidence.
+Version 1 starts in check mode: each expression and result type is declared.
+The current executable subset accepts closed type arguments and closed
+expression operands; caller-context expressions, binding descriptors, and
+existential result packages are not yet implemented. It does not introduce
+new type constructors or claim semantic preservation from type preservation
+alone. A reference expansion is a test oracle, not a proof for arbitrary
+handler programs; removal of that oracle requires an explicit trusted
+contract and new parity evidence.
 
 Before this protocol can be called usable, tests must cover independently authored binding and nonbinding handlers, both composition orders, term and type binder contexts, multiple imports, function/polymorphic and List/pair results, and definition-site helper names that collide with caller bindings. The legacy Boolean adapters must be disabled in the parity suite, and standard-library and user modules must traverse the same registration, checking, execution, and diagnostics code.
 
 ## Implementation sequence
 
-1. Land this contract and generic explicitly typed expression operands/results (in progress).
-2. Add type-argument descriptors and kind-checked instantiation.
+1. Land this contract and generic explicitly typed expression operands/results.
+2. Add type-argument descriptors and kind-checked instantiation (in progress).
 3. Add scoped binding descriptors using contextual elaboration and checked quotations.
 4. Migrate `let`, `if`, and `when` through the shared public registration path; test against old adapters before deleting them.
 5. Complete the acceptance matrix above, update the trust-boundary guide, then close #67 only when all gates pass.

@@ -69,8 +69,23 @@ checks each closed operand at the declared type, applies the handler to its
 quoted representation, and checks the reference expansion at the declared
 result type. `typed-object-function.fw` demonstrates a function operand with
 a module-defined `Bool` type alias and `bad-typed-object-function.fw` verifies
-rejection of a value at a different type. This generic path currently accepts closed expression
-operands only. Type-argument descriptors, operands elaborated in the caller's
-context, scoped binding operands, standard-library migration, and parity tests
-remain open under roadmap issue #67. The legacy form still uses the same
-runtime registration function with its fixed Boolean descriptor list.
+rejection of a value at a different type. Type arguments can be declared
+before expression descriptors, resolved through module aliases, kind-checked,
+and used to instantiate the handler's universal type:
+
+```lisp
+(syntax-object/v1 typed-identity
+  (typed-identity $A $expression)
+  ((type $A : *) (expr $expression : A))
+  A
+  identity-exp
+  $expression)
+```
+
+`typed-object-type-argument.fw` applies this form at `Bool`; the negative
+`bad-typed-object-kind.fw` passes a type operator where `*` is required and
+checks the kind error. This generic path currently accepts closed type
+arguments and closed expression operands only. Operands elaborated in the
+caller's context, scoped binding operands, standard-library migration, and
+parity tests remain open under roadmap issue #67. The legacy form still uses
+the same runtime registration function with its fixed Boolean descriptor list.

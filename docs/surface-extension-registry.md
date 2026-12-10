@@ -25,10 +25,10 @@ that return both a core term and an object-language `Exp` result. The bridge
 checks the declared core type, checks the `Exp A` index, and compares the
 evaluated result with the quotation of the supplied core term under fuel.
 Modules can use legacy two-Boolean `syntax-object` forms or
-`syntax-object/v1` descriptors for multiple, explicitly typed closed
-expression operands and a declared result. Both paths use the same bridge and
-host-compiled reference check. V1 does not yet cover caller-context operands,
-type arguments, or scoped bindings.
+`syntax-object/v1` descriptors for kind-checked closed type arguments,
+multiple explicitly typed closed expression operands, and a declared result.
+Both paths use the same bridge and host-compiled reference check. V1 does not
+yet cover caller-context operands or scoped bindings.
 
 Module `main` and definition bodies containing contextual surface forms enter
 the context-aware traversal. Core-only definition bodies retain the direct
