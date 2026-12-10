@@ -45,6 +45,17 @@ let contexts = [
       apply_term_binder "outer" "Flag" (extension "outer" "false") "selected";
     expected = true;
   };
+  {
+    name = "unseen-prefer-no-under-term-and-type-binders";
+    definition_source =
+      "(app (tapp (tlam (A *) (lam (argument A) " ^
+      "(app (lam (flag Flag) (prefer-no true flag false)) true))) Flag) false)";
+    main_source =
+      "(app (tapp (tlam (A *) (lam (argument A) " ^
+      "(app (lam (flag Flag) (choose true (prefer-no false flag true) false)) " ^
+      "false))) Flag) false)";
+    expected = false;
+  };
 ]
 
 let module_source context =
@@ -63,10 +74,17 @@ let with_temp_module context action =
 
 let () =
   let rewrite_count = ref 0 in
+  let prefer_no_rewrite_count = ref 0 in
   List.iter (fun context ->
     with_temp_module context (fun path ->
       let session = Surface_expansion.create_session () in
       ignore (Test_extension.register_choose ~on_rewrite:(fun _ -> incr rewrite_count) session);
+      Surface_expansion.register_surface_extension session "prefer-no"
+        (fun ~fuel:_ ~label:_ ~expected_type:_ -> function
+          | Syntax.EList [Syntax.EAtom "prefer-no"; condition; yes; no] ->
+              incr prefer_no_rewrite_count;
+              Some (Syntax.EList [Syntax.EAtom "choose"; condition; no; yes])
+          | _ -> None);
       let loaded, _ = Module_system.load_file ~session path in
       expect (List.exists (fun definition -> definition.Module_system.name = "selected")
           loaded.Module_system.definitions)
@@ -85,5 +103,7 @@ let () =
     contexts;
   expect (!rewrite_count >= 7)
     "bounded context generator did not exercise extension calls in definitions and main";
-  Printf.printf "Generated extension contexts passed: %d modules, %d registered rewrites across term/type binders and applications.\n"
-    (List.length contexts) !rewrite_count
+  expect (!prefer_no_rewrite_count >= 2)
+    "unseen prefer-no extension did not compose in its definition and main";
+  Printf.printf "Generated extension contexts passed: %d modules, %d choose and %d unseen prefer-no rewrites across term/type binders and applications.\n"
+    (List.length contexts) !rewrite_count !prefer_no_rewrite_count

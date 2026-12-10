@@ -75,8 +75,15 @@ extension calls in module definitions and mains, alternates nested term and
 type binders with applications, and includes nested extension composition.
 Each generated module is checked by the production path, while expected
 Boolean observations are fixed by the test cases; no compiler change is needed
-for these combinations. This advances #69's composition work but is not yet an
-independent generated binding model or the unseen-extension exit test.
+for these combinations. This advances #69's composition work but is not an
+independent generated binding model.
+
+PR #129 adds the planned unseen-extension/context check using a new test-only
+`prefer-no` surface handler. It composes with `choose` in a module definition
+and main under term and type binders and applications; four modules exercise
+ten `choose` rewrites and two `prefer-no` rewrites with independently fixed
+Boolean outcomes. This checks the shared dispatcher without production edits,
+but does not close the broad independent model, shrinking, or full #69 gate.
 
 PR #127 extends the independent nameless binding oracle with direct index
 substitution for root reductions. It compares term beta under a shadowing

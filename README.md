@@ -258,7 +258,9 @@ typed caller-context operands and one scoped binding form. CI checks standard
 legacy adapters disabled, and composes imported binding/nonbinding handlers
 under term and type binders. A bounded context generator also places extension
 calls in module definitions and mains beneath nested term/type binders and
-applications, with independently specified Boolean observations; see
+applications, with independently specified Boolean observations. A test-only
+`prefer-no` extension composes with the existing `choose` handler in an unseen
+module context without compiler changes; see
 `tests/generated_extension_contexts.ml`.
 The checker also exposes `Calculus.check` for introduction forms against an
 expected type; CI covers lambda, type-abstraction, and fold checking plus
