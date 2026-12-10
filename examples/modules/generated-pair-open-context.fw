@@ -1,0 +1,7 @@
+(module
+  (import "generated-container-observer-lib.fw")
+  (main
+    (app
+      (lam (pair (tapp (tapp Pair Bool) Bool))
+        (generated-pair Bool Bool pair))
+      (app (app (tapp (tapp pair Bool) Bool) true) false))))

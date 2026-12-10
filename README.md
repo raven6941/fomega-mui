@@ -211,6 +211,10 @@ also demonstrates the CLI's non-Boolean contract: it reports the checked
 Pair-specific host decoder. The source-authored `fixExp` helper also builds a
 diverging represented fixpoint; CI checks that runtime `--fuel` reports
 `E_GENERATED_RUNTIME_FUEL` after handler computation has finished.
+[`generated-pair-open-context.fw`](examples/modules/generated-pair-open-context.fw)
+also checks a non-Boolean generated result when its source operand is in a
+term-binder context, then verifies the closed CLI result remains a typed-Exp
+observation.
 
 See [plan.md](plan.md) for the full research question, architecture options,
 implementation milestones, demos, regression tests, and decision gates.
