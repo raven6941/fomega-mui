@@ -115,7 +115,7 @@ type. That output can be saved as a `.fw` term and passed back to `--check`.
 `--module-visits N` bounds module loads, including the root module and repeated
 import traversals (default 10,000). These limits report phase, observed work,
 configured limit, source path, and a stable error code. They do not bound
-parser nesting, syntax-node count, checker work, or total memory.
+parser nesting, syntax-node count, intermediate allocations, or total memory.
 `--substitution-fuel N` defaults to 1,000,000 and bounds surface-substitution
 node visits plus the core nodes copied into each replacement. Module
 definitions, syntax templates, and `main` share this counter. JSON success
