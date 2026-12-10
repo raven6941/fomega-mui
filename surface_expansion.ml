@@ -99,8 +99,8 @@ let compile_closed session ?(fuel = 1_000_000) ?expected_type label syntax =
   with_expansion_budget session fuel (fun () ->
     session.compile_closed_runner fuel label expected_type syntax)
 
-let register_object_syntax session ~name ~arguments ~argument_types ~result_type
-    ~handler ~reference ~expand_types =
+let register_object_syntax session ~name ~arguments ~type_parameters
+    ~expression_arguments ~result_type ~handler ~reference ~expand_type ~expand_types =
   if registered_extension session name then
     failwith ("object syntax conflicts with registered extension: " ^ name);
   let rec instantiate substitutions = function
@@ -117,7 +117,26 @@ let register_object_syntax session ~name ~arguments ~argument_types ~result_type
     | EList (EAtom head :: operands) when head = name
         && List.length operands = List.length arguments ->
         let substitutions = List.combine arguments operands in
-        let compiled_arguments = List.map2 (fun operand operand_type ->
+        let type_arguments = List.map (fun (placeholder, binder, kind) ->
+          let syntax = try List.assoc placeholder substitutions with Not_found ->
+            failwith ("object syntax " ^ name ^ " is missing type argument " ^ placeholder) in
+          let ty = (try Parser.ty syntax with Failure message -> failwith
+              (label ^ ": invalid type argument " ^ placeholder ^ ": " ^ message))
+            |> expand_type in
+          let actual_kind = try Calculus.kind_of [] ty with Calculus.Error message ->
+            failwith (label ^ ": invalid type argument " ^ placeholder ^ ": " ^ message) in
+          if actual_kind <> kind then
+            failwith (label ^ ": type argument " ^ placeholder ^ " has kind " ^
+              string_of_kind actual_kind ^ ", expected " ^ string_of_kind kind);
+          binder, ty
+        ) type_parameters in
+        let instantiate_type ty = List.fold_left (fun ty (binder, argument) ->
+          Calculus.subst_ty binder argument ty) ty type_arguments in
+        let result_type = instantiate_type result_type in
+        let compiled_arguments = List.map (fun (placeholder, operand_type) ->
+          let operand = try List.assoc placeholder substitutions with Not_found ->
+            failwith ("object syntax " ^ name ^ " is missing expression argument " ^ placeholder) in
+          let operand_type = instantiate_type operand_type in
           let operand = expand_types operand in
           let term, ty, _ = compile_closed session ~fuel
               ~expected_type:operand_type label operand in
@@ -125,13 +144,15 @@ let register_object_syntax session ~name ~arguments ~argument_types ~result_type
             failwith (label ^ ": object syntax operand has type " ^
               string_of_ty ty ^ ", expected " ^ string_of_ty operand_type);
           term
-        ) operands argument_types in
+        ) expression_arguments in
         let core_syntax = instantiate substitutions reference |> expand_types in
         let core_program, result_type, _ =
           compile_closed session ~fuel ~expected_type:result_type label core_syntax in
+        let object_handler = List.fold_left (fun handler (_, argument_type) ->
+          TyApp (handler, argument_type)) handler type_arguments in
         let object_expansion =
           List.fold_left (fun fn argument -> App (fn, quote_exp argument))
-            handler compiled_arguments in
+            object_handler compiled_arguments in
         Some { form = name; core_program; result_type; object_expansion }
     | _ -> failwith (label ^ ": malformed object syntax invocation for " ^ name))
 

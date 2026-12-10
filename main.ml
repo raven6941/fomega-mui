@@ -58,10 +58,12 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
           Surface_expansion.register_object_syntax expansion_session
             ~name:extension.Module_system.object_syntax_name
             ~arguments:extension.Module_system.object_syntax_arguments
-            ~argument_types:extension.Module_system.object_syntax_argument_types
+            ~type_parameters:extension.Module_system.object_syntax_type_parameters
+            ~expression_arguments:extension.Module_system.object_syntax_expression_arguments
             ~result_type:extension.Module_system.object_syntax_result_type
             ~handler:extension.Module_system.object_syntax_handler
             ~reference
+            ~expand_type:(Module_system.expand_type loaded.Module_system.type_definitions)
             ~expand_types:(Module_system.expand_surface_term_types
               loaded.Module_system.type_definitions)
         ) loaded.Module_system.object_syntax_definitions;
