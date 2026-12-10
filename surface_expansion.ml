@@ -361,7 +361,13 @@ let register_object_syntax session ~name ~arguments ~type_parameters
           typed_representation = Some represented_result }
     | _ -> failwith (label ^ ": malformed object syntax invocation for " ^ name))
 
-let verify_object_evaluation session ~fuel label core_program result_type object_expansion =
+let verify_object_evaluation ?session ~fuel label core_program result_type object_expansion =
+  let quote term = match session with
+    | Some session -> quote_exp_for_session session term
+    | None -> quote_exp term in
+  let same left right = match session with
+    | Some session -> quotation_alpha_equal_for_session session left right
+    | None -> quotation_alpha_equal left right in
   let identity_type_operator = TLam ("Decoded", Star, TVar "Decoded") in
   let object_evaluation =
     TyApp (App (TyApp (weak_head, result_type), object_expansion),
@@ -375,10 +381,10 @@ let verify_object_evaluation session ~fuel label core_program result_type object
       raise (Expansion_fuel_exhausted {
         phase = "object-language expansion"; limit = fuel; consumed = fuel })
   in
-  let expected = quote_exp_for_session session host_evaluation
+  let expected = quote host_evaluation
       |> fun exp -> TyApp (exp, identity_type_operator)
       |> eval_expansion fuel in
-  if not (quotation_alpha_equal_for_session session object_evaluation expected) then
+  if not (same object_evaluation expected) then
     failwith (label ^ ": object-language Exp evaluation disagrees with host weak-head evaluation")
 
 let parse_term session syntax =
@@ -395,8 +401,17 @@ let rec contains_surface_extension session = function
 (* Execute a Boolean-valued expansion through the object-language evaluator.
    This checked decoder intentionally covers only closed Church Booleans; all
    other result types still use the bootstrap's host-lowered core path. *)
-let execute_object_boolean session ~fuel result_type object_expansion =
-  if not (type_equal_for_session session result_type bool_ty) then None
+let execute_object_boolean ?session ~fuel result_type object_expansion =
+  let type_equal = match session with
+    | Some session -> type_equal_for_session session
+    | None -> Calculus.type_equal in
+  let quote term = match session with
+    | Some session -> quote_exp_for_session session term
+    | None -> quote_exp term in
+  let quotation_equal left right = match session with
+    | Some session -> quotation_alpha_equal_for_session session left right
+    | None -> quotation_alpha_equal left right in
+  if not (type_equal result_type bool_ty) then None
   else
     let identity_type_operator = TLam ("Decoded", Star, TVar "Decoded") in
     let evaluated_representation =
@@ -406,13 +421,13 @@ let execute_object_boolean session ~fuel result_type object_expansion =
       |> eval_expansion fuel
     in
     let represented_boolean value =
-      quote_exp_for_session session (bool_term value)
+      quote (bool_term value)
       |> fun expression -> TyApp (expression, identity_type_operator)
       |> eval_expansion fuel
     in
-    if quotation_alpha_equal_for_session session evaluated_representation (represented_boolean true)
+    if quotation_equal evaluated_representation (represented_boolean true)
     then Some (bool_term true)
-    else if quotation_alpha_equal_for_session session evaluated_representation (represented_boolean false)
+    else if quotation_equal evaluated_representation (represented_boolean false)
     then Some (bool_term false)
     else failwith "object-language Boolean result was not a closed Church Boolean"
 

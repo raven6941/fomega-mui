@@ -148,7 +148,8 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
   let object_boolean_result = match object_expansion with
     | Some expansion when evaluate ->
         Surface_expansion.execute_object_boolean
-          expansion_session ~fuel:(Option.value expansion_fuel ~default:1_000_000) ty expansion
+          ~session:expansion_session
+          ~fuel:(Option.value expansion_fuel ~default:1_000_000) ty expansion
     | _ -> None
   in
   let result = if evaluate then
