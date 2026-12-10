@@ -148,6 +148,22 @@ grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-fol
 "$root/bootstrap" --trace-expansion --check "$root/examples/nested-open-unfold.fw" >"$tmp/nested-open-unfold.out"
 grep -Fq 'verified typed Exp result against host lowering' "$tmp/nested-open-unfold.out"
 
+"$root/bootstrap" --trace-expansion "$root/examples/modules/generated-only-bool.fw" >"$tmp/generated-only-bool.out"
+grep -Fq 'executing its checked typed Exp artifact' "$tmp/generated-only-bool.out"
+grep -Fq 'object evaluator: decoded Boolean result' "$tmp/generated-only-bool.out"
+grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/generated-only-bool.out"
+"$root/bootstrap" --json "$root/examples/modules/generated-only-nested.fw" >"$tmp/generated-only-nested.json"
+grep -Fq '"artifact":"typed-exp"' "$tmp/generated-only-nested.json"
+grep -Fq '"result":"(Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))"' "$tmp/generated-only-nested.json"
+"$root/bootstrap" --json "$root/examples/modules/generated-only-function-application.fw" >"$tmp/generated-only-function.json"
+grep -Fq '"artifact":"typed-exp"' "$tmp/generated-only-function.json"
+grep -Fq '"result":"(Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))"' "$tmp/generated-only-function.json"
+if "$root/bootstrap" --emit-core "$root/examples/modules/generated-only-bool.fw" >"$tmp/generated-only-core.out" 2>"$tmp/generated-only-core.err"; then
+  echo 'generated-only typed Exp unexpectedly claimed to emit a host core AST' >&2
+  exit 1
+fi
+grep -Fq 'typed Exp rather than a host core AST' "$tmp/generated-only-core.err"
+
 "$root/bootstrap" --fuel 1000 "$root/examples/identity.fw" >"$tmp/fuel-identity.out"
 grep -Fq '=> (lambda (x : (forall X:*. X)) x)' "$tmp/fuel-identity.out"
 if "$root/bootstrap" --fuel 50 "$root/examples/fixpoint.fw" >"$tmp/fuel-fix.out" 2>"$tmp/fuel-fix.err"; then

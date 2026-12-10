@@ -30,8 +30,10 @@ nonrecursive term definitions, and a restricted parameterized sum `data`
 declaration lowered by the host loader to checked Church encodings. Modules
 also support bounded first-order syntax templates with explicit fresh-name
 markers and a narrow `(syntax-object ...)` form for object-language handlers.
-The latter accepts two closed `Bool` arguments and requires a host-compiled
-reference expansion. See
+The legacy form accepts two closed `Bool` arguments and requires a
+host-compiled reference expansion. The typed `syntax-object/v1` protocol also
+supports `(generated-only)`: its checked typed `Exp` is reported and evaluated
+without a reference template for Church `Bool` results. See
 [`docs/library-data-syntax.md`](docs/library-data-syntax.md) and
 `examples/modules/main.fw`. Recursive/indexed type declarations and syntax
 declarations beyond these restricted forms are not implemented. The module
@@ -176,8 +178,12 @@ boundary are described in
 [`docs/object-language-syntax-modules.md`](docs/object-language-syntax-modules.md).
 Caller/helper collisions and paired user/standard operand diagnostics are now
 covered. The bridge still uses host descriptor parsing, binder resolution,
-reference expansion, and generated seed terms; source-authored migration and
-the remaining trusted-boundary work are open. See the issue-linked acceptance matrix in
+reference expansion for ordinary v1 forms, and generated seed terms.
+[`generated-only-bool.fw`](examples/modules/generated-only-bool.fw) and its
+nested/function-application partners exercise reference-free Boolean
+execution. Non-Boolean generated results remain encoded weak-head `Exp`
+observations; source-authored migration and the remaining trusted-boundary work
+are open. See the issue-linked acceptance matrix in
 [plan.md](plan.md).
 The larger plan still calls for artifact-level reproduction, broader Figure
 3.12 and Theorem 3.5.1 coverage, GADT-like declarations, self-hosted
@@ -189,8 +195,10 @@ The generated-execution design spike selects typed object-language consumers
 over host reification of `Exp`; see
 [docs/generated-execution-design.md](docs/generated-execution-design.md).
 The CLI executes supported generated Boolean results through the
-object-language evaluator and still relies on host lowering/printing for other
-result types.
+object-language evaluator. Reference-backed expansions still rely on host
+lowering, while generated-only non-Boolean results are reported as encoded
+weak-head `Exp` observations. See the explicit limits in
+[`docs/generated-execution-design.md`](docs/generated-execution-design.md).
 
 See [plan.md](plan.md) for the full research question, architecture options,
 implementation milestones, demos, regression tests, and decision gates.

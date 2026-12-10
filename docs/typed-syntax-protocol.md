@@ -87,6 +87,15 @@ type preservation alone. A reference expansion is a test oracle, not a proof
 for arbitrary handler programs; removal of that oracle requires an explicit
 trusted contract and new parity evidence.
 
+The final reference slot may instead be `(generated-only)`. This makes the
+typed `Exp` result authoritative: its index is checked and the CLI evaluates
+it through the object-language weak-head evaluator. Church `Bool` results use
+the checked Boolean observer. Other result types are returned as encoded
+weak-head `Exp` observations, not host runtime values, and `--emit-core` is
+rejected because no ordinary core AST was produced. This is an initial
+generated-only slice; see [`generated-execution-design.md`](generated-execution-design.md)
+for its limits.
+
 CI includes two independently imported object-language libraries (`let-one` and polymorphic `unless`) composed in both nesting orders beneath term and type binders, with a polymorphic function result and separate List and Pair result checks. A collision client binds `let-one-exp` and `unless-exp` in the caller's scope while using both libraries. Paired ill-typed standard/user clients require identical caller-context type errors after source paths are removed. CI also defines `let`, `if`, and `when` as `syntax-object/v1` declarations in `standard-object-syntax.fw`; a CI invocation disables their compiler-owned adapters and evaluates a nested composition through the shared contextual registry and object-language Boolean evaluator. The descriptor/caller type-name collision and type-level-encoded result types are regressions. The reference expansion remains a host-checked oracle. The descriptor parser, lexical binder identity creation, and typed representation seed are still bootstrap mechanisms; gradual source-authored migration and the remaining trusted-boundary design are outstanding.
 
 ## Implementation sequence

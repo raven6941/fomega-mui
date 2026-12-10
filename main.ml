@@ -97,15 +97,15 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
         expansion_session.Surface_expansion.source_origins <-
           Some loaded.Module_system.source_origins;
         List.iter (fun extension ->
-          let reference = List.fold_left (fun expression definition ->
+          let reference = Option.map (fun reference -> List.fold_left (fun expression definition ->
             Module_system.substitute_surface_term
               ~source_origins:loaded.Module_system.source_origins
               ~session:expansion_session
               ~source:extension.Module_system.object_syntax_source_path
               definition.Module_system.name
               definition.Module_system.value expression)
-              extension.Module_system.object_syntax_reference
-              loaded.Module_system.definitions in
+              reference loaded.Module_system.definitions)
+              extension.Module_system.object_syntax_reference in
           Surface_expansion.register_object_syntax expansion_session
             ~name:extension.Module_system.object_syntax_name
             ~arguments:extension.Module_system.object_syntax_arguments
@@ -141,9 +141,18 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
       compile_at root_label syntax)
   in
   let ty = Calculus.normalize ~meter:(Surface_expansion.calculus_meter expansion_session) ty in
+  let generated_authoritative = expansion_session.Surface_expansion.generated_authoritative in
+  if emit_core && generated_authoritative then
+    failwith "--emit-core is unavailable when the checked artifact is a typed Exp rather than a host core AST";
+  let reportable_program = if generated_authoritative then
+      Option.value object_expansion ~default:t else t in
   Surface_expansion.charge_generated_core_size expansion_session
-    ~source:filename t ty;
-  let program_text = string_of_term t in
+    ~source:filename reportable_program ty;
+  let program_text = if generated_authoritative then
+      (match object_expansion with
+       | Some expansion -> string_of_term expansion
+       | None -> failwith "generated-only compilation lost its typed Exp artifact")
+    else string_of_term t in
   let type_text = string_of_ty ty in
   let object_boolean_result = match object_expansion with
     | Some expansion when evaluate ->
@@ -152,14 +161,22 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
           ~fuel:(Option.value expansion_fuel ~default:1_000_000) ty expansion
     | _ -> None
   in
+  let object_exp_result = match object_expansion with
+    | Some expansion when evaluate && generated_authoritative && object_boolean_result = None ->
+        Some (Surface_expansion.execute_object_expansion
+          ~session:expansion_session
+          ~fuel:(Option.value expansion_fuel ~default:1_000_000) ty expansion)
+    | _ -> None
+  in
   let result = if evaluate then
-    let value = match object_boolean_result with
-      | Some result -> result
-      | None -> match weak_head, fuel with
+    let value = match object_boolean_result, object_exp_result with
+      | Some result, _ -> result
+      | None, Some object_result -> object_result
+      | None, None -> (match weak_head, fuel with
         | true, Some budget -> Calculus.eval_weak_head_with_fuel budget t
         | true, None -> Calculus.eval_weak_head t
         | false, Some budget -> Calculus.eval_with_fuel budget t
-        | false, None -> Calculus.eval t
+        | false, None -> Calculus.eval t)
     in Some (string_of_term value)
   else None in
   if emit_core then (
@@ -182,18 +199,26 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
       "program", json_string program_text;
       "resources", resource_usage_json expansion_session] @
       (match result with None -> [] | Some value -> ["result", json_string value]) @
+      (if generated_authoritative then ["artifact", json_string "typed-exp"] else []) @
       (match expansion_form with None -> [] | Some form ->
         ["expansion_form", json_string form]))) ^ "\n")
   else (
     let lines = [program_text ^ " : " ^ type_text] @
       (if trace_expansion then
          Option.fold ~none:[] ~some:(fun form ->
-           [Printf.sprintf "Fωμi %s expander: verified typed Exp result against host lowering" form])
+           [Printf.sprintf (if generated_authoritative
+             then "Fωμi %s expander: executing its checked typed Exp artifact"
+             else "Fωμi %s expander: verified typed Exp result against host lowering") form])
            expansion_form @
          (if object_boolean_result <> None then
-            ["Fωμi object evaluator: decoded Boolean result"] else [])
+            ["Fωμi object evaluator: decoded Boolean result"]
+          else if object_exp_result <> None then
+            ["Fωμi object evaluator: returned a typed Exp weak-head observation"]
+          else [])
        else []) @
-      (match result with None -> [] | Some value -> ["=> " ^ value]) in
+      (if generated_authoritative && object_exp_result <> None then
+         ["Fωμi object weak-head Exp result: " ^ Option.get result]
+       else match result with None -> [] | Some value -> ["=> " ^ value]) in
     emit_stdout expansion_session ~source:filename (String.concat "\n" lines ^ "\n")
   )
 

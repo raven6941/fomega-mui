@@ -50,6 +50,14 @@ parity. The underlying object-language `ifExp` and Boolean evaluator provide
 the executable metaprogramming path, while those limits keep this from being a
 general macro system.
 
+The versioned `syntax-object/v1` protocol additionally accepts
+`(generated-only)` in place of its reference template. Its checked `Exp` is
+then the authoritative reported artifact. The CLI runs generated Boolean
+results through the object evaluator, including a polymorphic generated
+function applied beneath an enclosing application. For other result types it
+reports the encoded weak-head `Exp` observation; no general host runtime
+decoder is claimed. The generated-only path rejects `--emit-core`.
+
 ## Versioned representation API
 
 Ordinary handler modules can opt into `builtin:typed-exp/v1`. It includes the
@@ -73,8 +81,9 @@ checked on import; gradual migration to checked source generation remains a
 separate issue #67 gate. The API exposes witness *types* and constructors
 which accept witnesses; some type-specific `StripAll`/`UnderAll`/`Inst`
 witness values are still constructed by the trusted quotation/context bridge.
-Descriptor parsing, lexical binder identity creation, reference expansion,
-and the enclosing agreement check are also bootstrap responsibilities.
+Descriptor parsing, lexical binder identity creation, reference expansion for
+reference-backed v1 forms, and the enclosing agreement check are also
+bootstrap responsibilities.
 
 ## Explicitly typed operands
 

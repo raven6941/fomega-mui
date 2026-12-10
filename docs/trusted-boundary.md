@@ -103,12 +103,14 @@ extension isolation, or full user/standard-library parity.
 2. The host bridge parses source shape and descriptors, resolves binding
    identity, constructs typed macro arguments, and chooses which
    object-language expander to run; the legacy adapter is fixed to two closed
-   `Bool` operands, and v1 still requires a reference expansion.
+   `Bool` operands. V1 normally uses a reference template, but explicitly
+   supports `(generated-only)` for an authoritative typed-Exp artifact.
 3. The host module loader owns declaration expansion, import resolution,
    declaration ordering, and type/term environments.
-4. The object-language representation has a checked host decoder for canonical
-   Boolean results, but other result types cannot yet be unquoted into the
-   executed core program and use host lowering.
+4. Generated-only execution has a checked observer for canonical Boolean
+   results. Other result types remain encoded weak-head `Exp` observations;
+   no host runtime decoder or general reifier exists, and the ordinary
+   reference-backed path continues to execute its host lowering.
 5. The OCaml checker, substitution, and evaluator are trusted implementation
    code, and no machine-checked proof establishes their correspondence to the
    paper.
