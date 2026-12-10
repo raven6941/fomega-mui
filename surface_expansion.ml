@@ -2,6 +2,9 @@ open Syntax
 open Typed_exp
 
 exception Expansion_fuel_exhausted of { phase : string; limit : int; consumed : int }
+exception Generated_runtime_fuel_exhausted of {
+  phase : string; limit : int; consumed : int
+}
 exception Compilation_limit_exhausted of {
   phase : string; code : string; limit : int; consumed : int; source : string;
 }
@@ -416,9 +419,10 @@ let rec contains_surface_extension session = function
 
 
 (* Execute a Boolean-valued expansion through the object-language evaluator.
-   This checked decoder intentionally covers only closed Church Booleans; all
-   other result types still use the bootstrap's host-lowered core path. *)
+   This checked decoder intentionally covers only closed Church Booleans; other
+   generated result types are reported as encoded Exp observations. *)
 let execute_object_boolean ?session ~fuel result_type object_expansion =
+  try
   let type_equal = match session with
     | Some session -> type_equal_for_session session
     | None -> (fun left right -> Calculus.type_equal left right) in
@@ -447,20 +451,27 @@ let execute_object_boolean ?session ~fuel result_type object_expansion =
     else if quotation_equal evaluated_representation (represented_boolean false)
     then Some (bool_term false)
     else failwith "object-language Boolean result was not a closed Church Boolean"
+  with Calculus.Evaluation_fuel_exhausted ->
+    raise (Generated_runtime_fuel_exhausted {
+      phase = "generated artifact evaluation"; limit = fuel; consumed = fuel })
 
 (* Return the object-language weak-head observation as a typed Exp artifact.
    This deliberately does not decode the represented result into the host AST. *)
 let execute_object_expansion ?session ~fuel result_type object_expansion =
+  try
   let budget = Option.bind session (fun s -> s.expansion_budget) in
   TyApp (App (TyApp (weak_head, result_type), object_expansion),
     TLam ("Decoded", Star, TVar "Decoded"))
     |> Calculus.eval_weak_head_with_fuel fuel
     |> eval_expansion ?budget fuel
+  with Calculus.Evaluation_fuel_exhausted ->
+    raise (Generated_runtime_fuel_exhausted {
+      phase = "generated artifact evaluation"; limit = fuel; consumed = fuel })
 
-(* The object-language expander produces an Exp value. The bootstrap bridge
-   checks it against the host's known lowering. General result types still use
-   that checked host term for execution; canonical Bool results have the
-   object-language execution slice below. *)
+(* Reference-backed expansions are compared with the host's known lowering.
+   Generated-only expansions keep the checked Exp authoritative: canonical
+   Bool results use the decoder above, and other types use the observation
+   path below. *)
 let expand_let session ?(fuel = 1_000_000) ?expected_type:_ label syntax =
   let binder, annotation, rhs_syntax, body_syntax =
     match syntax with

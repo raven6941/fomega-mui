@@ -158,14 +158,14 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
     | Some expansion when evaluate ->
         Surface_expansion.execute_object_boolean
           ~session:expansion_session
-          ~fuel:(Option.value expansion_fuel ~default:1_000_000) ty expansion
+          ~fuel:(Option.value fuel ~default:1_000_000) ty expansion
     | _ -> None
   in
   let object_exp_result = match object_expansion with
     | Some expansion when evaluate && generated_authoritative && object_boolean_result = None ->
         Some (Surface_expansion.execute_object_expansion
           ~session:expansion_session
-          ~fuel:(Option.value expansion_fuel ~default:1_000_000) ty expansion)
+          ~fuel:(Option.value fuel ~default:1_000_000) ty expansion)
     | _ -> None
   in
   let result = if evaluate then
@@ -429,6 +429,16 @@ let () =
   | Module_system.Module_error message -> emit_error ~code:"E_MODULE" message; exit 1
   | Calculus.Evaluation_fuel_exhausted ->
       emit_error ~code:"E_RUNTIME_FUEL" "evaluation fuel exhausted"; exit 1
+  | Surface_expansion.Generated_runtime_fuel_exhausted { phase; limit; consumed } ->
+      let message = Printf.sprintf "%s fuel exhausted after %d/%d steps"
+          phase consumed limit in
+      if !json_output then
+        prerr_endline (json_object ["status", json_string "error";
+          "code", json_string "E_GENERATED_RUNTIME_FUEL";
+          "phase", json_string phase; "consumed", string_of_int consumed;
+          "limit", string_of_int limit; "message", json_string message])
+      else prerr_endline ("error: " ^ message);
+      exit 1
   | Surface_expansion.Expansion_fuel_exhausted { phase; limit; consumed } ->
       let message = Printf.sprintf "%s fuel exhausted after %d/%d units"
           phase consumed limit in
