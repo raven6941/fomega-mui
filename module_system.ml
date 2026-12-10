@@ -21,7 +21,7 @@ type object_syntax_definition = {
   object_syntax_argument_types : ty list;
   object_syntax_result_type : ty;
   object_syntax_handler : term;
-  object_syntax_reference : expr;
+  object_syntax_reference : expr option;
   object_syntax_source_path : string;
 }
 type loaded = {
@@ -1050,7 +1050,7 @@ let rec load_internal stack path source_origins expansion_session =
             Object_expression_operand (placeholder, ty)) arguments argument_types;
           object_syntax_argument_types = argument_types;
           object_syntax_result_type = result_type;
-          object_syntax_handler = handler.value; object_syntax_reference = reference;
+          object_syntax_handler = handler.value; object_syntax_reference = Some reference;
           object_syntax_source_path = path } in
         (match List.find_opt (fun existing ->
             existing.object_syntax_name = name) !object_syntax_definitions with
@@ -1173,7 +1173,10 @@ let rec load_internal stack path source_origins expansion_session =
           object_syntax_operands = operands;
           object_syntax_argument_types = List.map snd !expression_arguments;
           object_syntax_result_type = result_type;
-          object_syntax_handler = handler.value; object_syntax_reference = reference;
+          object_syntax_handler = handler.value;
+          object_syntax_reference = (match reference with
+            | EList [EAtom "generated-only"] -> None
+            | _ -> Some reference);
           object_syntax_source_path = path } in
         object_syntax_definitions := !object_syntax_definitions @ [source]
     | EList [EAtom "main"; expression] ->

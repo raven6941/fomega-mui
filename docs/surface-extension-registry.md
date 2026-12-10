@@ -29,9 +29,10 @@ Modules can use legacy two-Boolean `syntax-object` forms or
 typed expression operands, and a declared result. V1 elaborates those
 operands in the active caller kind/term context and accepts one scoped binding
 descriptor, represented to the handler as `Exp (A -> B)`. A library-authored
-`let-one` example tests this beneath term and type binders. V1 still requires
-a host-compiled reference check; the legacy adapter remains closed and
-Boolean-specific.
+`let-one` example tests this beneath term and type binders. V1 uses a
+host-compiled reference by default, while `(generated-only)` opts into an
+authoritative typed-Exp artifact with root/nested Boolean execution. The
+legacy adapter remains closed and Boolean-specific.
 
 Module `main` and definition bodies containing contextual surface forms enter
 the context-aware traversal. Core-only definition bodies retain the direct

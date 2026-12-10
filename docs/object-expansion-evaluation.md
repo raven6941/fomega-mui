@@ -32,3 +32,9 @@ The follow-up design spike compares a checked reifier with a representation-
 preserving typed-consumer API and chooses the latter for general generated
 execution. It includes a Church-pair projection composed through
 `typed_apply_exp`; see [`generated-execution-design.md`](generated-execution-design.md).
+
+`syntax-object/v1` also accepts `(generated-only)` in place of a reference
+template. The CLI reports and evaluates that checked `Exp` artifact. Church
+`Bool` results use the existing checked Boolean observer; other results remain
+encoded weak-head `Exp` observations. Core emission is rejected in this mode
+because the object representation is not an ordinary core AST.

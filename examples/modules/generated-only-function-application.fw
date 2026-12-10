@@ -1,0 +1,14 @@
+(module
+  (import "builtin:typed-exp")
+  (def keep-exp
+    (forall (A *) (-> (tapp Exp A) (tapp Exp A)))
+    (tlam (A *) (lam (expression (tapp Exp A)) expression)))
+  (syntax-object/v1 generated-identity
+    (generated-identity $A $expression)
+    ((type $A : *)
+     (expr $expression : A))
+    A
+    keep-exp
+    (generated-only))
+  (main
+    (app (generated-identity (-> Bool Bool) (lam (x Bool) x)) false)))

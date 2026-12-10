@@ -1,0 +1,12 @@
+(module
+  (import "builtin:typed-exp")
+  (def always-true-exp
+    (-> (tapp Exp Bool) (tapp Exp Bool))
+    (lam (ignored (tapp Exp Bool)) trueExp))
+  (syntax-object/v1 choose
+    (choose $condition)
+    ((expr $condition : Bool))
+    Bool
+    always-true-exp
+    (generated-only))
+  (main (if true (choose false) false)))

@@ -61,6 +61,7 @@ type session = {
   mutable source_origins : Source_origin.t option;
   mutable compilation_usage : compilation_usage option;
   mutable legacy_forms_enabled : bool;
+  mutable generated_authoritative : bool;
   mutable compile_closed_runner :
     int -> string -> ty option -> expr -> term * ty * bool;
 }
@@ -153,6 +154,7 @@ let new_session ?source_origins ?(resource_source = "<compilation>")
     checker_work = 0; normalization_work = 0; source = resource_source;
     source_cache = Hashtbl.create 16 };
   legacy_forms_enabled = true;
+  generated_authoritative = false;
   compile_closed_runner = (fun _ _ _ _ ->
     failwith "surface expansion compiler is not initialized");
 }
@@ -337,13 +339,28 @@ let register_object_syntax session ~name ~arguments ~type_parameters
         (* Substitute descriptor type variables before inserting caller
            operands, so an identically named type variable in an operand stays
            in its caller scope. *)
-        let core_syntax = substitute_surface_term_types type_arguments reference
-          |> instantiate substitutions |> expand_types in
-        let core_program, reference_type, _reference_representation =
-          compile_operand ~kind_context ~term_context ~representation_context ~resolve_type
-            ~expected_type:(Some result_type) core_syntax in
-        if not (type_equal_for_session session reference_type result_type) then
-          failwith (label ^ ": object syntax reference has the wrong result type");
+        let core_program = match reference with
+          | Some reference ->
+              let core_syntax = substitute_surface_term_types type_arguments reference
+                |> instantiate substitutions |> expand_types in
+              let core_program, reference_type, _reference_representation =
+                compile_operand ~kind_context ~term_context ~representation_context ~resolve_type
+                  ~expected_type:(Some result_type) core_syntax in
+              if not (type_equal_for_session session reference_type result_type) then
+                failwith (label ^ ": object syntax reference has the wrong result type");
+              core_program
+          | None ->
+              session.generated_authoritative <- true;
+              let binder = "__generated_only_placeholder" in
+              let placeholder = EList [EAtom "fix"; surface_type result_type;
+                EList [EAtom "lam";
+                  EList [EAtom binder; surface_type result_type]; EAtom binder]] in
+              let core, placeholder_type, _ = compile_operand ~kind_context ~term_context
+                ~representation_context ~resolve_type ~expected_type:(Some result_type) placeholder in
+              if not (type_equal_for_session session placeholder_type result_type) then
+                failwith (label ^ ": failed to construct typed generated-only placeholder");
+              core
+        in
         let object_handler = List.fold_left (fun handler (_, argument_type) ->
           TyApp (handler, argument_type)) handler type_arguments in
         let object_arguments = List.map (fun (_, represented) ->
@@ -430,6 +447,15 @@ let execute_object_boolean ?session ~fuel result_type object_expansion =
     else if quotation_equal evaluated_representation (represented_boolean false)
     then Some (bool_term false)
     else failwith "object-language Boolean result was not a closed Church Boolean"
+
+(* Return the object-language weak-head observation as a typed Exp artifact.
+   This deliberately does not decode the represented result into the host AST. *)
+let execute_object_expansion ?session ~fuel result_type object_expansion =
+  let budget = Option.bind session (fun s -> s.expansion_budget) in
+  TyApp (App (TyApp (weak_head, result_type), object_expansion),
+    TLam ("Decoded", Star, TVar "Decoded"))
+    |> Calculus.eval_weak_head_with_fuel fuel
+    |> eval_expansion ?budget fuel
 
 (* The object-language expander produces an Exp value. The bootstrap bridge
    checks it against the host's known lowering. General result types still use
@@ -545,7 +571,8 @@ let verified_result session ?(fuel = 1_000_000) label form core_program result_t
   let expected = quote_exp_for_session session core_program in
   let actual_result = eval_expansion ?budget:session.expansion_budget fuel object_expansion in
   let expected_result = eval_expansion ?budget:session.expansion_budget fuel expected in
-  if not (quotation_alpha_equal_for_session session actual_result expected_result) then
+  if not session.generated_authoritative &&
+     not (quotation_alpha_equal_for_session session actual_result expected_result) then
     failwith (label ^ ": object-language expansion disagrees with explicit core");
   let core_type = type_of_for_session session ?origin_map:session.source_origins [] [] core_program in
   if not (type_equal_for_session session core_type result_type) then
