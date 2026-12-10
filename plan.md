@@ -78,6 +78,13 @@ Boolean observations are fixed by the test cases; no compiler change is needed
 for these combinations. This advances #69's composition work but is not yet an
 independent generated binding model or the unseen-extension exit test.
 
+PR #127 extends the independent nameless binding oracle with direct index
+substitution for root reductions. It compares term beta under a shadowing
+binder, type beta where the bound type appears in a term annotation, and
+unfold-of-fold with the production weak-head result, then checks type
+preservation. This remains bounded evidence, not a derivation proof or broad
+typed-term generator.
+
 PR #74 begins the source/scope substrate: `Parser.parse_located` retains
 end-exclusive spans for every parsed atom and list, and the module loader
 canonicalizes existing paths for cycle checks and diamond-import identity.
