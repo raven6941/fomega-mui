@@ -65,9 +65,11 @@ grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/context
 
 # Standard let/if/when supplied by a module must traverse the same v1 object
 # syntax registry with the compiler-owned adapters disabled.
-"$root/bootstrap" --no-legacy-forms --trace-expansion --check \
+"$root/bootstrap" --no-legacy-forms --trace-expansion \
   "$root/examples/modules/standard-object-syntax.fw" >"$tmp/standard-object-syntax.out"
 grep -Fq 'Fωμi let expander: verified typed Exp result against host lowering' \
+  "$tmp/standard-object-syntax.out"
+grep -Fq 'Fωμi object evaluator: decoded Boolean result' \
   "$tmp/standard-object-syntax.out"
 grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/standard-object-syntax.out"
 for legacy_form in let-nested-if if-under-lambda when-false; do

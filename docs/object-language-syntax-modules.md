@@ -103,13 +103,13 @@ The current protocol allows one scoped binding descriptor per declaration.
 defines `let`, `if`, and `when` with `syntax-object/v1` and the same registry
 used by imported user extensions. Its explicit forms are `(let A B rhs name
 body)`, `(if A condition yes no)`, and `(when condition body)`: annotations
-make the prototype's check-mode operands precise. `--no-legacy-forms --check`
-disables the compiler-owned forms and CI checks the nested standard-library
-demo, including its typed reference expansion. Ordinary unannotated surface
-forms remain a convenience adapter. This demonstrates a common registration,
-checking, and expansion path; broader diagnostics and helper-collision parity
-remain under issue #67. The legacy `syntax-object` form still uses its fixed
-Boolean descriptor list.
+make the prototype's typed operands precise. `--no-legacy-forms` disables the
+compiler-owned forms and CI executes a nested standard-library demo, including
+its typed reference expansion and Boolean result through the object evaluator.
+Ordinary unannotated surface forms remain a convenience adapter. This
+demonstrates a common registration, checking, expansion, and execution path;
+broader diagnostics parity remains under issue #67. The legacy
+`syntax-object` form still uses its fixed Boolean descriptor list.
 
 ## Independently imported v1 extensions
 
