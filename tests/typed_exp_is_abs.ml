@@ -240,15 +240,16 @@ let () =
   let under_lambda_syntax = Parser.parse (read_file "examples/if-under-lambda.fw") in
   let under_lambda = Surface_expansion.expand_if_under_lambda session
       "if-under-lambda" under_lambda_syntax in
+  let under_lambda_object = Option.get under_lambda.Surface_expansion.object_expansion in
   let function_ty = Arrow (bool_ty, bool_ty) in
   if not (Calculus.type_equal under_lambda.Surface_expansion.result_type function_ty) ||
      not (Calculus.type_equal
-       (check "if expansion beneath lambda" under_lambda.Surface_expansion.object_expansion)
+       (check "if expansion beneath lambda" under_lambda_object)
        (exp_ty function_ty)) then
     failwith "if expansion beneath lambda lost its function type index";
   List.iter (fun (input, expected) ->
     let application = apps (tyapps typed_apply_exp [bool_ty; bool_ty])
-        [under_lambda.Surface_expansion.object_expansion; quote_exp input] in
+        [under_lambda_object; quote_exp input] in
     if Surface_expansion.execute_object_boolean ~fuel:1_000_000 bool_ty application
         <> Some expected then
       failwith "open PExp conditional did not preserve its bound variable")
@@ -256,14 +257,15 @@ let () =
   let under_when_syntax = Parser.parse (read_file "examples/when-under-lambda.fw") in
   let under_when = Surface_expansion.expand_when_under_lambda session
       "when-under-lambda" under_when_syntax in
+  let under_when_object = Option.get under_when.Surface_expansion.object_expansion in
   if not (Calculus.type_equal under_when.Surface_expansion.result_type function_ty) ||
      not (Calculus.type_equal
-       (check "when expansion beneath lambda" under_when.Surface_expansion.object_expansion)
+       (check "when expansion beneath lambda" under_when_object)
        (exp_ty function_ty)) then
     failwith "when expansion beneath lambda lost its function type index";
   List.iter (fun (input, expected) ->
     let application = apps (tyapps typed_apply_exp [bool_ty; bool_ty])
-        [under_when.Surface_expansion.object_expansion; quote_exp input] in
+        [under_when_object; quote_exp input] in
     if Surface_expansion.execute_object_boolean ~fuel:1_000_000 bool_ty application
         <> Some expected then
       failwith "composed open PExp when did not preserve its bound variable")
@@ -277,10 +279,11 @@ let () =
   let run_nested_open_demo path cases =
     let syntax = Parser.parse (read_file path) in
     let result = Surface_expansion.expand_open_surface_under_lambda session path syntax in
+    let object_expansion = Option.get result.Surface_expansion.object_expansion in
     let expected_type = Arrow (bool_ty, Arrow (bool_ty, bool_ty)) in
     if not (Calculus.type_equal result.Surface_expansion.result_type expected_type) ||
        not (Calculus.type_equal
-         (check (path ^ " object expansion") result.Surface_expansion.object_expansion)
+         (check (path ^ " object expansion") object_expansion)
          (exp_ty expected_type)) then
       failwith (path ^ ": nested open expansion has the wrong result index");
     List.iter (fun (first, second, expected) ->
@@ -289,7 +292,7 @@ let () =
           [expression; quote_exp input]
       in
       let once = apply_bool (Arrow (bool_ty, bool_ty))
-          result.Surface_expansion.object_expansion first in
+          object_expansion first in
       let twice = apply_bool bool_ty once second in
       if Surface_expansion.execute_object_boolean ~fuel:1_000_000 bool_ty twice
           <> Some expected then
@@ -377,28 +380,13 @@ let () =
   let let_rhs_choose = EList [EAtom "let";
       EList [EAtom "bound-choice"; bool_type_syntax; choose_syntax];
       EAtom "bound-choice"] in
-  (match Surface_expansion.try_expand session "let-rhs-expected" let_rhs_choose with
-   | Some result ->
-       if not !choose_received_expected_type ||
-          Surface_expansion.execute_object_boolean ~fuel:1_000_000
-            result.Surface_expansion.result_type result.Surface_expansion.object_expansion
-            <> Some (bool_term true) then
-         failwith "let annotation did not reach its registered rhs extension"
-   | None -> failwith "let rhs extension was not dispatched");
-  choose_received_expected_type := false;
-  let identity_bool = EList [EAtom "lam";
-      EList [EAtom "identity-bool"; bool_type_syntax]; EAtom "identity-bool"] in
-  let let_argument_choose = EList [EAtom "let";
-      EList [EAtom "boolean-function"; function_type_syntax; identity_bool];
-      EList [EAtom "app"; EAtom "boolean-function"; choose_syntax]] in
-  (match Surface_expansion.try_expand session "let-argument-expected" let_argument_choose with
-   | Some result ->
-       if not !choose_received_expected_type ||
-          Surface_expansion.execute_object_boolean ~fuel:1_000_000
-            result.Surface_expansion.result_type result.Surface_expansion.object_expansion
-            <> Some (bool_term true) then
-         failwith "let function domain did not reach its registered argument extension"
-   | None -> failwith "let argument extension was not dispatched");
+  let let_rhs_result = Surface_expansion.compile_contextual session
+      "let-rhs-expected" let_rhs_choose in
+  let let_rhs_object = Option.get let_rhs_result.Surface_expansion.object_expansion in
+  if not !choose_received_expected_type ||
+     Surface_expansion.execute_object_boolean ~fuel:1_000_000 bool_ty let_rhs_object
+       <> Some (bool_term true) then
+    failwith "let annotation did not reach its registered rhs extension";
   let rejects_wrong_expected_type =
     try
       ignore (Surface_expansion.compile_closed session ~expected_type:fn_type

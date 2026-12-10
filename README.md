@@ -48,11 +48,18 @@ make
 ./bootstrap --trace-expansion --check examples/let-identity.fw
 ```
 
-For `if`, `when`, and four `let` body shapes, the CLI runs the Fωμi expander
-and checks its `Exp` result against trusted host lowering. These forms can
-also appear in closed expression positions such as conditional branches,
-`let` right-hand sides, and application arguments. The trace option reports
-that check. Imported modules can also define a Fω handler for a two-argument
+The CLI elaborates the seven core term forms plus `let`, `if`, and `when`
+through one context-aware traversal. It carries type expectations through
+application domains, binders, recursive payloads, and `let` bodies while
+constructing typed `Exp` representations and checking them against the
+explicit core. Module `main` and definition bodies containing contextual
+surface forms use this traversal and resolve module type aliases in annotations;
+core-only definition bodies retain the direct core parser path. A host API can register a surface
+rewrite which the traversal expands recursively under term and type binders;
+the regression extension `choose` exercises application, type application,
+fold/unfold, derived `fix`, and arbitrary `let` bodies. These host rewrites are
+not yet object-language-defined language libraries. Imported modules can also
+define a Fω handler for a two-argument
 `syntax-object` form over closed Booleans. Its `Exp Bool` result is checked
 against a host-compiled reference, then the CLI uses the object-language
 evaluator and checked Boolean decoder for the runtime result. Other result
@@ -107,7 +114,9 @@ expansion traces, transitive-import checks, and repeated fresh-name behavior
 have regressions. These mechanisms still use the host implementation and are
 not a proof of semantic preservation. The next active work package (#65) is
 unifying closed, open, and module elaboration in one context-aware driver;
-generic public extensions under binders and library parity remain incomplete.
+host-registered surface rewrites now elaborate under binders, while the older
+closed `Exp` callback protocol and module-authored object handlers still lack a
+general open-context interface. Library parity remains incomplete.
 The larger plan still calls for artifact-level reproduction, broader Figure
 3.12 and Theorem 3.5.1 coverage, GADT-like declarations, self-hosted
 expansion/elaboration, and experiments on open syntax and type-directed

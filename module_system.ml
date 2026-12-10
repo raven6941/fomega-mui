@@ -663,7 +663,7 @@ let expand_recursive_data_form path name parameter_forms constructor_forms =
       expr_of_term case_body] in
   generated_type :: generated_constructors @ [generated_case]
 
-let rec load_internal stack path source_origins =
+let rec load_internal stack path source_origins expansion_session =
   let path = canonical_module_path path in
   if List.mem path stack then fail path "cyclic module import";
   let located =
@@ -707,7 +707,8 @@ let rec load_internal stack path source_origins =
          with Calculus.Error message -> fail path ("type declaration " ^ definition.type_name ^ ": " ^ message));
         type_definitions := !type_definitions @ [definition]
   in
-  let add_definition ?(deduplicate_import = false) (definition : definition) =
+  let add_definition ?(deduplicate_import = false) ?(already_closed = false)
+      (definition : definition) =
     match List.find_opt (fun existing -> existing.name = definition.name) !definitions with
     | Some (existing : definition)
       when deduplicate_import && existing.definition_source_path = definition.definition_source_path
@@ -721,15 +722,17 @@ let rec load_internal stack path source_origins =
              fail path ("type and term declarations share the name " ^ definition.name);
            if Calculus.kind_of [] definition.ty <> Star then
              fail path ("declaration type is not proper: " ^ definition.name);
-           Calculus.check ~origin_map:source_origins [] !context
-             definition.value definition.ty
+           Calculus.check ~origin_map:source_origins []
+             (if already_closed && Calculus.free_term_vars definition.value = []
+              then [] else !context) definition.value definition.ty
          with
          | Calculus.Located_error (origin, message) ->
              raise (Module_error (Source_origin.string_of_origin origin ^
                ": declaration " ^ definition.name ^ ": " ^ message))
          | Calculus.Error message ->
              fail path ("declaration " ^ definition.name ^ ": " ^ message));
-        let expanded_value = List.fold_left
+        let expanded_value = if already_closed then definition.value
+          else List.fold_left
             (fun term (name, value) -> Calculus.subst_term
               ~origin_map:source_origins name value term)
             definition.value !runtime_values in
@@ -814,7 +817,7 @@ let rec load_internal stack path source_origins =
         if strip_quotes child = "builtin:typed-exp" then import_typed_exp_prelude ()
         else (
           let imported = load_internal (path :: stack) (imported_path path child)
-              source_origins in
+              source_origins expansion_session in
           List.iter (add_type_definition ~deduplicate_import:true) imported.type_definitions;
           List.iter (add_definition ~deduplicate_import:true) imported.definitions;
           import_syntax_definitions imported.syntax_definitions;
@@ -829,12 +832,47 @@ let rec load_internal stack path source_origins =
     | EList [EAtom "def"; EAtom name; declared_type; expression] ->
         let ty = (try Parser.ty declared_type with Failure message -> fail path message)
           |> expand_type !type_definitions in
+        let expression, _expansion_traces =
+          try expand_syntax ~source_origins path !syntax_definitions expression with
+          | (Failure message | Module_error message) -> fail path message
+        in
+        let expression = expand_surface_term_types !type_definitions expression in
+        let expression = List.fold_left
+            (fun expression (term_name, value) ->
+              substitute_surface_term ~source_origins term_name value expression)
+            expression !runtime_values in
+        let rec needs_typed_surface_representation = function
+          | EList (EAtom ("let" | "if" | "when") :: _) -> true
+          | EList forms -> List.exists needs_typed_surface_representation forms
+          | _ -> false
+        in
+        let representation = needs_typed_surface_representation expression ||
+          Surface_expansion.contains_surface_extension expansion_session expression in
         let expression = Parser.resolve_lexical_ids ~origin_map:source_origins expression in
-        let value = (try Parser.term_with_origins source_origins expression
-          with Failure message -> fail path (message ^ " in " ^ debug_expr expression))
-          |> expand_term_types ~source_origins !type_definitions in
+        let label = match !current_form_span with
+          | Some span -> Printf.sprintf "%s:%d:%d" path
+              span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column
+          | None -> path in
+        let value =
+          try
+            if representation then
+              let result = Surface_expansion.compile_contextual expansion_session
+                ~expected_type:ty ~representation:true label expression in
+              result.Surface_expansion.core_program
+            else
+              Parser.term_with_origins source_origins expression
+              |> expand_term_types ~source_origins !type_definitions
+          with
+          | Calculus.Located_error (origin, message) ->
+              raise (Module_error (Source_origin.string_of_origin origin ^
+                ": declaration " ^ name ^ ": " ^ message))
+          | Calculus.Error message ->
+              fail path ("declaration " ^ name ^ ": " ^ message)
+          | Failure message ->
+              fail path ("declaration " ^ name ^ ": " ^ message)
+        in
         let definition : definition = { name; ty; value; definition_source_path = path } in
-        add_definition definition
+        add_definition ~already_closed:true definition
     | EList [EAtom "syntax"; EAtom name; pattern; template] ->
         if List.exists (fun existing ->
             existing.object_syntax_name = name) !object_syntax_definitions then
@@ -975,9 +1013,14 @@ let rec load_internal stack path source_origins =
     main_expansion_traces = !main_expansion_traces;
     source_origins }
 
-let load_file path =
+let load_file ?session path =
   let source_origins = Source_origin.create () in
-  let loaded = load_internal [] path source_origins in
+  let expansion_session = match session with
+    | Some session -> session
+    | None -> Surface_expansion.create_session ~source_origins ()
+  in
+  expansion_session.Surface_expansion.source_origins <- Some source_origins;
+  let loaded = load_internal [] path source_origins expansion_session in
   match loaded.main with
   | None -> loaded, None
   | Some main ->

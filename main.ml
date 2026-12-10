@@ -7,10 +7,13 @@ let compile_surface session ~fuel filename syntax =
         result.Surface_expansion.result_type, Some result.Surface_expansion.form,
         Some result.Surface_expansion.object_expansion
     | None ->
-        let term, result_type, nested_expansion =
-          Surface_expansion.compile_closed session ~fuel filename syntax in
-        term, result_type,
-        (if nested_expansion then Some "nested" else None), None)
+        let result = Surface_expansion.compile_contextual session ~fuel filename syntax in
+        result.Surface_expansion.core_program,
+        result.Surface_expansion.result_type,
+        (if result.Surface_expansion.used_surface_extension
+         then Some result.Surface_expansion.form else None),
+        (if result.Surface_expansion.used_surface_extension
+         then result.Surface_expansion.object_expansion else None))
 
 let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~evaluate filename =
   let ic = open_in filename in
@@ -37,9 +40,11 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
         failwith (Printf.sprintf "%s: expansion fuel exhausted after %d/%d term-node visits"
           label consumed limit)
   in
-  let t, ty, expansion_form, object_expansion = match syntax with
+  let t, ty, expansion_form, object_expansion =
+    Surface_expansion.with_expansion_budget expansion_session
+      (Option.value expansion_fuel ~default:1_000_000) (fun () -> match syntax with
     | EList (EAtom "module" :: _) ->
-        let loaded, ty = Module_system.load_file filename in
+        let loaded, ty = Module_system.load_file ~session:expansion_session filename in
         expansion_session.Surface_expansion.source_origins <-
           Some loaded.Module_system.source_origins;
         List.iter (fun extension ->
@@ -57,17 +62,26 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false) ~e
             ~reference
         ) loaded.Module_system.object_syntax_definitions;
         (match loaded.Module_system.main, ty, loaded.Module_system.main_syntax with
-         | Some main, Some ty, _ -> main, ty, None, None
-         | None, None, Some main_syntax ->
+         | _, _, Some main_syntax ->
              let label = match loaded.Module_system.main_origin with
                | Some (path, span) -> Printf.sprintf "%s:%d:%d" path
                    span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column
                | None -> filename
              in
-             compile_at label main_syntax
+             let result = Surface_expansion.compile_contextual expansion_session
+                 ~fuel:(Option.value expansion_fuel ~default:1_000_000)
+                 ~resolve_type:(Module_system.expand_type loaded.Module_system.type_definitions)
+                 label main_syntax in
+             result.Surface_expansion.core_program,
+             result.Surface_expansion.result_type,
+             (if result.Surface_expansion.used_surface_extension
+              then Some result.Surface_expansion.form else None),
+             (if result.Surface_expansion.used_surface_extension
+              then result.Surface_expansion.object_expansion else None)
+         | Some main, Some ty, None -> main, ty, None, None
          | _ -> failwith "module has no compilable main expression")
     | _ ->
-      compile_at root_label syntax
+      compile_at root_label syntax)
   in
   let ty = Calculus.normalize ty in
   Printf.printf "%s : %s\n" (string_of_term t) (string_of_ty ty);
