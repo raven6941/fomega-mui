@@ -1,0 +1,7 @@
+(module
+  (import "builtin:typed-exp")
+  (type Flag * Bool)
+  (def selected Flag (choose true false true))
+  (main
+    (let (answer Flag (choose selected true false))
+      answer)))

@@ -24,13 +24,7 @@ let assert_type label expected (result : Surface_expansion.contextual_result) =
 
 let () =
   let session = Surface_expansion.create_session () in
-  let saw_expected_type = ref false in
-  Surface_expansion.register_surface_extension session "choose"
-    (fun ~fuel:_ ~label:_ ~expected_type -> function
-      | EList [EAtom "choose"; condition; yes; no] ->
-          saw_expected_type := Option.is_some expected_type || !saw_expected_type;
-          Some (EList [EAtom "if"; condition; yes; no])
-      | _ -> None);
+  let saw_expected_type = Test_extension.register_choose session in
   let choose = parse "(choose true true false)" in
   let compile ?expected label source =
     Surface_expansion.compile_contextual session ?expected_type:expected

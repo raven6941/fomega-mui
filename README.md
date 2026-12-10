@@ -54,11 +54,13 @@ application domains, binders, recursive payloads, and `let` bodies while
 constructing typed `Exp` representations and checking them against the
 explicit core. Module `main` and definition bodies containing contextual
 surface forms use this traversal and resolve module type aliases in annotations;
-core-only definition bodies retain the direct core parser path. A host API can register a surface
-rewrite which the traversal expands recursively under term and type binders;
+core-only definition bodies retain the direct core parser path. A host API can
+register a surface rewrite which the traversal expands recursively under term
+and type binders;
 the regression extension `choose` exercises application, type application,
-fold/unfold, derived `fix`, and arbitrary `let` bodies. These host rewrites are
-not yet object-language-defined language libraries. Imported modules can also
+fold/unfold, derived `fix`, arbitrary `let` bodies, and module definition/main
+positions through one shared test callback. These host rewrites are not yet
+object-language-defined language libraries. Imported modules can also
 define a Fω handler for a two-argument
 `syntax-object` form over closed Booleans. Its `Exp Bool` result is checked
 against a host-compiled reference, then the CLI uses the object-language
