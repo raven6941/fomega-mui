@@ -48,3 +48,29 @@ open-context module macros, source-span traces, or user/standard-library
 parity. The underlying object-language `ifExp` and Boolean evaluator provide
 the executable metaprogramming path, while those limits keep this from being a
 general macro system.
+
+## Explicitly typed operands
+
+`syntax-object/v1` introduces a shared, check-mode registration path for a
+declared list of expression operands and a declared result type:
+
+```lisp
+(syntax-object/v1 identity-function
+  (identity-function $function)
+  ((expr $function : (-> Bool Bool)))
+  (-> Bool Bool)
+  keep-function
+  $function)
+```
+
+The compiler derives the handler type from the descriptors; here it checks
+`Exp (Bool -> Bool) -> Exp (Bool -> Bool)`. At invocation it
+checks each closed operand at the declared type, applies the handler to its
+quoted representation, and checks the reference expansion at the declared
+result type. `typed-object-function.fw` demonstrates a function operand with
+a module-defined `Bool` type alias and `bad-typed-object-function.fw` verifies
+rejection of a value at a different type. This generic path currently accepts closed expression
+operands only. Type-argument descriptors, operands elaborated in the caller's
+context, scoped binding operands, standard-library migration, and parity tests
+remain open under roadmap issue #67. The legacy form still uses the same
+runtime registration function with its fixed Boolean descriptor list.

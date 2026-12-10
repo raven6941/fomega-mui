@@ -99,7 +99,8 @@ let compile_closed session ?(fuel = 1_000_000) ?expected_type label syntax =
   with_expansion_budget session fuel (fun () ->
     session.compile_closed_runner fuel label expected_type syntax)
 
-let register_object_syntax session ~name ~arguments ~handler ~reference =
+let register_object_syntax session ~name ~arguments ~argument_types ~result_type
+    ~handler ~reference ~expand_types =
   if registered_extension session name then
     failwith ("object syntax conflicts with registered extension: " ^ name);
   let rec instantiate substitutions = function
@@ -116,15 +117,18 @@ let register_object_syntax session ~name ~arguments ~handler ~reference =
     | EList (EAtom head :: operands) when head = name
         && List.length operands = List.length arguments ->
         let substitutions = List.combine arguments operands in
-        let compiled_arguments = List.map (fun operand ->
-          let term, ty, _ = compile_closed session ~fuel ~expected_type:bool_ty label operand in
-          if not (Calculus.type_equal ty bool_ty) then
-            failwith (label ^ ": object syntax arguments must be Bool expressions");
+        let compiled_arguments = List.map2 (fun operand operand_type ->
+          let operand = expand_types operand in
+          let term, ty, _ = compile_closed session ~fuel
+              ~expected_type:operand_type label operand in
+          if not (Calculus.type_equal ty operand_type) then
+            failwith (label ^ ": object syntax operand has type " ^
+              string_of_ty ty ^ ", expected " ^ string_of_ty operand_type);
           term
-        ) operands in
-        let core_syntax = instantiate substitutions reference in
+        ) operands argument_types in
+        let core_syntax = instantiate substitutions reference |> expand_types in
         let core_program, result_type, _ =
-          compile_closed session ~fuel ?expected_type label core_syntax in
+          compile_closed session ~fuel ~expected_type:result_type label core_syntax in
         let object_expansion =
           List.fold_left (fun fn argument -> App (fn, quote_exp argument))
             handler compiled_arguments in

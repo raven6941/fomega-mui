@@ -260,6 +260,14 @@ if "$root/bootstrap" --check "$root/examples/modules/bad-object-unless.fw" >"$tm
   exit 1
 fi
 grep -Fq 'extension Exp disagrees with its checked core program' "$tmp/object-unless-bad.err"
+"$root/bootstrap" --check "$root/examples/modules/typed-object-function.fw" >"$tmp/typed-object-function.out"
+grep -Fq '(lambda (flag : (forall C:*. (C -> (C -> C)))) flag)' "$tmp/typed-object-function.out"
+grep -Fq '((forall C:*. (C -> (C -> C))) -> (forall C:*. (C -> (C -> C))))' "$tmp/typed-object-function.out"
+if "$root/bootstrap" --check "$root/examples/modules/bad-typed-object-function.fw" >"$tmp/bad-typed-object-function.out" 2>"$tmp/bad-typed-object-function.err"; then
+  echo 'object syntax accepted an operand with the wrong declared type' >&2
+  exit 1
+fi
+grep -Fq 'inferred type' "$tmp/bad-typed-object-function.err"
 "$root/bootstrap" --check "$root/examples/modules/main.fw" >"$tmp/module-check.out"
 if grep -Fq '=>' "$tmp/module-check.out"; then
   echo 'module --check unexpectedly evaluated its main expression' >&2

@@ -1,0 +1,13 @@
+(module
+  (import "builtin:typed-exp")
+  (def keep-function
+    (-> (tapp Exp (-> Bool Bool)) (tapp Exp (-> Bool Bool)))
+    (lam (function (tapp Exp (-> Bool Bool))) function))
+  (syntax-object/v1 identity-function
+    (identity-function $function)
+    ((expr $function : (-> Bool Bool)))
+    (-> Bool Bool)
+    keep-function
+    $function)
+  (main (identity-function (lam (flag Bool) flag)))
+)
