@@ -10,47 +10,45 @@ This document is the first deliverable for roadmap issue [#67](https://github.co
 * **Type arguments are kinds, not runtime syntax.** A type descriptor binds a type variable at its stated kind. Handler types are universally quantified over those variables; a call instantiates the handler with the caller's resolved type argument before applying term operands.
 * **The kernel remains the trust boundary.** The handler's result must have the declared `Exp R` type, its decoded core must typecheck at `R`, and the existing agreement check remains in force wherever a reference expansion is supplied. No handler can assert a type for unchecked core.
 
-## Version 1 declaration shape (proposed)
+## Version 1 protocol shape
 
 ```lisp
-(syntax-object/v1 unless
-  ((type $A : *)
-   (expr $condition : Bool)
-   (bind $body ($ignored : $A) : $A))
-  : $A
-  expand-unless)
+(syntax-object/v1 identity-function
+  (identity-function $function)
+  ((expr $function : (-> Bool Bool)))
+  (-> Bool Bool)
+  keep-function
+  $function)
 ```
 
-Descriptors are ordered. A type descriptor introduces a kinded type variable for subsequent descriptors and the result type. An `expr` descriptor elaborates one operand at its annotation. A `bind` descriptor matches one body operand, checks it under the declared fresh term variable, and presents it to the handler as a represented function. The handler signature is derived mechanically; for the example it is:
+The implemented `syntax-object/v1` subset accepts an ordered list of explicitly typed `expr` descriptors and an explicit result type. Its handler signature is derived mechanically; for the example it is:
 
 ```text
-forall A : *. Exp Bool -> Exp (A -> A) -> Exp A
+Exp (Bool -> Bool) -> Exp (Bool -> Bool)
 ```
 
-The actual S-expression spelling may change during implementation, but these typing and scoping rules are the contract. The parser must reject duplicate placeholders, free type variables, unsupported kinds, and malformed or conflicting declarations before registering a handler.
+`type` and `bind` descriptors below remain design targets, not implemented syntax. The eventual binding form will match one body operand, check it under the declared fresh term variable, and present it to the handler as a represented function. Its handler signature will be derived mechanically. The parser rejects duplicate or mismatched placeholders, unbound/free type variables, unsupported kinds, and malformed or conflicting expression descriptors before registering a handler.
 
 ## Invocation algorithm
 
 1. Match the syntax head and descriptor arity; bind call-site operands to placeholders without textual substitution into core terms.
-2. Resolve explicit type arguments in the caller's type context and instantiate the handler's leading `forall`s in declaration order.
-3. Elaborate expression operands in the current kind/term context at their declared types.
-4. For each binding operand, extend the term context with a fresh variable of its declared domain, elaborate the body at its declared codomain, and form a checked lambda. Quote that closed lambda at `Exp (A -> B)`.
-5. Apply the object-language handler to the typed quotations. Check the returned representation against `Exp R`, obtain/check its core result at `R`, and compare it with an optional independently authored reference expansion under the normal fuel bound.
-6. Continue elaboration with the checked core result and the caller's expected type.
+2. Elaborate the currently supported closed expression operands at their declared types. Type arguments and contextual operands are not yet implemented.
+3. (Planned) For each binding operand, extend the term context with a fresh variable of its declared domain, elaborate the body at its declared codomain, and form a checked lambda. Quote that closed lambda at `Exp (A -> B)`.
+4. Apply the object-language handler to the typed quotations. Check the returned representation against `Exp R`, obtain/check its core result at `R`, and compare it with an optional independently authored reference expansion under the normal fuel bound.
+5. Continue elaboration with the checked core result and the caller's expected type.
 
 The implementation must reuse the regular contextual elaborator for both standard and user handlers. In particular, binding operands may occur beneath term and type binders; type aliases and imports must resolve identically for every author.
 
 ## Explicit limits and proof obligations
 
-Version 1 starts in check mode: each expression and binding result type is declared. It does not infer an existential result package, introduce new type constructors, or claim semantic preservation from type preservation alone. A reference expansion is a test oracle, not a proof for arbitrary handler programs; removal of that oracle requires an explicit trusted contract and new parity evidence.
+Version 1 starts in check mode: each expression and result type is declared. The current executable subset accepts closed operands; contextual expressions, type-argument descriptors, binding descriptors, and existential result packages are not yet implemented. It does not introduce new type constructors or claim semantic preservation from type preservation alone. A reference expansion is a test oracle, not a proof for arbitrary handler programs; removal of that oracle requires an explicit trusted contract and new parity evidence.
 
 Before this protocol can be called usable, tests must cover independently authored binding and nonbinding handlers, both composition orders, term and type binder contexts, multiple imports, function/polymorphic and List/pair results, and definition-site helper names that collide with caller bindings. The legacy Boolean adapters must be disabled in the parity suite, and standard-library and user modules must traverse the same registration, checking, execution, and diagnostics code.
 
 ## Implementation sequence
 
-1. Land this contract and negative declaration-shape tests.
-2. Implement generic explicitly typed expression operands and results.
-3. Add type-argument descriptors and kind-checked instantiation.
-4. Add scoped binding descriptors using contextual elaboration and checked quotations.
-5. Migrate `let`, `if`, and `when` through the shared public registration path; test against old adapters before deleting them.
-6. Complete the acceptance matrix above, update the trust-boundary guide, then close #67 only when all gates pass.
+1. Land this contract and generic explicitly typed expression operands/results (in progress).
+2. Add type-argument descriptors and kind-checked instantiation.
+3. Add scoped binding descriptors using contextual elaboration and checked quotations.
+4. Migrate `let`, `if`, and `when` through the shared public registration path; test against old adapters before deleting them.
+5. Complete the acceptance matrix above, update the trust-boundary guide, then close #67 only when all gates pass.

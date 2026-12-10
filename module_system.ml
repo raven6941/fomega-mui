@@ -15,6 +15,8 @@ type syntax_definition = {
 type object_syntax_definition = {
   object_syntax_name : string;
   object_syntax_arguments : string list;
+  object_syntax_argument_types : ty list;
+  object_syntax_result_type : ty;
   object_syntax_handler : term;
   object_syntax_reference : expr;
   object_syntax_source_path : string;
@@ -778,6 +780,8 @@ let rec load_internal stack path source_origins expansion_session =
       | Some existing
         when existing.object_syntax_source_path = syntax.object_syntax_source_path
           && existing.object_syntax_arguments = syntax.object_syntax_arguments
+          && existing.object_syntax_argument_types = syntax.object_syntax_argument_types
+          && existing.object_syntax_result_type = syntax.object_syntax_result_type
           && existing.object_syntax_handler = syntax.object_syntax_handler
           && existing.object_syntax_reference = syntax.object_syntax_reference -> ()
       | Some _ -> fail path
@@ -930,13 +934,83 @@ let rec load_internal stack path source_origins expansion_session =
         if not (Calculus.type_equal handler.ty handler_type) then
           fail path ("object syntax handler " ^ handler_name ^
             " must have type (Exp Bool) -> (Exp Bool) -> (Exp Bool)");
+        let argument_types = [Typed_exp.bool_ty; Typed_exp.bool_ty] in
+        let result_type = Typed_exp.bool_ty in
         let source = { object_syntax_name = name; object_syntax_arguments = arguments;
+          object_syntax_argument_types = argument_types;
+          object_syntax_result_type = result_type;
           object_syntax_handler = handler.value; object_syntax_reference = reference;
           object_syntax_source_path = path } in
         (match List.find_opt (fun existing ->
             existing.object_syntax_name = name) !object_syntax_definitions with
          | Some _ -> fail path ("duplicate object syntax declaration " ^ name)
          | None -> object_syntax_definitions := !object_syntax_definitions @ [source])
+    | EList [EAtom "syntax-object/v1"; EAtom name; pattern;
+        EList descriptors; result_syntax; EAtom handler_name; reference] ->
+        if List.exists (fun existing -> existing.syntax_name = name)
+            !syntax_definitions then
+          fail path ("duplicate syntax declaration " ^ name);
+        if List.exists (fun existing -> existing.object_syntax_name = name)
+            !object_syntax_definitions then
+          fail path ("duplicate object syntax declaration " ^ name);
+        let arguments = match pattern with
+          | EList (EAtom head :: variables) when head = name ->
+              List.map (function
+                | EAtom variable when String.length variable > 1
+                    && variable.[0] = '$' -> variable
+                | _ -> fail path ("object syntax " ^ name ^
+                    " requires $argument placeholders")) variables
+          | _ -> fail path ("object syntax " ^ name ^
+              " pattern must begin with its name")
+        in
+        let descriptors = List.map (function
+          | EList [EAtom "expr"; EAtom variable; EAtom ":"; type_syntax]
+              when String.length variable > 1 && variable.[0] = '$' ->
+              let ty = (try Parser.ty type_syntax with Failure message -> fail path message)
+                |> expand_type !type_definitions in
+              (try if Calculus.kind_of [] ty <> Star then
+                 fail path ("object syntax operand type " ^ variable ^
+                   " is not of kind *")
+               with Calculus.Error message -> fail path message);
+              variable, ty
+          | _ -> fail path ("syntax-object/v1 " ^ name ^
+              " currently accepts (expr $name : Type) descriptors")) descriptors
+        in
+        let descriptor_names = List.map fst descriptors in
+        if List.length arguments <> List.length descriptors then
+          fail path ("syntax-object/v1 " ^ name ^
+            " pattern and descriptor arities differ");
+        if List.length (List.sort_uniq String.compare arguments) <> List.length arguments
+            || List.length (List.sort_uniq String.compare descriptor_names) <>
+              List.length descriptor_names then
+          fail path ("syntax-object/v1 " ^ name ^ " has duplicate placeholders");
+        if arguments <> descriptor_names then
+          fail path ("syntax-object/v1 " ^ name ^
+            " descriptor placeholders must match the pattern in order");
+        if List.mem name ["let"; "if"; "when"] then
+          fail path ("object syntax cannot replace reserved form " ^ name);
+        let result_type = (try Parser.ty result_syntax with Failure message -> fail path message)
+          |> expand_type !type_definitions in
+        (try if Calculus.kind_of [] result_type <> Star then
+           fail path ("object syntax result type is not of kind *")
+         with Calculus.Error message -> fail path message);
+        let handler = match List.find_opt (fun definition ->
+            definition.name = handler_name) !definitions with
+          | Some definition -> definition
+          | None -> fail path ("unknown object syntax handler " ^ handler_name)
+        in
+        let exp_type ty = Typed_exp.exp_ty ty in
+        let handler_type = List.fold_right (fun (_, operand_type) rest ->
+            Arrow (exp_type operand_type, rest)) descriptors (exp_type result_type) in
+        if not (Calculus.type_equal handler.ty handler_type) then
+          fail path ("object syntax handler " ^ handler_name ^ " must have type " ^
+            string_of_ty handler_type);
+        let source = { object_syntax_name = name; object_syntax_arguments = arguments;
+          object_syntax_argument_types = List.map snd descriptors;
+          object_syntax_result_type = result_type;
+          object_syntax_handler = handler.value; object_syntax_reference = reference;
+          object_syntax_source_path = path } in
+        object_syntax_definitions := !object_syntax_definitions @ [source]
     | EList [EAtom "main"; expression] ->
         let expression, expansion_traces =
           let source_span = Option.map snd !current_main_origin in
