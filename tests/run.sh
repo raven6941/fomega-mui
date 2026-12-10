@@ -315,6 +315,9 @@ grep -Fq '(forall A:*. ((forall C:*. (C -> (C -> C))) -> (A -> A)))' "$tmp/objec
 grep -Fq 'flag_0' "$tmp/object-syntax-composition.out"
 "$root/bootstrap" --check "$root/examples/modules/object-syntax-reverse-composition-client.fw" >"$tmp/object-syntax-reverse-composition.out"
 grep -Fq '(forall A:*. ((forall C:*. (C -> (C -> C))) -> (A -> A)))' "$tmp/object-syntax-reverse-composition.out"
+"$root/bootstrap" --check "$root/examples/modules/object-syntax-helper-collision.fw" >"$tmp/object-syntax-helper-collision.out"
+grep -Fq '(forall A:*. ((forall C:*. (C -> (C -> C))) -> ((forall C:*. (C -> (C -> C))) -> ((forall C:*. (C -> (C -> C))) -> (A -> A)))))' \
+  "$tmp/object-syntax-helper-collision.out"
 "$root/bootstrap" --check "$root/examples/modules/object-syntax-list-result.fw" >"$tmp/object-syntax-list-result.out"
 grep -Fq '(forall Result:*. (((forall C:*. (C -> (C -> C))) -> (Result -> Result)) -> (Result -> Result)))' "$tmp/object-syntax-list-result.out"
 "$root/bootstrap" --check "$root/examples/modules/object-syntax-pair-result.fw" >"$tmp/object-syntax-pair-result.out"

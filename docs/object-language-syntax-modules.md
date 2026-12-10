@@ -127,5 +127,6 @@ descriptor type variables in the reference template before inserting caller
 operands, and compare quoted type indices up to Fωμi type β-equivalence.
 These examples cover cross-import composition. The standard forms have a
 separate disabled-adapter parity demo; that does not yet complete #67's
-remaining function/polymorphic composition, helper-name collision, or
-diagnostic-equivalence cases.
+remaining broader diagnostics and trusted-boundary cases. The cross-import
+clients now include polymorphic function results and a caller-scope collision
+with the definition-site helpers `let-one-exp` and `unless-exp`.
