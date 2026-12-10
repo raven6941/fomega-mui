@@ -104,13 +104,14 @@ let register_contextual_extension session name handler =
     invalid_arg ("surface extension already registered: " ^ name);
   session.extension_registry <- session.extension_registry @ [name, handler]
 
-let with_expansion_budget session fuel action =
+let with_expansion_budget ?(template_fuel = 10_000) session fuel action =
   match session.expansion_budget with
   | Some _ -> action ()
   | None ->
       let budget = Calculus.make_evaluation_budget fuel in
       session.expansion_budget <- Some budget;
-      session.template_budget <- Some { template_limit = fuel; template_remaining = fuel };
+      session.template_budget <- Some {
+        template_limit = template_fuel; template_remaining = template_fuel };
       Fun.protect action ~finally:(fun () ->
         session.expansion_budget <- None;
         session.template_budget <- None)

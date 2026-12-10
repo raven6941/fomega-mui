@@ -42,7 +42,9 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
           label phase consumed limit)
   in
   let t, ty, expansion_form, object_expansion =
-    Surface_expansion.with_expansion_budget expansion_session
+    Surface_expansion.with_expansion_budget
+      ~template_fuel:(Option.value expansion_fuel ~default:10_000)
+      expansion_session
       (Option.value expansion_fuel ~default:1_000_000) (fun () -> match syntax with
     | EList (EAtom "module" :: _) ->
         let loaded, ty = Module_system.load_file ~session:expansion_session filename in

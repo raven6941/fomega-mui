@@ -12,6 +12,9 @@ it. Object-language evaluation counts visited term nodes, including terms
 produced by substitution; template expansion counts matched rewrite steps.
 Diagnostics identify the phase and consumed/allowed units, without treating
 the two kinds of work as one total-cost measure.
+If the CLI option is omitted, object-language expansion defaults to 1,000,000
+node visits and template rewriting retains its 10,000-step limit; supplying
+`N` sets both phase limits to `N`.
 
 For example, `nested-open-if.fw` succeeds with an expansion budget of 5000 and
 fails at 3000. An imported `syntax-object` handler also exhausts at 20000

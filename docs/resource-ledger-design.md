@@ -36,8 +36,8 @@ limits, and a separate runtime budget.
 | --- | --- | --- |
 | Read/parse | source bytes, parsed nodes | Not charged; file-size and parser limits remain open. |
 | Imports | visited module, imported bytes | Not charged; import cycles/diamonds are handled, but work is not bounded. |
-| Template expansion | matched rewrite steps; generated nodes remain uncounted | A per-compilation template-step counter is shared by recursive expansion and imported modules, bounded by `--expansion-fuel`. |
-| Object-language expansion | reduction visits, including produced terms | A separate per-compilation node-visit counter is shared through nested expansion evaluation and reference checks; runtime fuel remains separate. |
+| Template expansion | matched rewrite steps; generated nodes remain uncounted | A per-compilation template-step counter is shared by recursive expansion and imported modules. Default 10,000; `--expansion-fuel N` sets this limit to `N`. |
+| Object-language expansion | reduction visits, including produced terms | A separate per-compilation node-visit counter is shared through nested expansion evaluation and reference checks. Default 1,000,000; `--expansion-fuel N` sets this limit to `N`; runtime fuel remains separate. |
 | Surface substitution | visited/copied input and output nodes | Not charged. |
 | Kind/type checking | checker rule visits | Not charged. |
 | Type normalization/equality | reduction visits and compared nodes | Not charged; exhaustion must remain distinct from inequality. |

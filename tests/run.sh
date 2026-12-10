@@ -232,6 +232,13 @@ if "$root/bootstrap" --expansion-fuel 100 --check \
 fi
 grep -Fq 'syntax template expansion fuel exhausted after 100/100 units' \
   "$tmp/module-syntax-fuel.err"
+if "$root/bootstrap" --check "$root/examples/modules/bad-syntax-fuel.fw" \
+    >"$tmp/default-template-fuel.out" 2>"$tmp/default-template-fuel.err"; then
+  echo 'recursive template unexpectedly bypassed its default rewrite limit' >&2
+  exit 1
+fi
+grep -Fq 'syntax template expansion fuel exhausted after 10000/10000 units' \
+  "$tmp/default-template-fuel.err"
 if "$root/bootstrap" --expansion-fuel 12 --check \
     "$root/examples/modules/bad-syntax-fuel.fw" >"$tmp/shared-session-fuel.out" \
     2>"$tmp/shared-session-fuel.err"; then

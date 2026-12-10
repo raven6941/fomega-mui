@@ -73,8 +73,9 @@ syntax under binders are not implemented. See
 syntax-template rewrite steps with separate per-phase counters shared across
 the compilation session, including nested handlers and imported modules.
 Diagnostics identify the exhausted phase and consumed/allowed units.
-Expansion and runtime fuel are separate budgets; parsing and type checking do
-not yet use this budget. See
+Without the option, object-language expansion defaults to 1,000,000 visits and
+template expansion retains its 10,000-step limit. Runtime fuel is separate;
+parsing and type checking do not yet use these budgets. See
 [`docs/resource-accounting.md`](docs/resource-accounting.md) for the measured
 scope and current limits.
 
