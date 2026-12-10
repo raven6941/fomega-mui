@@ -1165,8 +1165,8 @@ let rec load_internal stack path source_origins expansion_session =
                 Arrow (exp_type (Arrow (domain, codomain)), rest))
             descriptors (exp_type result_type) in
         if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session) handler.ty handler_type) then
-          fail path ("object syntax handler " ^ handler_name ^ " must have type " ^
-            string_of_ty handler_type);
+          fail path ("object syntax handler " ^ handler_name ^
+            " does not match this declaration's typed Exp signature");
         let source = { object_syntax_name = name; object_syntax_arguments = arguments;
           object_syntax_type_parameters = !type_parameters;
           object_syntax_expression_arguments = !expression_arguments;

@@ -1,0 +1,12 @@
+(module
+  (import "builtin:typed-exp")
+  (def wrong-index-handler
+    (forall (A *) (-> (tapp Exp A) (tapp Exp Bool)))
+    (tlam (A *) (lam (input (tapp Exp A)) trueExp)))
+  (syntax-object/v1 invalid-generated
+    (invalid-generated $A $input)
+    ((type $A : *) (expr $input : A))
+    A
+    wrong-index-handler
+    (generated-only))
+  (main (invalid-generated Bool false)))
