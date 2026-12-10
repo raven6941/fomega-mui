@@ -167,6 +167,22 @@ grep -Fq '"result":"(Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/
 "$root/bootstrap" --json "$root/examples/modules/generated-only-open-context.fw" >"$tmp/generated-only-open-context.json"
 grep -Fq '"artifact":"typed-exp"' "$tmp/generated-only-open-context.json"
 grep -Fq '"result":"(Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/generated-only-open-context.json"
+if "$root/bootstrap" --json --expansion-fuel 1000000 --fuel 0 \
+    "$root/examples/modules/generated-only-bool.fw" >"$tmp/generated-runtime-fuel.json" \
+    2>"$tmp/generated-runtime-fuel.err"; then
+  echo 'zero runtime fuel unexpectedly evaluated a generated artifact' >&2
+  exit 1
+fi
+grep -Fq '"code":"E_GENERATED_RUNTIME_FUEL"' "$tmp/generated-runtime-fuel.err"
+grep -Fq '"phase":"generated artifact evaluation"' "$tmp/generated-runtime-fuel.err"
+grep -Fq '"limit":0' "$tmp/generated-runtime-fuel.err"
+if "$root/bootstrap" --json --expansion-fuel 0 --fuel 1000000 \
+    "$root/examples/modules/generated-only-bool.fw" >"$tmp/generated-expansion-fuel.json" \
+    2>"$tmp/generated-expansion-fuel.err"; then
+  echo 'zero expansion fuel unexpectedly computed a generated handler' >&2
+  exit 1
+fi
+grep -Fq '"code":"E_EXPANSION_FUEL"' "$tmp/generated-expansion-fuel.err"
 if "$root/bootstrap" --emit-core "$root/examples/modules/generated-only-bool.fw" >"$tmp/generated-only-core.out" 2>"$tmp/generated-only-core.err"; then
   echo 'generated-only typed Exp unexpectedly claimed to emit a host core AST' >&2
   exit 1

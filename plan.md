@@ -906,9 +906,12 @@ chain is reproducible from a documented seed.
    Boolean expression through an open term context and runs reference-free
    Pair and recursive List artifacts through ordinary typed consumers. Root,
    nested-under-`if`, and polymorphic generated-function Boolean examples also
-   run without references. Arbitrary
-   generated result observation and precise fuel/divergence reporting remain
-   open. Generated-only `--emit-core` is rejected because
+   run without references. The CLI now keeps `--expansion-fuel` for handler
+   computation and uses `--fuel` for generated result evaluation, reporting a
+   structured `E_GENERATED_RUNTIME_FUEL` error when that runtime budget is
+   exhausted. Arbitrary result observations, malformed/diverging-result
+   diagnostics, and complete execution accounting remain open. Generated-only
+   `--emit-core` is rejected because
    there is no ordinary core AST. See
    [`docs/generated-execution-design.md`](docs/generated-execution-design.md).
 4. **Partial.** The module-authored recursive `Maybe` remains hand-written.

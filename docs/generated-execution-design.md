@@ -110,3 +110,13 @@ transition step, not the full #66 acceptance gate: ordinary consumers for
 arbitrary result observation, generated-only open contexts with non-Bool
 results, distinct fuel diagnostics, and complete output accounting remain
 open.
+
+## Separate expansion and execution budgets
+
+`--expansion-fuel` now limits object-language macro computation and
+compilation-time representation checks. `--fuel` limits execution of the
+resulting generated artifact, including the Boolean observation path. A zero
+runtime budget produces the structured `E_GENERATED_RUNTIME_FUEL` diagnostic
+with phase, consumed work and limit. This is still evaluator-step fuel rather
+than a complete bound on output serialization or all host-side observation
+work.
