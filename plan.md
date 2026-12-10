@@ -762,8 +762,13 @@ memory, parser nesting/node count, or total heap; checker/normalization work is
 now partially measured. PR #116 merged session-shared `--checker-fuel` and
 `--normalization-fuel` counters, with exact-limit/one-under checks for imported
 modules. PR #117 merged the pinned OCaml 5.4.1 external-project walkthrough.
-Runtime fold/unfold type guards, parser/intermediate syntax and heap limits,
-full provenance, and remaining #68 accounting gates remain.
+PR #125 extends the shared normalization ledger to type-equality guards on
+runtime `fold`/`unfold` reduction in both full and weak-head evaluation,
+including generated Exp execution. Its regression gives check enough budget
+to pass, then confirms run exhausts the same session ledger at the first
+runtime equality visit beyond the limit. Runtime term visits retain their
+separate `--fuel` budget. Parser/intermediate syntax and heap limits, full
+provenance, and remaining #68 accounting gates remain.
 Templates have an explicit fresh-name marker for hygienic
 binder introduction when the author marks identifiers; CI checks a
 capture-sensitive example. Rule matching and substitution remain host-side,

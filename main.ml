@@ -173,10 +173,14 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
       | Some result, _ -> result
       | None, Some object_result -> object_result
       | None, None -> (match weak_head, fuel with
-        | true, Some budget -> Calculus.eval_weak_head_with_fuel budget t
-        | true, None -> Calculus.eval_weak_head t
-        | false, Some budget -> Calculus.eval_with_fuel budget t
-        | false, None -> Calculus.eval t)
+        | true, Some budget -> Calculus.eval_weak_head_with_fuel
+            ~meter:(Surface_expansion.calculus_meter expansion_session) budget t
+        | true, None -> Calculus.eval_weak_head
+            ~meter:(Surface_expansion.calculus_meter expansion_session) t
+        | false, Some budget -> Calculus.eval_with_fuel
+            ~meter:(Surface_expansion.calculus_meter expansion_session) budget t
+        | false, None -> Calculus.eval
+            ~meter:(Surface_expansion.calculus_meter expansion_session) t)
     in Some (string_of_term value)
   else None in
   if emit_core then (
