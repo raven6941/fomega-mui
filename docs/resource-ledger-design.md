@@ -1,0 +1,87 @@
+# Compilation resource ledger design
+
+This is the design deliverable for roadmap issue [#68](https://github.com/raven6941/fomega-mui/issues/68). It specifies an incremental accounting boundary. It does not claim that all listed resources are currently bounded.
+
+## Goals
+
+1. A nested extension, template, or imported helper cannot create a fresh allowance and thereby reset the caller's remaining compilation work.
+2. Exhaustion is a compilation error, never a type mismatch, failed equality, accepted partial result, or fallback to another lowering path.
+3. Each error names the phase, stable error code, source/expansion origin, observed work, and configured limit.
+4. Runtime reduction retains its own budget and semantics. `--fuel` and `--weak-head --fuel` never consume compilation work.
+5. Every charge point corresponds to work we can actually bound. Do not describe a term-node counter as covering copying, normalization, bytes, or wall time.
+
+## Ledger model
+
+A compilation owns one ledger from the first module read through checking and any compile-time expansion. Nested imports and extension callbacks borrow it; they cannot allocate or replace it. The ledger contains cumulative counters and optional ceilings by phase, plus a total work ceiling. The initial implementation may use a single total unit where operations are comparable; where they are not, preserve separately named counters and limits instead of pretending unlike costs have the same weight.
+
+```text
+CompilationLedger {
+  limits: { total, parse_bytes, module_count, syntax_nodes,
+            template_steps, generated_nodes, expansion_steps,
+            checker_steps, normalization_steps }
+  used:   { ...same counters... }
+  origins: current source and expansion trace
+}
+
+RuntimeBudget { strategy: Full | WeakHead, remaining_steps }
+```
+
+The concrete representation is provisional. The invariants are stable: one
+ledger per compilation, monotone counters, checked arithmetic, explicit phase
+limits, and a separate runtime budget.
+
+## Charge points and current coverage
+
+| Phase | Charge unit | Current status |
+| --- | --- | --- |
+| Read/parse | source bytes, parsed nodes | Not charged; file-size and parser limits remain open. |
+| Imports | visited module, imported bytes | Not charged; import cycles/diamonds are handled, but work is not bounded. |
+| Template expansion | pattern/rewrite node visits and generated nodes | Separate fixed rewrite counter; not connected to the session ledger. |
+| Object-language expansion | reduction visits, including produced terms | `--expansion-fuel` shares a ledger through nested expansion evaluation and reference checks. |
+| Surface substitution | visited/copied input and output nodes | Not charged. |
+| Kind/type checking | checker rule visits | Not charged. |
+| Type normalization/equality | reduction visits and compared nodes | Not charged; exhaustion must remain distinct from inequality. |
+| Output construction | generated syntax/core nodes and bytes | Not charged. |
+| Runtime evaluation | strategy-specific reduction steps | Separately bounded by `--fuel` or `--weak-head --fuel`; this separation is implemented. |
+
+Counters must charge before an operation can exceed its cap. For recursive
+operations, charge at each recursive visit and check before allocating the
+next output node. Operations with hidden proportional copying must count
+copied nodes/bytes, or be rewritten to share immutable structure. Any operation
+that cannot yet be charged remains explicitly outside the resource guarantee
+and adversarial runs retain an external timeout.
+
+## Failure contract
+
+Represent exhaustion as a typed error such as:
+
+```text
+Resource_limit {
+  phase = Template_rewrite;
+  code = "E_RESOURCE_TEMPLATE_STEPS";
+  used = 12001;
+  limit = 12000;
+  origin = [ "unless defined at lib.fw:8:3"; "called at app.fw:12:5" ];
+}
+```
+
+Human output should include the phase and origin chain. Machine-readable CLI
+output should use stable fields (`kind`, `code`, `phase`, `used`, `limit`,
+`source`, `span`, `expansion_trace`) with no unstable exception text as its
+only signal. Do not catch exhaustion under generic `Failure`, `Calculus.Error`,
+or type-equality paths. A compilation result is committed only after the
+entire output has been checked; on exhaustion, no partial core or runtime
+result is returned as success.
+
+## Delivery order
+
+1. Keep the shared object-language expansion budget and its existing nested-call tests; make its exhaustion type distinct end-to-end.
+2. Route template rewrites and generated-node accounting through the same per-compilation ledger. Test recursive templates and nested imports that invoke handlers.
+3. Add bounded parse/import and surface-substitution work, including imported bytes and generated output size.
+4. Instrument kind checking, term checking, type normalization, and equality so exhaustion cannot masquerade as a type error or inequality.
+5. Add stable structured `check`, `expand`, and `run` CLI results and compose flags with a parser rather than enumerating argv combinations. Keep runtime strategy and budget explicit.
+6. Pin/test the documented toolchain and run the external-directory walkthrough. Retain wall-clock timeouts until every expensive host operation has a measured bound.
+
+## Required evidence
+
+For each added counter, include one success-at-limit and one exhaustion-over-limit case, plus a nested case proving that a recursive handler, template, or import cannot reset it. Test diagnostics for code, phase, consumed work, and source/origin chain. Prove a runtime-fuel failure does not spend or alter compilation-ledger counts, and prove an expansion-ledger failure does not produce a runtime result. Track unbounded operations in `docs/resource-accounting.md` until their charge points land.

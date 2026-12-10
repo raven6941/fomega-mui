@@ -1,5 +1,9 @@
 # Resource accounting
 
+The staged accounting contract and failure semantics are in
+[`resource-ledger-design.md`](resource-ledger-design.md). This page records
+which parts are implemented today.
+
 The CLI keeps expansion work separate from runtime reduction. `--expansion-fuel
 N` currently supplies one compilation-session budget for object-language `Exp`
 evaluation used while checking built-in and module-authored surface
