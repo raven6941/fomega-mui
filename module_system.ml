@@ -129,28 +129,39 @@ let expand_surface_term_types aliases expression =
   in
   go expression
 
-let rec expr_of_term = function
+let rec expr_of_term ?session ?(source = "<module>") term =
+  Option.iter (fun session ->
+    Surface_expansion.charge_surface_substitution session ~source 1) session;
+  match term with
   | Var name -> EAtom name
   | Lam (name, annotation, body) ->
-      EList [EAtom "lam"; EList [EAtom name; expr_of_ty annotation]; expr_of_term body]
-  | App (fn, arg) -> EList [EAtom "app"; expr_of_term fn; expr_of_term arg]
+      EList [EAtom "lam"; EList [EAtom name; expr_of_ty annotation];
+        expr_of_term ?session ~source body]
+  | App (fn, arg) -> EList [EAtom "app";
+      expr_of_term ?session ~source fn; expr_of_term ?session ~source arg]
   | TyLam (name, kind, body) ->
-      EList [EAtom "tlam"; EList [EAtom name; expr_of_kind kind]; expr_of_term body]
-  | TyApp (fn, arg) -> EList [EAtom "tapp"; expr_of_term fn; expr_of_ty arg]
+      EList [EAtom "tlam"; EList [EAtom name; expr_of_kind kind];
+        expr_of_term ?session ~source body]
+  | TyApp (fn, arg) -> EList [EAtom "tapp";
+      expr_of_term ?session ~source fn; expr_of_ty arg]
   | Fold (family, index, body) ->
-      EList [EAtom "fold"; expr_of_ty family; expr_of_ty index; expr_of_term body]
+      EList [EAtom "fold"; expr_of_ty family; expr_of_ty index;
+        expr_of_term ?session ~source body]
   | Unfold (family, index, body) ->
-      EList [EAtom "unfold"; expr_of_ty family; expr_of_ty index; expr_of_term body]
+      EList [EAtom "unfold"; expr_of_ty family; expr_of_ty index;
+        expr_of_term ?session ~source body]
 
-let substitute_surface_term ?source_origins name value =
+let substitute_surface_term ?source_origins ?session ?(source = "<module>") name value =
   let inherit_origin original rewritten =
     Option.iter (fun origins -> ignore
       (Source_origin.inherit_expr origins original rewritten)) source_origins;
     rewritten
   in
   let rec substitute expression =
+    Option.iter (fun session ->
+      Surface_expansion.charge_surface_substitution session ~source 1) session;
     let rewritten = match expression with
-    | EAtom atom when atom = name -> expr_of_term value
+    | EAtom atom when atom = name -> expr_of_term ?session ~source value
     | EAtom _ as expression -> expression
     | EVar _ as expression -> expression
     | EList [EAtom "fresh"; _] as expression -> expression
@@ -183,7 +194,7 @@ let substitute_surface_term ?source_origins name value =
   in
   substitute
 
-let expand_syntax ?source_span ?source_origins ?template_budget path definitions source =
+let expand_syntax ?source_span ?source_origins ?session ?template_budget path definitions source =
   let fuel = ref 10_000 in
   let next_fresh = ref 0 in
   let reserved = ref [] in
@@ -426,7 +437,8 @@ let expand_syntax ?source_span ?source_origins ?template_budget path definitions
     let hygienic_template = hygienize_template template in
     let template = transfer_origins template hygienic_template in
     let template = List.fold_left (fun template (term_name, value) ->
-      let substituted = substitute_surface_term ?source_origins term_name value template in
+      let substituted = substitute_surface_term ?source_origins ?session ~source:path
+          term_name value template in
       transfer_origins template substituted)
         template rule.syntax_term_environment in
     let fresh_bindings = ref [] in
@@ -923,7 +935,7 @@ let rec load_internal stack path source_origins expansion_session =
         let ty = (try Parser.ty declared_type with Failure message -> fail path message)
           |> expand_type !type_definitions in
         let expression, _expansion_traces =
-          try expand_syntax ~source_origins
+          try expand_syntax ~source_origins ~session:expansion_session
               ?template_budget:expansion_session.Surface_expansion.template_budget
               path !syntax_definitions expression with
           | (Failure message | Module_error message) -> fail path message
@@ -931,7 +943,8 @@ let rec load_internal stack path source_origins expansion_session =
         let expression = expand_surface_term_types !type_definitions expression in
         let expression = List.fold_left
             (fun expression (term_name, value) ->
-              substitute_surface_term ~source_origins term_name value expression)
+              substitute_surface_term ~source_origins ~session:expansion_session
+                ~source:path term_name value expression)
             expression !runtime_values in
         let rec needs_typed_surface_representation = function
           | EList (EAtom ("let" | "if" | "when") :: _) -> true
@@ -1161,7 +1174,7 @@ let rec load_internal stack path source_origins expansion_session =
     | EList [EAtom "main"; expression] ->
         let expression, expansion_traces =
           let source_span = Option.map snd !current_main_origin in
-          try expand_syntax ?source_span ~source_origins
+          try expand_syntax ?source_span ~source_origins ~session:expansion_session
               ?template_budget:expansion_session.Surface_expansion.template_budget
               path !syntax_definitions expression with
           | (Failure message | Module_error message) ->
@@ -1182,7 +1195,8 @@ let rec load_internal stack path source_origins expansion_session =
         main_expansion_traces := expansion_traces;
         let expression = List.fold_left
             (fun expression (name, value) ->
-              substitute_surface_term ~source_origins name value expression)
+              substitute_surface_term ~source_origins ~session:expansion_session
+                ~source:path name value expression)
             expression !runtime_values in
         let expression = Parser.resolve_lexical_ids ~origin_map:source_origins
             ~binding_forms:(lexical_binding_forms ()) expression in

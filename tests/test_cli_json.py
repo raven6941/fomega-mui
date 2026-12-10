@@ -126,4 +126,22 @@ with tempfile.TemporaryDirectory() as directory:
     assert module_error["phase"] == "module visits"
     assert module_error["consumed"] == 2 and module_error["limit"] == 1
 
-print("CLI JSON, parseable core, source-byte and module-visit limits passed.")
+    measured = invoke("--json", "--check", "--module-visits", "2",
+                      "--substitution-fuel", "1000", root_module)
+    assert measured.returncode == 0, measured.stderr
+    substitution_nodes = json.loads(measured.stdout)["resources"][
+        "surface_substitution_nodes"]
+    assert substitution_nodes > 0
+    exact_substitution = invoke("--json", "--check", "--module-visits", "2",
+                                "--substitution-fuel", str(substitution_nodes), root_module)
+    assert exact_substitution.returncode == 0, exact_substitution.stderr
+    over_substitution = invoke("--json", "--check", "--module-visits", "2",
+                              "--substitution-fuel", str(substitution_nodes - 1), root_module)
+    assert over_substitution.returncode == 1
+    substitution_error = json.loads(over_substitution.stderr)
+    assert substitution_error["code"] == "E_SUBSTITUTION_LIMIT"
+    assert substitution_error["phase"] == "surface substitution nodes"
+    assert substitution_error["consumed"] == substitution_nodes
+    assert substitution_error["limit"] == substitution_nodes - 1
+
+print("CLI JSON, core emission, and compilation resource limits passed.")
