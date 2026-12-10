@@ -1016,10 +1016,11 @@ let read_source_file session path =
        | None ->
            let available = usage.limits.source_bytes - usage.source_bytes in
            let channel = open_in_bin path in
-           let contents = Buffer.create (min 4096 (max 1 (available + 1))) in
+           let contents = Buffer.create (min 4096 (max 1 available)) in
            let rec read () =
              let still_allowed = available - Buffer.length contents in
-             let chunk_size = min 4096 (still_allowed + 1) in
+             let chunk_size = if still_allowed >= 4096 then 4096
+               else still_allowed + 1 in
              let chunk = Bytes.create chunk_size in
              let count = input channel chunk 0 chunk_size in
              if count = 0 then ()
