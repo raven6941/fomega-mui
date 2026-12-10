@@ -1060,8 +1060,6 @@ let rec load_internal stack path source_origins expansion_session =
         if arguments <> descriptor_names then
           fail path ("syntax-object/v1 " ^ name ^
             " descriptor placeholders must match the pattern in order");
-        if List.mem name ["let"; "if"; "when"] then
-          fail path ("object syntax cannot replace reserved form " ^ name);
         let result_type = (try Parser.ty result_syntax with Failure message -> fail path message)
           |> expand_type !type_definitions in
         (try if Calculus.kind_of !kind_context result_type <> Star then

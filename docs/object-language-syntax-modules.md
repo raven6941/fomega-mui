@@ -99,9 +99,17 @@ the introduced name to test shadowing. Negative examples reject an ill-typed
 body and a non-identifier binding target.
 
 The current protocol allows one scoped binding descriptor per declaration.
-The standard `let`, `if`, and `when` paths have not yet migrated to this public
-module protocol, and standard/user parity remains open under issue #67. The
-legacy `syntax-object` form still uses its fixed Boolean descriptor list.
+[`standard-object-syntax.fw`](../examples/modules/standard-object-syntax.fw)
+defines `let`, `if`, and `when` with `syntax-object/v1` and the same registry
+used by imported user extensions. Its explicit forms are `(let A B rhs name
+body)`, `(if A condition yes no)`, and `(when condition body)`: annotations
+make the prototype's check-mode operands precise. `--no-legacy-forms --check`
+disables the compiler-owned forms and CI checks the nested standard-library
+demo, including its typed reference expansion. Ordinary unannotated surface
+forms remain a convenience adapter. This demonstrates a common registration,
+checking, and expansion path; broader diagnostics and helper-collision parity
+remain under issue #67. The legacy `syntax-object` form still uses its fixed
+Boolean descriptor list.
 
 ## Independently imported v1 extensions
 
@@ -117,5 +125,7 @@ Separate clients check `let-one` at Church-encoded List and Pair result types.
 These cases exposed two bridge requirements now covered in CI: substitute
 descriptor type variables in the reference template before inserting caller
 operands, and compare quoted type indices up to Fωμi type β-equivalence.
-These examples cover cross-import composition, not standard-library parity;
-the built-in `let`, `if`, and `when` adapters have not yet been disabled.
+These examples cover cross-import composition. The standard forms have a
+separate disabled-adapter parity demo; that does not yet complete #67's
+remaining function/polymorphic composition, helper-name collision, or
+diagnostic-equivalence cases.

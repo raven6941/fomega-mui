@@ -55,9 +55,12 @@ APIs, and evaluator behavior also affect the effective language.
 
 ## Extension permissions today
 
-The context-aware elaborator handles the built-in `let`, `if`, and `when`
-forms and accepts registered host surface rewrites recursively in their
-lexical contexts. CI registers one `choose` rewrite and exercises it beneath
+The context-aware elaborator has compiler-owned convenience adapters for
+ordinary `let`, `if`, and `when` syntax and accepts registered object-language
+handlers before those forms. `standard-object-syntax.fw` declares explicit
+typed variants through `syntax-object/v1`; CI disables the old adapters while
+checking a nested use. Registered host surface rewrites also run recursively
+in lexical contexts. CI registers one `choose` rewrite and exercises it beneath
 application, lambda/type-lambda, type application, fold/unfold, and `fix`, as
 well as in a non-special-shaped `let` body. Modules can declare and
 import bounded first-order syntax templates; generated `lam`, `let`, and `tlam`
@@ -68,8 +71,9 @@ Modules can also bind a checked Fω handler to a legacy two-Boolean
 `syntax-object`, or use `syntax-object/v1` for declared expression/type
 operands and one scoped binding operand. The v1 bridge elaborates operands in
 the active caller context and checks the handler's indexed result against a
-reference expansion. It is an early object-language-authored extension, not
-general user/standard-library parity. Modules own imports, aliases,
+reference expansion. This provides a common registration/checking route for
+the experimental standard forms, but does not establish complete
+user/standard-library diagnostic or composition parity. Modules own imports, aliases,
 definitions, `main`, and two
 host-lowered `data` encodings: non-recursive Church sums and one restricted
 recursive, one-parameter `μ` data form. See
@@ -82,7 +86,7 @@ program's inferred type. The module loader kind-checks generated aliases and
 checks generated term definitions before adding them to scope. CI has positive
 and negative cases for both paths. These checks show that current host-owned
 features do not bypass the checker. They do not prove checker soundness,
-extension isolation, or user/standard-library parity.
+extension isolation, or full user/standard-library parity.
 
 ## What remains privileged
 

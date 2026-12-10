@@ -32,6 +32,7 @@ type session = {
   mutable surface_extension_registry : (string * surface_extension_handler) list;
   mutable expansion_budget : Calculus.evaluation_budget option;
   mutable source_origins : Source_origin.t option;
+  mutable legacy_forms_enabled : bool;
   mutable compile_closed_runner :
     int -> string -> ty option -> expr -> term * ty * bool;
 }
@@ -69,6 +70,7 @@ let new_session ?source_origins () = {
   surface_extension_registry = [];
   expansion_budget = None;
   source_origins;
+  legacy_forms_enabled = true;
   compile_closed_runner = (fun _ _ _ _ ->
     failwith "surface expansion compiler is not initialized");
 }
@@ -541,6 +543,24 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
       used_surface_extension
     in
     try match syntax with
+    | EList (EAtom name :: _) when List.mem_assoc name context.session.extension_registry ->
+        let compile_operand ~kind_context ~term_context ~representation_context
+            ~resolve_type ~expected_type operand =
+          let core, ty, represented, _ = compile
+              { (child ~kind_context ~term_context ~representation_context
+                 ~expected_type ()) with resolve_type } operand in
+          core, ty, represented
+        in
+        (match !contextual_extension_runner context.session ~fuel:context.fuel
+              ~expected_type:context.expected_type ~label:context.label
+              ~kind_context:kctx ~term_context:terms ~representation_context:repr_env
+              ~resolve_type:context.resolve_type compile_operand syntax with
+         | Some result ->
+             finish result.core_program result.result_type
+               (Option.value result.typed_representation ~default:
+                 (quote_pexp_in_context ~kind_context:kctx v terms repr_env
+                   result.core_program)) true
+         | None -> failwith (context.label ^ ": registered syntax handler declined " ^ name))
     | EList [EAtom "tlam"; EList [EAtom name; kind_syntax]; body] ->
         let kind = Parser.kind kind_syntax in
         let expected_body = match context.expected_type with
@@ -594,7 +614,7 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
         let represented = make_abs v argument_ty body_ty
             (Lam (object_name, pexp_ty v argument_ty, body_repr)) in
         finish core (Arrow (argument_ty, body_ty)) represented body_expanded
-    | EList [EAtom "if"; condition; yes; no] ->
+    | EList [EAtom "if"; condition; yes; no] when context.session.legacy_forms_enabled ->
         let condition_core, condition_ty, condition_repr, condition_expanded =
           compile (child ()) condition in
         let yes_core, yes_ty, yes_repr, yes_expanded =
@@ -613,7 +633,7 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
             [condition_repr; yes_repr; no_repr] in
         finish core yes_ty represented
           true
-    | EList [EAtom "when"; condition; body] ->
+    | EList [EAtom "when"; condition; body] when context.session.legacy_forms_enabled ->
         let condition_core, condition_ty, condition_repr, condition_expanded =
           compile (child ()) condition in
         let body_core, body_ty, body_repr, body_expanded =
@@ -627,7 +647,8 @@ let elaborate_in_context session ?(fuel = 1_000_000) ?expected_type
         let core = App (App (TyApp (condition_core, bool_ty), body_core), bool_term false) in
         let represented = apps (tyapps when_pexp [v]) [condition_repr; body_repr] in
         finish core bool_ty represented true
-    | EList [EAtom "let"; EList [EAtom name; annotation; rhs]; body] ->
+    | EList [EAtom "let"; EList [EAtom name; annotation; rhs]; body]
+      when context.session.legacy_forms_enabled ->
         let binding_ty = resolve annotation in
         if Calculus.kind_of kctx binding_ty <> Star then
           failwith (context.label ^ ": let annotation must have kind *");
@@ -945,7 +966,8 @@ let compile_contextual session ?(fuel = 1_000_000) ?expected_type
        | None -> failwith (label ^ ": extension has no checked representation"));
     result)
 
-let create_session ?source_origins () =
+let create_session ?source_origins ?(legacy_forms_enabled=true) () =
   let session = new_session ?source_origins () in
+  session.legacy_forms_enabled <- legacy_forms_enabled;
   session.compile_closed_runner <- compile_closed_impl session;
   session
