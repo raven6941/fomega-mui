@@ -33,9 +33,9 @@ Exp (Bool -> Bool) -> Exp (Bool -> Bool)
 
 1. Match the syntax head and descriptor arity; bind call-site operands to placeholders without textual substitution into core terms.
 2. Elaborate the currently supported closed expression operands at their declared types. Type arguments and contextual operands are not yet implemented.
-4. For each binding operand, extend the term context with a fresh variable of its declared domain, elaborate the body at its declared codomain, and form a checked lambda. Quote that closed lambda at `Exp (A -> B)`.
-5. Apply the object-language handler to the typed quotations. Check the returned representation against `Exp R`, obtain/check its core result at `R`, and compare it with an optional independently authored reference expansion under the normal fuel bound.
-6. Continue elaboration with the checked core result and the caller's expected type.
+3. (Planned) For each binding operand, extend the term context with a fresh variable of its declared domain, elaborate the body at its declared codomain, and form a checked lambda. Quote that closed lambda at `Exp (A -> B)`.
+4. Apply the object-language handler to the typed quotations. Check the returned representation against `Exp R`, obtain/check its core result at `R`, and compare it with an optional independently authored reference expansion under the normal fuel bound.
+5. Continue elaboration with the checked core result and the caller's expected type.
 
 The implementation must reuse the regular contextual elaborator for both standard and user handlers. In particular, binding operands may occur beneath term and type binders; type aliases and imports must resolve identically for every author.
 
