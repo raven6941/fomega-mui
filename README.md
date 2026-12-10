@@ -199,6 +199,8 @@ object-language evaluator. Reference-backed expansions still rely on host
 lowering, while generated-only non-Boolean results are reported as encoded
 weak-head `Exp` observations. See the explicit limits in
 [`docs/generated-execution-design.md`](docs/generated-execution-design.md).
+The generated-only Pair and recursive List demos consume their `Exp` values
+with ordinary typed object-language handlers and decode only the final Bool.
 
 See [plan.md](plan.md) for the full research question, architecture options,
 implementation milestones, demos, regression tests, and decision gates.

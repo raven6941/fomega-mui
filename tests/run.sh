@@ -158,6 +158,15 @@ grep -Fq '"result":"(Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))"' "$tm
 "$root/bootstrap" --json "$root/examples/modules/generated-only-function-application.fw" >"$tmp/generated-only-function.json"
 grep -Fq '"artifact":"typed-exp"' "$tmp/generated-only-function.json"
 grep -Fq '"result":"(Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))"' "$tmp/generated-only-function.json"
+"$root/bootstrap" --json "$root/examples/modules/generated-container-observer.fw" >"$tmp/generated-pair-observer.json"
+grep -Fq '"artifact":"typed-exp"' "$tmp/generated-pair-observer.json"
+grep -Fq '"result":"(Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))"' "$tmp/generated-pair-observer.json"
+"$root/bootstrap" --json "$root/examples/modules/generated-list-observer.fw" >"$tmp/generated-list-observer.json"
+grep -Fq '"artifact":"typed-exp"' "$tmp/generated-list-observer.json"
+grep -Fq '"result":"(Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/generated-list-observer.json"
+"$root/bootstrap" --json "$root/examples/modules/generated-only-open-context.fw" >"$tmp/generated-only-open-context.json"
+grep -Fq '"artifact":"typed-exp"' "$tmp/generated-only-open-context.json"
+grep -Fq '"result":"(Λ(C : *). (lambda (yes : C) (lambda (no : C) no)))' "$tmp/generated-only-open-context.json"
 if "$root/bootstrap" --emit-core "$root/examples/modules/generated-only-bool.fw" >"$tmp/generated-only-core.out" 2>"$tmp/generated-only-core.err"; then
   echo 'generated-only typed Exp unexpectedly claimed to emit a host core AST' >&2
   exit 1

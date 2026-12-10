@@ -1,0 +1,71 @@
+(module
+  (import "builtin:typed-exp/v1")
+  (type ListF ((* -> *) -> (* -> *))
+    (tlam (ListRec (* -> *))
+      (tlam (ListA *)
+        (forall (ListResult *)
+          (->
+            (-> ListA (-> (tapp ListRec ListA) ListResult))
+            (-> ListResult ListResult))))))
+  (type List (* -> *) (tlam (A *) (mu ListF A)))
+  (type Nat * (forall (N *) (-> (-> N N) (-> N N))))
+  (def zero Nat
+    (tlam (N *) (lam (succ (-> N N)) (lam (initial N) initial))))
+  (def nil (forall (A *) (tapp List A))
+    (tlam (A *)
+      (fold ListF A
+        (tlam (Result *)
+          (lam (on-cons (-> A (-> (tapp List A) Result)))
+            (lam (on-nil Result) on-nil))))))
+  (def cons (forall (A *) (-> A (-> (tapp List A) (tapp List A))))
+    (tlam (A *)
+      (lam (head A)
+        (lam (tail (tapp List A))
+          (fold ListF A
+            (tlam (Result *)
+              (lam (on-cons (-> A (-> (tapp List A) Result)))
+                (lam (on-nil Result)
+                  (app (app on-cons head) tail)))))))))
+  (def caseList
+    (forall (A *)
+      (forall (Result *)
+        (-> (tapp List A)
+          (-> (-> A (-> (tapp List A) Result))
+            (-> Result Result)))))
+    (tlam (A *)
+      (tlam (Result *)
+        (lam (list (tapp List A))
+          (lam (on-cons (-> A (-> (tapp List A) Result)))
+            (lam (on-nil Result)
+              (app
+                (app
+                  (tapp (unfold ListF A list) Result)
+                  on-cons)
+                on-nil)))))))
+  (def is-empty (forall (A *) (-> (tapp List A) Bool))
+    (tlam (A *)
+      (lam (list (tapp List A))
+        (app
+          (app
+            (app (tapp (tapp caseList A) Bool) list)
+            (lam (head A) (lam (tail (tapp List A)) false)))
+          true))))
+  (def preserve-list-exp
+    (forall (A *) (-> (tapp Exp (tapp List A)) (tapp Exp (tapp List A))))
+    (tlam (A *) (lam (value (tapp Exp (tapp List A))) value)))
+  (syntax-object/v1 generated-list
+    (generated-list $A $value)
+    ((type $A : *)
+     (expr $value : (tapp List A)))
+    (tapp List A)
+    preserve-list-exp
+    (generated-only))
+  (syntax-object/v1 generated-apply
+    (generated-apply $A $B $function $argument)
+    ((type $A : *)
+     (type $B : *)
+     (expr $function : (-> A B))
+     (expr $argument : A))
+    B
+    typedApplyExp
+    (generated-only)))
