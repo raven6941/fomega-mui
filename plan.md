@@ -763,6 +763,10 @@ now partially measured. PR #116 is in progress to add
 session-shared `--checker-fuel` and `--normalization-fuel` counters, with
 exact-limit/one-under checks for imported modules. The host typed-quotation and
 evaluator paths still need a complete metering audit before claiming #68 done.
+PR #117 is in progress to document the exact CI-pinned OCaml 5.4.1 setup and
+exercise a library/client module created in a temporary directory outside the
+checkout. Parser structure/node accounting and complete resource provenance
+remain open.
 Templates have an explicit fresh-name marker for hygienic
 binder introduction when the author marks identifiers; CI checks a
 capture-sensitive example. Rule matching and substitution remain host-side,
