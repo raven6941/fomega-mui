@@ -812,9 +812,12 @@ stable resource errors with the active source path. PR #131 adds
 reservation scan and each output-node rewrite in lexical binder resolution.
 Root and imported module expressions share it; exact-limit and one-under
 regressions check both a root program and an imported-module program, including
-the source recorded on exhaustion. This meters traversal/rewrite work, not
-byte-accurate allocation. Expansion-created syntax, total heap, wall time, and
-complete provenance remain outside the resource guarantee.
+the source recorded on exhaustion. PR #132 adds `--expansion-created-nodes`,
+charging the full surface subtree emitted at each template rewrite across
+nested/imported expansions; its imported `unless` regression checks exact-limit
+success and phase/source-attributed exhaustion. These are output/traversal
+node measures, not byte-accurate allocation. Temporary expansion allocations,
+total heap, wall time, and complete provenance remain outside the guarantee.
 Templates have an explicit fresh-name marker for hygienic
 binder introduction when the author marks identifiers; CI checks a
 capture-sensitive example. Rule matching and substitution remain host-side,

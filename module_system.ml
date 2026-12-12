@@ -376,6 +376,11 @@ let expand_syntax ?source_span ?source_origins ?session ?template_budget path de
       source_origins
   in
   let expansion_traces = ref [] in
+  let rec syntax_node_count = function
+    | EAtom _ | EVar _ -> 1
+    | EList forms -> 1 + List.fold_left (fun total form ->
+        total + syntax_node_count form) 0 forms
+  in
   let spend trace name =
     match template_budget with
     | Some budget ->
@@ -476,6 +481,9 @@ let expand_syntax ?source_span ?source_origins ?session ?template_budget path de
       | expression -> expression
     in
     let instantiated = go template in
+    Option.iter (fun compilation_session ->
+      Surface_expansion.charge_expansion_created_nodes compilation_session
+        ~source:path (syntax_node_count instantiated)) session;
     transfer_origins template instantiated
   in
   let rec expand trace expression =
