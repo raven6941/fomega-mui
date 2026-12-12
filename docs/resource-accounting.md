@@ -37,8 +37,16 @@ total-memory limit. Exact-limit and one-unit-under CLI tests cover both a root
 term and a module that imports a prelude; the module test verifies that the
 shared counter reports the active source.
 
-Expansion-created syntax, total heap, and wall-clock time remain outside this
-counter and the resource guarantee.
+`--expansion-created-nodes N` defaults to 2,000,000 and charges the full surface
+tree returned by each syntax-template rewrite, across nested expansions and
+imports. This closes the output-size gap left by counting only rewrite steps.
+Exact-limit and one-unit-under checks use the imported `unless` template and
+verify the `E_EXPANSION_CREATED_NODES_LIMIT` phase and source. The count covers
+emitted rewrite subtrees, not each temporary allocation made during template
+substitution or hygiene processing.
+
+Total heap and wall-clock time remain outside these node-work counters and the
+resource guarantee.
 
 ## Bounded surface substitution
 

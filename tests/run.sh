@@ -410,6 +410,23 @@ fi
 grep -Fq '"code":"E_LEXICAL_RESOLUTION_LIMIT"' "$tmp/imported-lexical-resolution.err"
 grep -Fq '"source":"'"$root"'/examples/modules/main.fw"' \
   "$tmp/imported-lexical-resolution.err"
+"$root/bootstrap" --json --check "$root/examples/modules/unless-syntax-demo.fw" \
+  >"$tmp/expansion-created-measured.json"
+template_output_nodes=$(sed -n 's/.*"expansion_created_nodes":\([0-9][0-9]*\).*/\1/p' \
+  "$tmp/expansion-created-measured.json")
+"$root/bootstrap" --json --check --expansion-created-nodes "$template_output_nodes" \
+  "$root/examples/modules/unless-syntax-demo.fw" >"$tmp/expansion-created-exact.json"
+grep -Fq '"status":"ok"' "$tmp/expansion-created-exact.json"
+if "$root/bootstrap" --json --check --expansion-created-nodes "$((template_output_nodes - 1))" \
+    "$root/examples/modules/unless-syntax-demo.fw" >"$tmp/expansion-created.out" \
+    2>"$tmp/expansion-created.err"; then
+  echo 'template-generated syntax unexpectedly exceeded its exact budget' >&2
+  exit 1
+fi
+grep -Fq '"code":"E_EXPANSION_CREATED_NODES_LIMIT"' "$tmp/expansion-created.err"
+grep -Fq '"phase":"template expansion output"' "$tmp/expansion-created.err"
+grep -Fq '"source":"'"$root"'/examples/modules/unless-syntax-demo.fw"' \
+  "$tmp/expansion-created.err"
 "$root/bootstrap" --json --check --normalization-fuel 170820 \
   "$root/examples/runtime-unfold-meter.fw" >"$tmp/runtime-unfold-check.json"
 grep -Fq '"status":"ok"' "$tmp/runtime-unfold-check.json"

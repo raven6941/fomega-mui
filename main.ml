@@ -55,7 +55,7 @@ let compile_surface session ~fuel filename syntax =
          then result.Surface_expansion.object_expansion else None))
 
 let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
-    ?source_byte_limit ?parser_node_limit ?parser_depth_limit ?module_visit_limit ?lexical_resolution_limit ?substitution_limit
+    ?source_byte_limit ?parser_node_limit ?parser_depth_limit ?module_visit_limit ?lexical_resolution_limit ?expansion_created_node_limit ?substitution_limit
     ?generated_node_limit ?output_byte_limit
     ?checker_work_limit ?normalization_work_limit
     ?(legacy_forms_enabled = true) ?(emit_core = false) ~evaluate filename =
@@ -65,6 +65,7 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
       ?parser_node_limit
       ?parser_depth_limit
       ?lexical_resolution_limit
+      ?expansion_created_node_limit
       ?generated_node_limit ?output_byte_limit
       ?checker_work_limit ?normalization_work_limit
       ~source_origins ~legacy_forms_enabled () in
@@ -274,6 +275,7 @@ type cli_options = {
   parser_node_limit : int option;
   parser_depth_limit : int option;
   lexical_resolution_limit : int option;
+  expansion_created_node_limit : int option;
   module_visit_limit : int option;
   substitution_limit : int option;
   generated_node_limit : int option;
@@ -287,7 +289,7 @@ type cli_options = {
 
 let usage () =
   Printf.sprintf
-    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check|--emit-core] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--source-bytes N] [--parser-nodes N] [--parser-depth N] [--lexical-resolution-nodes N] [--module-visits N] [--substitution-fuel N] [--generated-nodes N] [--output-bytes N] [--checker-fuel N] [--normalization-fuel N] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\n"
+    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check|--emit-core] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--source-bytes N] [--parser-nodes N] [--parser-depth N] [--lexical-resolution-nodes N] [--expansion-created-nodes N] [--module-visits N] [--substitution-fuel N] [--generated-nodes N] [--output-bytes N] [--checker-fuel N] [--normalization-fuel N] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\n"
     Sys.argv.(0) Sys.argv.(0)
 
 let parse_nonnegative flag value =
@@ -302,6 +304,7 @@ let parse_cli arguments =
   let source_byte_limit = ref None and parser_node_limit = ref None in
   let parser_depth_limit = ref None in
   let lexical_resolution_limit = ref None in
+  let expansion_created_node_limit = ref None in
   let module_visit_limit = ref None in
   let substitution_limit = ref None in
   let generated_node_limit = ref None and output_byte_limit = ref None in
@@ -354,6 +357,10 @@ let parse_cli arguments =
         if !lexical_resolution_limit <> None then raise (Usage_error "duplicate --lexical-resolution-nodes");
         lexical_resolution_limit := Some (parse_nonnegative "--lexical-resolution-nodes" amount); loop rest
     | "--lexical-resolution-nodes" :: [] -> raise (Usage_error "--lexical-resolution-nodes requires N")
+    | "--expansion-created-nodes" :: amount :: rest ->
+        if !expansion_created_node_limit <> None then raise (Usage_error "duplicate --expansion-created-nodes");
+        expansion_created_node_limit := Some (parse_nonnegative "--expansion-created-nodes" amount); loop rest
+    | "--expansion-created-nodes" :: [] -> raise (Usage_error "--expansion-created-nodes requires N")
     | "--module-visits" :: amount :: rest ->
         if !module_visit_limit <> None then raise (Usage_error "duplicate --module-visits");
         module_visit_limit := Some (parse_nonnegative "--module-visits" amount); loop rest
@@ -394,6 +401,7 @@ let parse_cli arguments =
       !expansion_fuel <> None || !source_byte_limit <> None || !parser_node_limit <> None ||
       !parser_depth_limit <> None ||
       !lexical_resolution_limit <> None ||
+      !expansion_created_node_limit <> None ||
       !module_visit_limit <> None || !substitution_limit <> None ||
       !generated_node_limit <> None || !output_byte_limit <> None ||
       !checker_work_limit <> None || !normalization_work_limit <> None ||
@@ -406,6 +414,7 @@ let parse_cli arguments =
     source_byte_limit = !source_byte_limit; parser_node_limit = !parser_node_limit;
     parser_depth_limit = !parser_depth_limit;
     lexical_resolution_limit = !lexical_resolution_limit;
+    expansion_created_node_limit = !expansion_created_node_limit;
     module_visit_limit = !module_visit_limit;
     substitution_limit = !substitution_limit;
     generated_node_limit = !generated_node_limit; output_byte_limit = !output_byte_limit;
@@ -425,6 +434,7 @@ let () =
          ?parser_node_limit:options.parser_node_limit
          ?parser_depth_limit:options.parser_depth_limit
          ?lexical_resolution_limit:options.lexical_resolution_limit
+         ?expansion_created_node_limit:options.expansion_created_node_limit
          ?module_visit_limit:options.module_visit_limit
          ?substitution_limit:options.substitution_limit
          ?generated_node_limit:options.generated_node_limit
@@ -438,6 +448,7 @@ let () =
          ?parser_node_limit:options.parser_node_limit
          ?parser_depth_limit:options.parser_depth_limit
          ?lexical_resolution_limit:options.lexical_resolution_limit
+         ?expansion_created_node_limit:options.expansion_created_node_limit
          ?module_visit_limit:options.module_visit_limit
          ?substitution_limit:options.substitution_limit
          ?generated_node_limit:options.generated_node_limit
@@ -452,6 +463,7 @@ let () =
          ?parser_node_limit:options.parser_node_limit
          ?parser_depth_limit:options.parser_depth_limit
          ?lexical_resolution_limit:options.lexical_resolution_limit
+         ?expansion_created_node_limit:options.expansion_created_node_limit
          ?module_visit_limit:options.module_visit_limit
          ?substitution_limit:options.substitution_limit
          ?generated_node_limit:options.generated_node_limit
