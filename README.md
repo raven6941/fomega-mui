@@ -120,13 +120,17 @@ wide lists as well as nested lists.
 `--module-visits N` bounds module loads, including the root module and repeated
 import traversals (default 10,000). These limits report phase, observed work,
 configured limit, source path, and a stable error code. They do not bound
-lexical-resolution copies, all intermediate allocations, or total memory.
+all intermediate allocations or total memory. `--lexical-resolution-nodes N`
+defaults to 2,000,000 and charges the name-reservation scan plus output-node
+rewrites that assign unique internal binder names. Root and imported module
+expressions share this counter; errors identify `E_LEXICAL_RESOLUTION_LIMIT`,
+the phase, consumed work, limit, and source path.
 `--substitution-fuel N` defaults to 1,000,000 and bounds surface-substitution
 node visits plus the core nodes copied into each replacement. Module
 definitions, syntax templates, and `main` share this counter. JSON success
 records include a `resources` object with source bytes, parser nodes and peak
-parser depth, module visits, and substitution, generated-core, checker, and
-normalization/equality work consumed.
+parser depth, lexical-resolution nodes, module visits, and substitution,
+generated-core, checker, and normalization/equality work consumed.
 `--generated-nodes N` defaults
 to 1,000,000 and caps the checked term plus its normalized result type before
 formatting. `--output-bytes N` defaults to 16,777,216 and caps bytes written to
@@ -146,6 +150,7 @@ errors are `E_CHECKER_LIMIT` and `E_NORMALIZATION_LIMIT`.
 ./bootstrap --emit-core examples/modules/standard-object-syntax.fw > core.fw
 ./bootstrap --check core.fw
 ./bootstrap --json --check --source-bytes 4096 --module-visits 32 examples/modules/main.fw
+./bootstrap --json --check --lexical-resolution-nodes 200000 examples/modules/main.fw
 ./bootstrap --json --check --substitution-fuel 100000 examples/modules/main.fw
 ./bootstrap --json --check --generated-nodes 100000 --output-bytes 1048576 examples/modules/main.fw
 ./bootstrap --json --check --checker-fuel 1000000 --normalization-fuel 2000000 examples/modules/main.fw

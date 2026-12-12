@@ -807,9 +807,14 @@ PR #128 adds per-compilation `--parser-nodes` and `--parser-depth` budgets.
 The node counter charges tokenizer entries and located/erased syntax nodes
 across root and imported modules; the depth cap prevents parser recursion from
 growing unbounded on nested or wide lists. Root and imported exhaustion report
-stable resource errors with the active source path. Lexical-resolution copies,
-expansion-created syntax, total heap, wall time, and complete provenance remain
-outside the resource guarantee.
+stable resource errors with the active source path. PR #131 adds
+`--lexical-resolution-nodes`, a compilation-session counter for the name
+reservation scan and each output-node rewrite in lexical binder resolution.
+Root and imported module expressions share it; exact-limit and one-under
+regressions check both a root program and an imported-module program, including
+the source recorded on exhaustion. This meters traversal/rewrite work, not
+byte-accurate allocation. Expansion-created syntax, total heap, wall time, and
+complete provenance remain outside the resource guarantee.
 Templates have an explicit fresh-name marker for hygienic
 binder introduction when the author marks identifiers; CI checks a
 capture-sensitive example. Rule matching and substitution remain host-side,

@@ -380,6 +380,36 @@ fi
 grep -Fq '"code":"E_PARSER_NODES_LIMIT"' "$tmp/imported-parser-nodes.err"
 grep -Fq '"source":"'"$root"'/examples/modules/prelude.fw"' \
   "$tmp/imported-parser-nodes.err"
+"$root/bootstrap" --json --check "$root/examples/identity.fw" \
+  >"$tmp/lexical-resolution-measured.json"
+root_lexical_nodes=$(sed -n 's/.*"lexical_resolution_nodes":\([0-9][0-9]*\).*/\1/p' \
+  "$tmp/lexical-resolution-measured.json")
+"$root/bootstrap" --json --check --lexical-resolution-nodes "$root_lexical_nodes" \
+  "$root/examples/identity.fw" >"$tmp/lexical-resolution-exact.json"
+grep -Fq '"status":"ok"' "$tmp/lexical-resolution-exact.json"
+if "$root/bootstrap" --json --check --lexical-resolution-nodes "$((root_lexical_nodes - 1))" \
+    "$root/examples/identity.fw" >"$tmp/lexical-resolution.out" \
+    2>"$tmp/lexical-resolution.err"; then
+  echo 'root lexical resolution unexpectedly exceeded its exact budget' >&2
+  exit 1
+fi
+grep -Fq '"code":"E_LEXICAL_RESOLUTION_LIMIT"' "$tmp/lexical-resolution.err"
+"$root/bootstrap" --json --check "$root/examples/modules/main.fw" \
+  >"$tmp/imported-lexical-resolution-measured.json"
+imported_lexical_nodes=$(sed -n 's/.*"lexical_resolution_nodes":\([0-9][0-9]*\).*/\1/p' \
+  "$tmp/imported-lexical-resolution-measured.json")
+"$root/bootstrap" --json --check --lexical-resolution-nodes "$imported_lexical_nodes" \
+  "$root/examples/modules/main.fw" >"$tmp/imported-lexical-resolution-exact.json"
+grep -Fq '"status":"ok"' "$tmp/imported-lexical-resolution-exact.json"
+if "$root/bootstrap" --json --check --lexical-resolution-nodes "$((imported_lexical_nodes - 1))" \
+    "$root/examples/modules/main.fw" >"$tmp/imported-lexical-resolution.out" \
+    2>"$tmp/imported-lexical-resolution.err"; then
+  echo 'imported lexical resolution unexpectedly exceeded its exact budget' >&2
+  exit 1
+fi
+grep -Fq '"code":"E_LEXICAL_RESOLUTION_LIMIT"' "$tmp/imported-lexical-resolution.err"
+grep -Fq '"source":"'"$root"'/examples/modules/main.fw"' \
+  "$tmp/imported-lexical-resolution.err"
 "$root/bootstrap" --json --check --normalization-fuel 170820 \
   "$root/examples/runtime-unfold-meter.fw" >"$tmp/runtime-unfold-check.json"
 grep -Fq '"status":"ok"' "$tmp/runtime-unfold-check.json"

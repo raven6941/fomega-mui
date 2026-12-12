@@ -964,7 +964,9 @@ let rec load_internal stack path source_origins expansion_session =
         let representation = needs_typed_surface_representation expression ||
           Surface_expansion.contains_surface_extension expansion_session expression in
         let expression = Parser.resolve_lexical_ids ~origin_map:source_origins
-            ~binding_forms:(lexical_binding_forms ()) expression in
+            ~binding_forms:(lexical_binding_forms ())
+            ~charge_node:(fun () -> Surface_expansion.charge_lexical_resolution_node
+              expansion_session ~source:path) expression in
         let label = match !current_form_span with
           | Some span -> Printf.sprintf "%s:%d:%d" path
               span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column
@@ -1212,7 +1214,9 @@ let rec load_internal stack path source_origins expansion_session =
                 ~source:path name value expression)
             expression !runtime_values in
         let expression = Parser.resolve_lexical_ids ~origin_map:source_origins
-            ~binding_forms:(lexical_binding_forms ()) expression in
+            ~binding_forms:(lexical_binding_forms ())
+            ~charge_node:(fun () -> Surface_expansion.charge_lexical_resolution_node
+              expansion_session ~source:path) expression in
         main_syntax := Some expression;
         (match try Some (Parser.term_with_origins source_origins expression)
           with Failure _ -> None with

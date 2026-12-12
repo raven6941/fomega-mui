@@ -16,6 +16,7 @@ type compilation_limits = {
   source_bytes : int;
   parser_nodes : int;
   parser_depth : int;
+  lexical_resolution_nodes : int;
   module_visits : int;
   surface_substitution_nodes : int;
   generated_core_nodes : int;
@@ -28,6 +29,7 @@ type compilation_usage = {
   mutable source_bytes : int;
   mutable parser_nodes : int;
   mutable parser_depth : int;
+  mutable lexical_resolution_nodes : int;
   mutable module_visits : int;
   mutable surface_substitution_nodes : int;
   mutable generated_core_nodes : int;
@@ -144,6 +146,7 @@ let new_session ?source_origins ?(resource_source = "<compilation>")
     ?(source_byte_limit = 64 * 1024 * 1024)
     ?(parser_node_limit = 2_000_000)
     ?(parser_depth_limit = 2_048)
+    ?(lexical_resolution_limit = 2_000_000)
     ?(module_visit_limit = 10_000)
     ?(substitution_limit = 1_000_000) ?(generated_node_limit = 1_000_000)
     ?(output_byte_limit = 16 * 1024 * 1024) ?(checker_work_limit = 50_000_000)
@@ -156,11 +159,13 @@ let new_session ?source_origins ?(resource_source = "<compilation>")
   compilation_usage = Some {
     limits = { source_bytes = source_byte_limit; parser_nodes = parser_node_limit;
       parser_depth = parser_depth_limit;
+      lexical_resolution_nodes = lexical_resolution_limit;
       module_visits = module_visit_limit;
       surface_substitution_nodes = substitution_limit;
       generated_core_nodes = generated_node_limit; output_bytes = output_byte_limit;
       checker_work = checker_work_limit; normalization_work = normalization_work_limit };
     source_bytes = 0; parser_nodes = 0; parser_depth = 0;
+    lexical_resolution_nodes = 0;
     module_visits = 0; surface_substitution_nodes = 0;
     generated_core_nodes = 0;
     checker_work = 0; normalization_work = 0; source = resource_source;
@@ -1121,12 +1126,12 @@ let compile_contextual session ?(fuel = 1_000_000) ?expected_type
        | None -> failwith (label ^ ": extension has no checked representation"));
     result)
 
-let create_session ?source_origins ?resource_source ?source_byte_limit ?parser_node_limit ?module_visit_limit
+let create_session ?source_origins ?resource_source ?source_byte_limit ?parser_node_limit ?module_visit_limit ?lexical_resolution_limit
     ?parser_depth_limit
     ?substitution_limit ?generated_node_limit ?output_byte_limit
     ?checker_work_limit ?normalization_work_limit
     ?(legacy_forms_enabled=true) () =
-  let session = new_session ?source_origins ?resource_source ?source_byte_limit ?parser_node_limit ?parser_depth_limit ?module_visit_limit
+  let session = new_session ?source_origins ?resource_source ?source_byte_limit ?parser_node_limit ?parser_depth_limit ?module_visit_limit ?lexical_resolution_limit
       ?substitution_limit ?generated_node_limit ?output_byte_limit
       ?checker_work_limit ?normalization_work_limit () in
   session.legacy_forms_enabled <- legacy_forms_enabled;
@@ -1205,6 +1210,18 @@ let charge_parser_node session ~source =
           source = canonical_source_key source })
       else usage.parser_nodes <- attempted
 
+let charge_lexical_resolution_node session ~source =
+  match session.compilation_usage with
+  | None -> ()
+  | Some usage ->
+      let attempted = usage.lexical_resolution_nodes + 1 in
+      if attempted > usage.limits.lexical_resolution_nodes then
+        raise (Compilation_limit_exhausted {
+          phase = "lexical resolution"; code = "E_LEXICAL_RESOLUTION_LIMIT";
+          limit = usage.limits.lexical_resolution_nodes; consumed = attempted;
+          source = canonical_source_key source })
+      else usage.lexical_resolution_nodes <- attempted
+
 let check_parser_depth session ~source depth =
   match session.compilation_usage with
   | None -> ()
@@ -1281,6 +1298,7 @@ let compilation_usage_snapshot session =
       "source_bytes", usage.source_bytes;
       "parser_nodes", usage.parser_nodes;
       "parser_depth", usage.parser_depth;
+      "lexical_resolution_nodes", usage.lexical_resolution_nodes;
       "module_visits", usage.module_visits;
       "surface_substitution_nodes", usage.surface_substitution_nodes;
       "generated_core_nodes", usage.generated_core_nodes;
