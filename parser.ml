@@ -110,11 +110,11 @@ let list = function EList xs -> xs | _ -> failwith "expected list"
 (* Resolve lexical binders to unique internal names before lowering the
    surface tree to the name-based kernel AST. Globals keep their source name;
    term and type namespaces are resolved independently. *)
-let resolve_lexical_ids ?origin_map ?(binding_forms = []) expression =
+let resolve_lexical_ids ?origin_map ?(binding_forms = []) ?(charge_node = fun () -> ()) expression =
   let reserved = ref [] in
   let rec collect = function
-    | EAtom name | EVar name -> reserved := name :: !reserved
-    | EList forms -> List.iter collect forms
+    | EAtom name | EVar name -> charge_node (); reserved := name :: !reserved
+    | EList forms -> charge_node (); List.iter collect forms
   in
   collect expression;
   let next = ref 0 in
@@ -132,6 +132,7 @@ let resolve_lexical_ids ?origin_map ?(binding_forms = []) expression =
     if List.mem_assoc name environment then fresh namespace name else name
   in
   let record_expr_origin original rewritten =
+    charge_node ();
     Option.iter (fun map -> ignore (Source_origin.inherit_expr map original rewritten))
       origin_map;
     rewritten

@@ -27,9 +27,18 @@ shared across root and imported modules; exhaustion reports
 `E_PARSER_NODES_LIMIT` and the source currently being parsed. `--parser-depth
 N` defaults to 2,048 and bounds recursive parser calls, including calls across
 wide lists, reporting `E_PARSER_DEPTH_LIMIT`. These checks bound parser token
-and AST construction and parser stack growth. They do not bound
-lexical-resolution copies, expansion-created syntax, total heap, or wall-clock
-time.
+and AST construction and parser stack growth.
+
+`--lexical-resolution-nodes N` defaults to 2,000,000 and shares its allowance
+across the compilation session. It charges the preliminary reservation scan
+and each surface node visited/rebuilt by lexical binding resolution. This
+counts traversal and output-tree work but is not a byte-accurate allocation or
+total-memory limit. Exact-limit and one-unit-under CLI tests cover both a root
+term and a module that imports a prelude; the module test verifies that the
+shared counter reports the active source.
+
+Expansion-created syntax, total heap, and wall-clock time remain outside this
+counter and the resource guarantee.
 
 ## Bounded surface substitution
 
