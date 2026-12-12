@@ -1,0 +1,35 @@
+(module
+  (import "query-pipeline-syntax-lib.fw")
+  (import "query-lib.fw")
+  (import "object-let-binding-lib.fw")
+  (type Predicate (* -> *)
+    (tlam (A *) (-> A Bool)))
+  (def run-query
+    (forall (A *)
+      (forall (B *)
+        (-> (tapp Predicate A)
+          (-> (-> A B)
+            (-> (tapp List A) (tapp List B))))))
+    (tlam (A *)
+      (tlam (B *)
+        (lam (keep (tapp Predicate A))
+          (lam (project (-> A B))
+            (lam (source (tapp List A))
+              (app
+                (app
+                  (app (tapp (tapp query A) B) keep)
+                  project)
+                source)))))))
+  (main
+    (let-one (tapp List Bool) (tapp List Bool)
+      (app
+        (app (tapp cons Bool) true)
+        (app (app (tapp cons Bool) false) (tapp nil Bool)))
+      selected
+      (pipeline/run (tapp List Bool) (tapp List Bool)
+        (app
+          (app (tapp (tapp run-query Bool) Bool)
+            (lam (keep-value Bool) keep-value))
+          (lam (project-value Bool) project-value))
+        selected)))
+)

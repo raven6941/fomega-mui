@@ -1,0 +1,23 @@
+(module
+  (import "builtin:typed-exp/v1")
+  (def pipeline-run-exp
+    (forall (Source *)
+      (forall (Result *)
+        (-> (tapp Exp (-> Source Result))
+          (-> (tapp Exp Source) (tapp Exp Result)))))
+    (tlam (Source *)
+      (tlam (Result *)
+        (lam (function (tapp Exp (-> Source Result)))
+          (lam (source (tapp Exp Source))
+            (app
+              (app (tapp (tapp typedApplyExp Source) Result) function)
+              source))))))
+  (syntax-object/v1 pipeline/run
+    (pipeline/run $Source $Result $function $source)
+    ((type $Source : *)
+     (type $Result : *)
+     (expr $function : (-> Source Result))
+     (expr $source : Source))
+    Result
+    pipeline-run-exp
+    (app $function $source)))

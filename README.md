@@ -39,7 +39,11 @@ without a reference template for Church `Bool` results. See
 declarations beyond these restricted forms are not implemented. The module
 libraries also include an ordinary `List` query pipeline composed from
 filtering and mapping; see
-[docs/library-query.md](docs/library-query.md). Examples:
+[docs/library-query.md](docs/library-query.md). A client composes the query
+runtime with a typed pipeline syntax library and a scoped binding library via
+the public object-syntax API; see
+[docs/library-query-binding-demo.md](docs/library-query-binding-demo.md).
+Examples:
 
 ```sh
 make

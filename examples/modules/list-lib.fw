@@ -1,5 +1,5 @@
 (module
-  (type Bool * (forall (C *) (-> C (-> C C))))
+  (import "builtin:typed-exp")
   (type ListF ((* -> *) -> (* -> *))
     (tlam (ListRec (* -> *))
       (tlam (ListA *)
@@ -9,10 +9,6 @@
             (-> ListResult ListResult))))))
   (type List (* -> *) (tlam (A *) (mu ListF A)))
   (type Nat * (forall (N *) (-> (-> N N) (-> N N))))
-  (def true Bool
-    (tlam (C *) (lam (yes C) (lam (no C) yes))))
-  (def false Bool
-    (tlam (C *) (lam (yes C) (lam (no C) no))))
   (def nil (forall (A *) (tapp List A))
     (tlam (A *)
       (fold ListF A
