@@ -198,6 +198,92 @@ let ref_subst_term_type_bound target replacement term =
   in
   go 0 term
 
+(* A small bidirectional-free reference inferencer over nameless terms. It is
+   intentionally independent of Calculus.type_of and the name-based checker.
+   It covers the generated fragment (including polymorphism and iso-recursion),
+   not arbitrary Typecase-heavy programs. *)
+let rec ref_kind_of context = function
+  | RVar (Bound index) -> List.nth context index
+  | RVar (Free name) -> failwith ("reference kinding: unbound type " ^ name)
+  | RArrow (a,b) ->
+      if ref_kind_of context a = Star && ref_kind_of context b = Star then Star
+      else failwith "reference kinding: arrow components must have kind *"
+  | RForall (kind,body) ->
+      if ref_kind_of (kind::context) body = Star then Star
+      else failwith "reference kinding: forall body must have kind *"
+  | RTLam (kind,body) -> KArrow (kind, ref_kind_of (kind::context) body)
+  | RTApp (fn,arg) ->
+      (match ref_kind_of context fn with
+       | KArrow (domain,codomain) when domain = ref_kind_of context arg -> codomain
+       | _ -> failwith "reference kinding: invalid type application")
+  | RTMu (family,index) ->
+      let star_to_star = KArrow (Star,Star) in
+      let mu_kind = KArrow (star_to_star,KArrow (Star,Star)) in
+      if ref_kind_of context family = mu_kind && ref_kind_of context index = Star
+      then Star else failwith "reference kinding: invalid recursive type"
+  | RTypecase _ -> failwith "reference kinding: Typecase outside generated fragment"
+  | RMuOp -> KArrow (KArrow (Star,Star),KArrow (Star,Star))
+  | RTypecaseOp -> failwith "reference kinding: Typecase outside generated fragment"
+
+let rec ref_normalize ty =
+  match ty with
+  | RVar _ | RMuOp | RTypecaseOp -> ty
+  | RArrow (a,b) -> RArrow (ref_normalize a, ref_normalize b)
+  | RForall (kind,body) -> RForall (kind,ref_normalize body)
+  | RTLam (kind,body) -> RTLam (kind,ref_normalize body)
+  | RTApp (fn,arg) ->
+      let fn = ref_normalize fn and arg = ref_normalize arg in
+      (match fn with
+       | RTLam (_,body) -> ref_normalize (ref_subst_type_bound 0 arg body)
+       | RTApp (RMuOp,family) -> RTMu (ref_normalize family,arg)
+       | _ -> RTApp (fn,arg))
+  | RTMu (family,index) -> RTMu (ref_normalize family,ref_normalize index)
+  | RTypecase _ -> failwith "reference normalization: Typecase outside generated fragment"
+
+let ref_type_equal left right = ref_normalize left = ref_normalize right
+
+let ref_infer kind_context term_context term =
+  let rec infer kinds terms = function
+    | RBoundTerm index -> List.nth terms index
+    | RFreeTerm name -> failwith ("reference inference: free term " ^ name)
+    | RLamTerm (annotation,body) ->
+        if ref_kind_of kinds annotation <> Star then
+          failwith "reference inference: lambda annotation is not proper";
+        RArrow (annotation,infer kinds (annotation::terms) body)
+    | RAppTerm (fn,arg) ->
+        (match ref_normalize (infer kinds terms fn) with
+         | RArrow (domain,codomain) when ref_type_equal domain (infer kinds terms arg) -> codomain
+         | _ -> failwith "reference inference: invalid application")
+    | RTyLamTerm (kind,body) ->
+        let result = infer (kind::kinds) terms body in
+        if ref_kind_of (kind::kinds) result <> Star then
+          failwith "reference inference: type abstraction result is not proper";
+        RForall (kind,result)
+    | RTyAppTerm (fn,arg) ->
+        let argument_kind = ref_kind_of kinds arg in
+        (match ref_normalize (infer kinds terms fn) with
+         | RForall (kind,body) when kind = argument_kind ->
+             ref_normalize (ref_subst_type_bound 0 arg body)
+         | _ -> failwith "reference inference: invalid type application")
+    | RFoldTerm (family,index,payload) ->
+        let recursive = RTMu (family,index) in
+        let unfolded = ref_normalize (RTApp (RTApp (family,RTApp (RMuOp,family)),index)) in
+        if ref_kind_of kinds family <> KArrow (KArrow (Star,Star),KArrow (Star,Star)) ||
+           ref_kind_of kinds index <> Star ||
+           not (ref_type_equal (infer kinds terms payload) unfolded) then
+          failwith "reference inference: invalid fold";
+        recursive
+    | RUnfoldTerm (family,index,payload) ->
+        let recursive = RTMu (family,index) in
+        let unfolded = ref_normalize (RTApp (RTApp (family,RTApp (RMuOp,family)),index)) in
+        if ref_kind_of kinds family <> KArrow (KArrow (Star,Star),KArrow (Star,Star)) ||
+           ref_kind_of kinds index <> Star ||
+           not (ref_type_equal (infer kinds terms payload) recursive) then
+          failwith "reference inference: invalid unfold";
+        unfolded
+  in
+  infer kind_context term_context term
+
 let check_alpha_case context left right =
   let expected = scope_ty [] left = scope_ty [] right in
   let actual = Calculus.alpha_equal [] left right in
@@ -378,13 +464,13 @@ let () =
     let argument_type = Arrow (ty, ty) in
     let body = Lam ("shadow", ty, App (Var "x", Var "shadow")) in
     let redex = App (Lam ("x", argument_type, body), value) in
-    let reference_redex = scope_term [] [] redex in
+    let reference_redex = scope_term (List.map fst current_kind_context) [] redex in
     let expected = match reference_redex with
       | RAppTerm (RLamTerm (_, body), replacement) ->
           ref_subst_bound 0 replacement body
       | _ -> failwith "generated beta reference produced a non-redex" in
     let reduced = Calculus.eval_weak_head redex in
-    if scope_term [] [] reduced <> expected then
+    if scope_term (List.map fst current_kind_context) [] reduced <> expected then
       failwith ("generated nested beta disagrees with nameless reduction: " ^
         string_of_term redex);
     let before_type = Calculus.type_of current_kind_context [] redex in
@@ -414,9 +500,18 @@ let () =
   List.iter (fun (current_kind_context, term_context, term, expected_type) ->
     Calculus.check current_kind_context term_context term expected_type;
     let names = List.map fst term_context in
-    let reference = scope_term [] names term in
+    let type_names = List.map fst current_kind_context in
+    let reference = scope_term type_names names term in
+    let reference_type_context = List.map snd current_kind_context in
+    let reference_term_context = List.map (fun (_,ty) -> scope_ty type_names ty) term_context in
+    let inferred_reference_type = ref_infer reference_type_context
+        reference_term_context reference in
+    let expected_reference_type = scope_ty type_names expected_type in
+    if not (ref_type_equal inferred_reference_type expected_reference_type) then
+      failwith ("independent nameless inference disagrees with fixture type: " ^
+        string_of_term term);
     let quotation = Quotation.quote_in_context current_kind_context term_context term
-        |> scope_quotation [] names in
+        |> scope_quotation type_names names in
     if reference <> quotation then
       failwith ("generated typed quotation differs from nameless model: " ^
         string_of_term term);
@@ -437,5 +532,5 @@ let () =
     ) shrinks
   ) generated_typed_terms;
   if !shrink_count = 0 then failwith "bounded typed generator produced no valid shrinks";
-  Printf.printf "Independent nameless binding reference checks passed (%d generated typed terms, %d nested beta reductions, and %d same-type shrinks across proper and higher-kinded open type contexts).\n"
+  Printf.printf "Independent nameless binding reference checks passed (%d generated typed terms with independent inferred types, %d nested beta reductions, and %d same-type shrinks across proper and higher-kinded open type contexts).\n"
     (List.length generated_typed_terms) (List.length typed_type_inputs) !shrink_count
