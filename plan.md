@@ -642,6 +642,16 @@ composes predicate selection with projection. Its consumer checks a filtered
 and mapped Boolean list through the ordinary `caseList` eliminator; CI bounds
 evaluation and asserts the result. This is a small runtime DSL authored as a
 module, not a syntax extension.
+The first H client is now drafted in
+[`examples/modules/query-binding-client.fw`](examples/modules/query-binding-client.fw).
+It composes the public `pipeline/run` handler with `let-one`, imports the
+existing query runtime, uses a module-local `Predicate` alias and polymorphic
+`A`/`B` binders, captures the scoped `selected` list, and returns an encoded
+`List Bool`. Its malformed predicate companion checks a source-located type
+error. The handler uses only the published `typedApplyExp` API; no compiler
+source has changed. [`docs/library-query-binding-demo.md`](docs/library-query-binding-demo.md)
+records the boundary and commands. This is still pending full-suite/hosted CI
+acceptance; the declaration experiment and self-hosting decision remain.
 New module demos
 [`maybe-lib.fw`](examples/modules/maybe-lib.fw) and its `some`/`none` consumers
 define the recursive type operator, constructors, and eliminator as checked

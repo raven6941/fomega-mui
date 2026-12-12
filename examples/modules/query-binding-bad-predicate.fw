@@ -1,0 +1,9 @@
+(module
+  (import "query-pipeline-syntax-lib.fw")
+  (import "query-lib.fw")
+  (main
+    (pipeline/run (tapp List Bool) (tapp List Bool)
+      (app (app (tapp (tapp query Bool) Bool) true)
+        (lam (value Bool) value))
+      (tapp nil Bool)))
+)

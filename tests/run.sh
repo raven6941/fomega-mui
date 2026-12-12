@@ -258,6 +258,29 @@ grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/query-demo-check.out"
 "$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/query-demo.fw" >"$tmp/query-demo.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/query-demo.out"
 
+# Two public object-syntax libraries compose with the existing query runtime:
+# the polymorphic query function uses a module-local Predicate alias, while
+# let-one scopes `selected` into the independently authored pipeline syntax.
+"$root/bootstrap" --check "$root/examples/modules/query-binding-client.fw" \
+  >"$tmp/query-binding-check.out"
+grep -Fq ': (mu (type-lambda ListRec:' "$tmp/query-binding-check.out"
+grep -Fq '(forall C:*. (C -> (C -> C)))' "$tmp/query-binding-check.out"
+"$root/bootstrap" --weak-head --fuel 100000 \
+  "$root/examples/modules/query-binding-client.fw" >"$tmp/query-binding.out"
+grep -Fq '[(forall C:*. (C -> (C -> C)))]' "$tmp/query-binding.out"
+grep -Fq 'Λ(C : *). (lambda (yes : C) (lambda (no : C) yes))' \
+  "$tmp/query-binding.out"
+grep -Fq 'Λ(C : *). (lambda (yes : C) (lambda (no : C) no))' \
+  "$tmp/query-binding.out"
+if "$root/bootstrap" --check \
+    "$root/examples/modules/query-binding-bad-predicate.fw" \
+    >"$tmp/query-binding-bad.out" 2>"$tmp/query-binding-bad.err"; then
+  echo 'query pipeline accepted a non-function predicate' >&2
+  exit 1
+fi
+grep -Fq 'query-binding-bad-predicate.fw:5:5: function argument type mismatch' \
+  "$tmp/query-binding-bad.err"
+
 "$root/bootstrap" --weak-head --fuel 100000 "$root/examples/modules/indexed-expr-bool.fw" >"$tmp/indexed-expr-bool.out"
 grep -Fq ': (forall C:*. (C -> (C -> C)))' "$tmp/indexed-expr-bool.out"
 grep -Fq '=> (Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))' "$tmp/indexed-expr-bool.out"
