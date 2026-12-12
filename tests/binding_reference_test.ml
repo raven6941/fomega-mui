@@ -284,6 +284,29 @@ let ref_infer kind_context term_context term =
   in
   infer kind_context term_context term
 
+let ref_eval_weak_head fuel term =
+  let rec eval steps term =
+    if steps <= 0 then failwith "reference weak-head evaluation fuel exhausted";
+    match term with
+    | RAppTerm (fn,arg) ->
+        (match eval (steps - 1) fn with
+         | RLamTerm (_,body) -> eval (steps - 1) (ref_subst_bound 0 arg body)
+         | fn' -> RAppTerm (fn',arg))
+    | RTyAppTerm (fn,arg) ->
+        (match eval (steps - 1) fn with
+         | RTyLamTerm (_,body) ->
+             eval (steps - 1) (ref_subst_term_type_bound 0 arg body)
+         | fn' -> RTyAppTerm (fn',arg))
+    | RUnfoldTerm (family,index,payload) ->
+        (match eval (steps - 1) payload with
+         | RFoldTerm (family',index',body)
+           when ref_type_equal family family' && ref_type_equal index index' ->
+             eval (steps - 1) body
+         | payload' -> RUnfoldTerm (family,index,payload'))
+    | (RBoundTerm _ | RFreeTerm _ | RLamTerm _ | RTyLamTerm _ | RFoldTerm _) as value -> value
+  in
+  eval fuel term
+
 let check_alpha_case context left right =
   let expected = scope_ty [] left = scope_ty [] right in
   let actual = Calculus.alpha_equal [] left right in
@@ -473,6 +496,25 @@ let () =
     if scope_term (List.map fst current_kind_context) [] reduced <> expected then
       failwith ("generated nested beta disagrees with nameless reduction: " ^
         string_of_term redex);
+    let type_names = List.map fst current_kind_context in
+    let compare_weak_head label source =
+      let reference_source = scope_term type_names [] source in
+      let expected_observation = ref_eval_weak_head 64 reference_source in
+      let actual_observation = Calculus.eval_weak_head source
+          |> scope_term type_names [] in
+      if actual_observation <> expected_observation then
+        failwith ("bounded nameless weak-head oracle disagrees (" ^ label ^ "): " ^
+          string_of_term source)
+    in
+    compare_weak_head "generated nested term beta" redex;
+    let polymorphic_identity = TyLam ("Poly", Star,
+        Lam ("poly-value", TVar "Poly", Var "poly-value")) in
+    let multi_step = App (TyApp (polymorphic_identity, ty), value) in
+    compare_weak_head "type beta followed by term beta" multi_step;
+    let function_type = Arrow (ty,ty) in
+    let recursive_redex = Unfold (recursive_family, function_type,
+        Fold (recursive_family, function_type, value)) in
+    compare_weak_head "unfold of fold" recursive_redex;
     let before_type = Calculus.type_of current_kind_context [] redex in
     let after_type = Calculus.type_of current_kind_context [] reduced in
     if not (Calculus.type_equal before_type after_type) then
@@ -532,5 +574,6 @@ let () =
     ) shrinks
   ) generated_typed_terms;
   if !shrink_count = 0 then failwith "bounded typed generator produced no valid shrinks";
-  Printf.printf "Independent nameless binding reference checks passed (%d generated typed terms with independent inferred types, %d nested beta reductions, and %d same-type shrinks across proper and higher-kinded open type contexts).\n"
-    (List.length generated_typed_terms) (List.length typed_type_inputs) !shrink_count
+  Printf.printf "Independent nameless binding reference checks passed (%d generated typed terms with independent inferred types, %d nested beta reductions, %d bounded weak-head observations, and %d same-type shrinks across proper and higher-kinded open type contexts).\n"
+    (List.length generated_typed_terms) (List.length typed_type_inputs)
+    (3 * List.length typed_type_inputs) !shrink_count
