@@ -373,6 +373,26 @@ let () =
     Arrow (TVar "A", TApp (TVar "F", TVar "A"))] in
   let typed_type_inputs = List.map (fun ty -> kind_context, ty) generated_types @
       List.map (fun ty -> higher_kind_context, ty) higher_kind_types in
+  List.iter (fun (current_kind_context, ty) ->
+    let value = Lam ("kept", ty, Var "kept") in
+    let argument_type = Arrow (ty, ty) in
+    let body = Lam ("shadow", ty, App (Var "x", Var "shadow")) in
+    let redex = App (Lam ("x", argument_type, body), value) in
+    let reference_redex = scope_term [] [] redex in
+    let expected = match reference_redex with
+      | RAppTerm (RLamTerm (_, body), replacement) ->
+          ref_subst_bound 0 replacement body
+      | _ -> failwith "generated beta reference produced a non-redex" in
+    let reduced = Calculus.eval_weak_head redex in
+    if scope_term [] [] reduced <> expected then
+      failwith ("generated nested beta disagrees with nameless reduction: " ^
+        string_of_term redex);
+    let before_type = Calculus.type_of current_kind_context [] redex in
+    let after_type = Calculus.type_of current_kind_context [] reduced in
+    if not (Calculus.type_equal before_type after_type) then
+      failwith ("generated nested beta failed type preservation: " ^
+        string_of_term redex)
+  ) typed_type_inputs;
   let generated_typed_terms = List.concat_map (fun (current_kind_context, ty) ->
     let term_context = ["seed", ty; "outer", ty] in
     let expected_arrow = Arrow (ty, ty) in
@@ -417,5 +437,5 @@ let () =
     ) shrinks
   ) generated_typed_terms;
   if !shrink_count = 0 then failwith "bounded typed generator produced no valid shrinks";
-  Printf.printf "Independent nameless binding reference checks passed (%d generated typed terms across proper and higher-kinded open type contexts, %d same-type shrinks).\n"
-    (List.length generated_typed_terms) !shrink_count
+  Printf.printf "Independent nameless binding reference checks passed (%d generated typed terms, %d nested beta reductions, and %d same-type shrinks across proper and higher-kinded open type contexts).\n"
+    (List.length generated_typed_terms) (List.length typed_type_inputs) !shrink_count
