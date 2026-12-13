@@ -7,6 +7,29 @@ trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
 python3 "$root/tests/test_cli_json.py" "$root/bootstrap"
 
+# Native Boolean entrypoints are emitted as C and linked to machine code.
+"$root/bootstrap" --exe "$tmp/native-true" "$root/examples/if-true.fw" \
+  >"$tmp/native-true-build.out"
+"$tmp/native-true"
+"$root/bootstrap" --emit-c "$tmp/native-false.c" "$root/examples/if-false.fw" \
+  >"$tmp/native-false-build.out"
+cc -std=c11 -Wall -Wextra -Werror -Wno-unused-function \
+  "$tmp/native-false.c" -o "$tmp/native-false"
+set +e
+"$tmp/native-false"
+native_false_status=$?
+set -e
+if [ "$native_false_status" -ne 1 ]; then
+  echo "native Church false exited $native_false_status instead of 1" >&2
+  exit 1
+fi
+if "$root/bootstrap" --exe "$tmp/not-a-bool" "$root/examples/identity.fw" \
+    >"$tmp/native-rejected.out" 2>"$tmp/native-rejected.err"; then
+  echo 'native executable accepted a non-Boolean entrypoint' >&2
+  exit 1
+fi
+grep -Fq 'entrypoint must return Church Bool' "$tmp/native-rejected.err"
+
 # Parsed spans must survive lexical resolution, syntax expansion, and type
 # checking, selecting the failing node and retaining its expansion frames.
 cat >"$tmp/located-error.fw" <<'EOF'

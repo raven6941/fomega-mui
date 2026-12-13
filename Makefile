@@ -1,5 +1,5 @@
 OCAMLC ?= ocamlc
-CORE_SOURCES = $(addprefix src/core/,syntax.ml source_origin.ml parser.ml calculus.ml metaprogram.ml quotation.ml typed_exp.ml surface_expansion.ml module_system.ml main.ml)
+CORE_SOURCES = $(addprefix src/core/,syntax.ml source_origin.ml parser.ml calculus.ml runtime_evaluator.ml native_c.ml metaprogram.ml quotation.ml typed_exp.ml surface_expansion.ml module_system.ml main.ml)
 
 .PHONY: all clean test
 all: bootstrap
@@ -40,7 +40,10 @@ generated-context-tests: src/core/syntax.ml src/core/source_origin.ml src/core/p
 runtime-semantics-tests: src/core/syntax.ml src/core/source_origin.ml src/core/parser.ml src/core/calculus.ml src/core/runtime_evaluator.ml tests/runtime_semantics_test.ml
 	$(OCAMLC) -I src/core -w +a-4-70 -o $@ $^
 
-test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests lexical-identity-tests contextual-tests module-contextual-tests generated-context-tests runtime-semantics-tests
+native-c-tests: src/core/syntax.ml src/core/source_origin.ml src/core/parser.ml src/core/calculus.ml src/core/runtime_evaluator.ml src/core/native_c.ml tests/native_c_test.ml
+	$(OCAMLC) -I src/core -w +a-4-70 -o $@ $^
+
+test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests lexical-identity-tests contextual-tests module-contextual-tests generated-context-tests runtime-semantics-tests native-c-tests
 	sh tests/run.sh
 	./quotation-tests
 	./typed-exp-tests
@@ -53,6 +56,7 @@ test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests 
 	./module-contextual-tests
 	./generated-context-tests
 	./runtime-semantics-tests
+	./native-c-tests
 
 clean:
-	rm -f bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests lexical-identity-tests contextual-tests module-contextual-tests generated-context-tests runtime-semantics-tests *.cmi *.cmo src/core/*.cmi src/core/*.cmo tests/*.cmi tests/*.cmo
+	rm -f bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests lexical-identity-tests contextual-tests module-contextual-tests generated-context-tests runtime-semantics-tests native-c-tests *.cmi *.cmo src/core/*.cmi src/core/*.cmo tests/*.cmi tests/*.cmo

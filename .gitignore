@@ -10,6 +10,7 @@
 /module-contextual-tests
 /generated-context-tests
 /runtime-semantics-tests
+/native-c-tests
 /elaboration-tests
 /binding-tests
 /binding-reference-tests
