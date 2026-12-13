@@ -42,7 +42,7 @@
                   (lam (value A)
                     (app (tapp (app next value) R) continuation))))))))))
 
-  (def runPure
+  (def run
     (forall (A *) (-> (tapp IO A) A))
     (tlam (A *)
       (lam (action (tapp IO A))
@@ -57,7 +57,7 @@
             (app (app (tapp value C) no) yes))))))
 
   (def pure-bind-demo Bool
-    (app (tapp runPure Bool)
+    (app (tapp run Bool)
       (app
         (app (tapp (tapp bind Bool) Bool)
           (app (tapp return Bool) false))
