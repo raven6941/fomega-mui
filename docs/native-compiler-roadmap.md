@@ -171,6 +171,16 @@ functions, closures/environments, applications, erased type forms, and
 recursive values. Add a small C test harness that invokes generated functions
 and checks observations; then make normal builds produce executables.
 
+**Progress:** the first vertical slice is available through `--emit-c PATH` and
+`--exe PATH`. It accepts a closed, checked Church `Bool` result, lowers all
+seven term constructors to C with left-to-right call-by-value order, and uses
+`CC` (one executable name, default `cc`) to build the executable. The executable
+observes Church true as exit status 0 and Church false as status 1. It uses
+process-lifetime allocation, a 1,024-call stack limit, and the configured term
+fuel limit. This proves that a checked object program can reach native machine
+code; it is not yet a general result ABI or an IO runtime. Open terms and
+generated-only `typed-exp` artifacts are rejected in this stage.
+
 **Exit:** CI compiles and runs positive programs with the host C toolchain,
 rejects ill-typed input before code generation, exercises bounded recursion,
 and checks results against the reference runtime. Tests inspect that the

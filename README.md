@@ -63,6 +63,10 @@ make
 ./bootstrap examples/typecase.fw
 ./bootstrap --check examples/fixpoint.fw
 ./bootstrap --trace-expansion --check examples/let-identity.fw
+./bootstrap --exe /tmp/answer examples/if-true.fw && /tmp/answer
+./bootstrap --emit-c /tmp/answer.c examples/if-false.fw
+cc -std=c11 /tmp/answer.c -o /tmp/answer
+/tmp/answer || test $? -eq 1
 ```
 
 The CLI elaborates the seven core term forms plus `let`, `if`, and `when`
@@ -127,6 +131,10 @@ term rendering. `--emit-core` prints the checked, fully elaborated core as a
 parser-compatible S-expression, with no module declarations or source macros.
 The JSON form uses mode `emit-core` and a `core` field alongside the normalized
 type. That output can be saved as a `.fw` term and passed back to `--check`.
+`--emit-c PATH` writes the initial native C artifact; `--exe PATH` compiles and
+links it through the executable named by `CC` (default `cc`). Both currently
+require a closed Church `Bool` result. Native true exits 0 and false exits 1;
+runtime fuel and the 1,024-call stack limit bound execution.
 `--source-bytes N` bounds bytes read from distinct canonical source files
 (default 67,108,864); repeated reads in the same compilation use a source cache.
 `--parser-nodes N` defaults to 2,000,000 and charges tokenizer entries plus
@@ -195,14 +203,18 @@ setup action.
 ## Next research steps
 
 The current program is an OCaml compiler front end plus an interpreter: it
-checks and elaborates source to Fωμi core, then evaluates that core in OCaml. It
-does not yet generate machine code. The previous research gates A–H are complete
+checks and elaborates source to Fωμi core, then evaluates that core in OCaml.
+The first native backend slice is now implemented: `--emit-c PATH` writes C,
+and `--exe PATH` invokes `CC` (default `cc`) to produce a machine-code
+executable. This slice accepts closed, checked Church `Bool` programs and
+reports true/false through exit statuses 0/1; it is not yet the general runtime
+or IO ABI. The previous research gates A–H are complete
 for their bounded acceptance criteria, including typed self-representation,
 library-authored expression extensions, and a query/binding DSL. The limits of
 those results remain documented in [plan.md](plan.md) and
 [`docs/trusted-boundary.md`](docs/trusted-boundary.md).
 
-The next project goal, tracked in GitHub
+The broader native compiler and self-hosting goal, tracked in GitHub
 [issue #141](https://github.com/raven6941/fomega-mui/issues/141), is a native
 compiler, followed by self-hosting. The proposed first backend emits portable C
 and invokes the host C toolchain to

@@ -54,11 +54,14 @@ let compile_surface session ~fuel filename syntax =
         (if result.Surface_expansion.used_surface_extension
          then result.Surface_expansion.object_expansion else None))
 
+type native_output = Emit_c of string | Build_executable of string
+
 let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
     ?source_byte_limit ?parser_node_limit ?parser_depth_limit ?module_visit_limit ?lexical_resolution_limit ?expansion_created_node_limit ?substitution_limit
     ?generated_node_limit ?output_byte_limit
     ?checker_work_limit ?normalization_work_limit
-    ?(legacy_forms_enabled = true) ?(emit_core = false) ~evaluate filename =
+    ?(legacy_forms_enabled = true) ?(emit_core = false) ?native_output
+    ~evaluate filename =
   let source_origins = Source_origin.create () in
   let expansion_session = Surface_expansion.create_session
       ~resource_source:filename ?source_byte_limit ?module_visit_limit ?substitution_limit
@@ -165,6 +168,17 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
        | None -> failwith "generated-only compilation lost its typed Exp artifact")
     else string_of_term t in
   let type_text = string_of_ty ty in
+  let native_c = match native_output with
+    | None -> None
+    | Some _ ->
+        if generated_authoritative then
+          failwith "native compilation of generated-only typed Exp artifacts is not supported yet";
+        if not (Calculus.type_equal ty Native_c.boolean_type) then
+          failwith "the initial native executable entrypoint must return Church Bool";
+        Some (Native_c.emit_c
+          ~fuel:(Int64.of_int (Option.value fuel ~default:1_000_000))
+          ~observe_bool:true t)
+  in
   let object_boolean_result = match object_expansion with
     | Some expansion when evaluate ->
         Surface_expansion.execute_object_boolean
@@ -194,7 +208,48 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
             ~meter:(Surface_expansion.calculus_meter expansion_session) t)
     in Some (string_of_term value)
   else None in
-  if emit_core then (
+  if Option.is_some native_output then (
+    let c_source = Option.get native_c in
+    Surface_expansion.check_output_bytes expansion_session ~source:filename
+      (String.length c_source);
+    (match native_output with
+     | Some (Emit_c output_path) ->
+         let channel = open_out_bin output_path in
+         Fun.protect ~finally:(fun () -> close_out_noerr channel) (fun () ->
+           output_string channel c_source)
+     | Some (Build_executable executable_path) ->
+         let c_path = Filename.temp_file "fomega-mui-" ".c" in
+         Fun.protect ~finally:(fun () -> try Sys.remove c_path with _ -> ()) (fun () ->
+           let channel = open_out_bin c_path in
+           Fun.protect ~finally:(fun () -> close_out_noerr channel) (fun () ->
+             output_string channel c_source);
+           let compiler = Option.value (Sys.getenv_opt "CC") ~default:"cc" in
+           if String.contains compiler ' ' || String.contains compiler '\t' then
+             failwith "CC must name a single C compiler executable";
+           let command = Printf.sprintf "%s -std=c11 -O2 -o %s %s"
+             (Filename.quote compiler) (Filename.quote executable_path)
+             (Filename.quote c_path) in
+           if Sys.command command <> 0 then
+             failwith "host C compiler failed while building the native executable";
+           if not (Sys.file_exists executable_path) then
+             failwith "host C compiler reported success but produced no executable")
+     | None -> assert false);
+    let output_path = match native_output with
+      | Some (Emit_c path | Build_executable path) -> path
+      | None -> assert false in
+    if !json_output then
+      emit_stdout expansion_session ~source:filename
+        ((json_object ["status", json_string "ok";
+          "mode", json_string (match native_output with
+            | Some (Emit_c _) -> "emit-c" | _ -> "build-exe");
+          "file", json_string filename; "type", json_string type_text;
+          "artifact", json_string output_path;
+          "resources", resource_usage_json expansion_session]) ^ "\n")
+    else Printf.printf "%s : %s\n%s %s\n" program_text type_text
+      (match native_output with
+       | Some (Emit_c _) -> "emitted C to"
+       | _ -> "built native executable at") output_path
+  ) else if emit_core then (
     if trace_expansion then
       Option.iter (fun form ->
         Printf.eprintf "Fωμi %s expander: checked core emitted\n" form)
@@ -264,7 +319,8 @@ let run_quote_roundtrip filename =
       "type", json_string type_text; "program", json_string (string_of_term rebuilt)])
   else Printf.printf "%s : %s\n" (string_of_term rebuilt) type_text
 
-type command = Run | Check | Emit_core | Is_abstraction | Quote_roundtrip
+type command = Run | Check | Emit_core | Emit_c of string | Build_exe of string
+  | Is_abstraction | Quote_roundtrip
 
 type cli_options = {
   command : command;
@@ -289,7 +345,7 @@ type cli_options = {
 
 let usage () =
   Printf.sprintf
-    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check|--emit-core] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--source-bytes N] [--parser-nodes N] [--parser-depth N] [--lexical-resolution-nodes N] [--expansion-created-nodes N] [--module-visits N] [--substitution-fuel N] [--generated-nodes N] [--output-bytes N] [--checker-fuel N] [--normalization-fuel N] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\n"
+    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check|--emit-core|--emit-c PATH|--exe PATH] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--source-bytes N] [--parser-nodes N] [--parser-depth N] [--lexical-resolution-nodes N] [--expansion-created-nodes N] [--module-visits N] [--substitution-fuel N] [--generated-nodes N] [--output-bytes N] [--checker-fuel N] [--normalization-fuel N] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\nNative mode currently accepts closed Church Bool programs; --exe builds with CC (default: cc).\n"
     Sys.argv.(0) Sys.argv.(0)
 
 let parse_nonnegative flag value =
@@ -322,6 +378,10 @@ let parse_cli arguments =
     | "--run" :: rest -> set_command Run; loop rest
     | "--check" :: rest -> set_command Check; loop rest
     | "--emit-core" :: rest -> set_command Emit_core; loop rest
+    | "--emit-c" :: path :: rest -> set_command (Emit_c path); loop rest
+    | "--emit-c" :: [] -> raise (Usage_error "--emit-c requires a PATH")
+    | "--exe" :: path :: rest -> set_command (Build_exe path); loop rest
+    | "--exe" :: [] -> raise (Usage_error "--exe requires a PATH")
     | "--is-abstraction" :: rest -> set_command Is_abstraction; special_mode := true; loop rest
     | "--quote-roundtrip" :: rest -> set_command Quote_roundtrip; special_mode := true; loop rest
     | "--weak-head" :: rest ->
@@ -408,8 +468,10 @@ let parse_cli arguments =
       not !legacy_forms_enabled ||
       (!command <> Is_abstraction && !command <> Quote_roundtrip)) then
     raise (Usage_error "special commands cannot be combined with compilation options");
-  if List.mem !command [Check; Emit_core] && (!weak_head || !fuel <> None) then
-    raise (Usage_error "--weak-head and --fuel apply only to run mode");
+  if !command <> Run && !weak_head then
+    raise (Usage_error "--weak-head applies only to run mode");
+  if List.mem !command [Check; Emit_core] && !fuel <> None then
+    raise (Usage_error "--fuel applies only to run or native mode");
   { command = !command; filename; fuel = !fuel; expansion_fuel = !expansion_fuel;
     source_byte_limit = !source_byte_limit; parser_node_limit = !parser_node_limit;
     parser_depth_limit = !parser_depth_limit;
@@ -458,6 +520,38 @@ let () =
          ~trace_expansion:options.trace_expansion
          ~legacy_forms_enabled:options.legacy_forms_enabled ~emit_core:true
          ~evaluate:false options.filename
+     | Emit_c output_path -> run ?fuel:options.fuel
+         ?expansion_fuel:options.expansion_fuel
+         ?source_byte_limit:options.source_byte_limit
+         ?parser_node_limit:options.parser_node_limit
+         ?parser_depth_limit:options.parser_depth_limit
+         ?lexical_resolution_limit:options.lexical_resolution_limit
+         ?expansion_created_node_limit:options.expansion_created_node_limit
+         ?module_visit_limit:options.module_visit_limit
+         ?substitution_limit:options.substitution_limit
+         ?generated_node_limit:options.generated_node_limit
+         ?output_byte_limit:options.output_byte_limit
+         ?checker_work_limit:options.checker_work_limit
+         ?normalization_work_limit:options.normalization_work_limit
+         ~trace_expansion:options.trace_expansion
+         ~legacy_forms_enabled:options.legacy_forms_enabled
+         ~native_output:(Emit_c output_path) ~evaluate:false options.filename
+     | Build_exe executable_path -> run ?fuel:options.fuel
+         ?expansion_fuel:options.expansion_fuel
+         ?source_byte_limit:options.source_byte_limit
+         ?parser_node_limit:options.parser_node_limit
+         ?parser_depth_limit:options.parser_depth_limit
+         ?lexical_resolution_limit:options.lexical_resolution_limit
+         ?expansion_created_node_limit:options.expansion_created_node_limit
+         ?module_visit_limit:options.module_visit_limit
+         ?substitution_limit:options.substitution_limit
+         ?generated_node_limit:options.generated_node_limit
+         ?output_byte_limit:options.output_byte_limit
+         ?checker_work_limit:options.checker_work_limit
+         ?normalization_work_limit:options.normalization_work_limit
+         ~trace_expansion:options.trace_expansion
+         ~legacy_forms_enabled:options.legacy_forms_enabled
+         ~native_output:(Build_executable executable_path) ~evaluate:false options.filename
      | Run -> run ?fuel:options.fuel ?expansion_fuel:options.expansion_fuel
          ?source_byte_limit:options.source_byte_limit
          ?parser_node_limit:options.parser_node_limit
@@ -521,4 +615,5 @@ let () =
       emit_error ~code:"E_TYPE" (Source_origin.string_of_origin origin ^ ": " ^ message);
       exit 1
   | Calculus.Error message -> emit_error ~code:"E_TYPE" message; exit 1
+  | Native_c.Unsupported message -> emit_error ~code:"E_BACKEND" message; exit 1
   | Failure message -> emit_error ~code:"E_COMPILE" message; exit 1
