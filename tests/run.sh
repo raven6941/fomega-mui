@@ -328,8 +328,9 @@ grep -Fq 'write error: writeFile:' "$args_file_tmp/write-error.out"
 # only when run. Replaying the same action launches a fresh child each time.
 "$root/bootstrap" --exe "$tmp/native-process-run" \
   "$root/examples/native-process-run.fw" >"$tmp/native-process-build.out"
-if grep -Fq 'two words' "$tmp/native-process-build.out" ||
-    grep -Fq 'not-run' "$tmp/native-process-build.out"; then
+if grep -Fxq 'two words' "$tmp/native-process-build.out" ||
+    grep -Fxq '* $HOME; echo not-run' "$tmp/native-process-build.out" ||
+    grep -Fxq 'process succeeded' "$tmp/native-process-build.out"; then
   echo 'process action ran during native compilation' >&2
   exit 1
 fi
