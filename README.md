@@ -194,36 +194,29 @@ setup action.
 
 ## Next research steps
 
-The current executable is the OCaml seed, not yet the complete language vision.
-It includes typed self-representation and a weak-head evaluator slice. The
-source/scope tranche (#64) is complete: lexical identities, per-node origins,
-expansion traces, transitive-import checks, and repeated fresh-name behavior
-have regressions. These mechanisms still use the host implementation and are
-not a proof of semantic preservation. Work package #65 is complete. Work
-package #67 is active: `syntax-object/v1` checks typed operands in caller
-contexts and supports one scoped binding descriptor. CI composes independent
-`let-one` and polymorphic `unless` libraries in both nesting orders and checks
-Church List/Pair results. The standard `let`, `if`, and `when` forms are also
-available as v1 library declarations; a CI demo disables their old adapters
-and checks their nested composition through the same typed registry. These
-handlers can import the checked representation seed as
-`builtin:typed-exp/v1`; its constructor/eliminator API and host-generated seed
-boundary are described in
-[`docs/object-language-syntax-modules.md`](docs/object-language-syntax-modules.md).
-Caller/helper collisions and paired user/standard operand diagnostics are now
-covered. The bridge still uses host descriptor parsing, binder resolution,
-reference expansion for ordinary v1 forms, and generated seed terms.
-[`generated-only-bool.fw`](examples/modules/generated-only-bool.fw) and its
-nested/function-application partners exercise reference-free Boolean
-execution. Non-Boolean generated results remain encoded weak-head `Exp`
-observations; source-authored migration and the remaining trusted-boundary work
-are open. See the issue-linked acceptance matrix in
-[plan.md](plan.md).
-The larger plan still calls for artifact-level reproduction, broader Figure
-3.12 and Theorem 3.5.1 coverage, GADT-like declarations, self-hosted
-expansion/elaboration, and experiments on open syntax and type-directed
-transformations. See [plan.md](plan.md) for the current gate and decision
-criteria.
+The current program is an OCaml compiler front end plus an interpreter: it
+checks and elaborates source to Fωμi core, then evaluates that core in OCaml. It
+does not yet generate machine code. The previous research gates A–H are complete
+for their bounded acceptance criteria, including typed self-representation,
+library-authored expression extensions, and a query/binding DSL. The limits of
+those results remain documented in [plan.md](plan.md) and
+[`docs/trusted-boundary.md`](docs/trusted-boundary.md).
+
+The next project goal, tracked in GitHub
+[issue #141](https://github.com/raven6941/fomega-mui/issues/141), is a native
+compiler, followed by self-hosting. The proposed first backend emits portable C
+and invokes the host C toolchain to
+produce a native executable. Before that implementation, specify runtime
+evaluation order and effects, the closure/primitive ABI, memory policy, and the
+`IO`/file/process libraries the compiler will need. See the staged roadmap in
+[`docs/native-compiler-roadmap.md`](docs/native-compiler-roadmap.md). Self-hosting
+is explicitly gated on a usable native runtime and basic libraries; it is not a
+substitute for checking the bootstrapped compiler.
+
+The first semantics experiment is `Runtime_evaluator`: an explicit,
+fuel-bounded left-to-right call-by-value reference evaluator. It is tested
+separately and is not wired into the CLI or used as a native backend; the
+existing full and weak-head modes keep their current behavior.
 
 `make test` also runs an independent nameless binding oracle; it cross-checks
 root term beta, type beta under an open term body, and unfold-of-fold reductions
