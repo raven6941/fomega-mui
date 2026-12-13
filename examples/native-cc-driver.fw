@@ -1,0 +1,113 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/process-lib.fw")
+
+  (type DriverArgs *
+    (forall (R *)
+      (-> R
+        (-> (-> String R)
+          (-> (-> String (-> String R))
+            (-> R R))))))
+
+  (def noArgs DriverArgs
+    (tlam (R *)
+      (lam (empty R)
+        (lam (one (-> String R))
+          (lam (two (-> String (-> String R)))
+            (lam (many R) empty))))))
+
+  (def oneArg (-> String DriverArgs)
+    (lam (first String)
+      (tlam (R *)
+        (lam (empty R)
+          (lam (one (-> String R))
+            (lam (two (-> String (-> String R)))
+              (lam (many R) (app one first))))))))
+
+  (def twoArgs (-> String (-> String DriverArgs))
+    (lam (first String)
+      (lam (second String)
+        (tlam (R *)
+          (lam (empty R)
+            (lam (one (-> String R))
+              (lam (two (-> String (-> String R)))
+                (lam (many R) (app (app two first) second)))))))))
+
+  (def manyArgs DriverArgs
+    (tlam (R *)
+      (lam (empty R)
+        (lam (one (-> String R))
+          (lam (two (-> String (-> String R)))
+            (lam (many R) many))))))
+
+  (def prependArg (-> String (-> DriverArgs DriverArgs))
+    (lam (head String)
+      (lam (tail DriverArgs)
+        (tlam (R *)
+          (lam (empty R)
+            (lam (one (-> String R))
+              (lam (two (-> String (-> String R)))
+                (lam (many R)
+                  (app
+                    (app
+                      (app
+                        (app (tapp tail R) (app one head))
+                        (lam (previous String) (app (app two head) previous)))
+                      (lam (first String)
+                        (lam (second String) many)))
+                    many)))))))))
+
+  (def classifyArgs (-> Args DriverArgs)
+    (lam (arguments Args)
+      (app (app (tapp arguments DriverArgs) prependArg) noArgs)))
+
+  (def compilerArgs (-> String (-> String Args))
+    (lam (sourcePath String)
+      (lam (outputPath String)
+        (app (app argsCons "-std=c11")
+          (app (app argsCons "-O2")
+            (app (app argsCons "-o")
+              (app (app argsCons outputPath)
+                (app (app argsCons sourcePath) argsNil))))))))
+
+  (def compileC (-> String (-> String (tapp IO Unit)))
+    (lam (sourcePath String)
+      (lam (outputPath String)
+        (app
+          (app (tapp (tapp bind ProcessResult) Unit)
+            (app (app runProcess "cc")
+              (app (app compilerArgs sourcePath) outputPath)))
+          (lam (result ProcessResult)
+            (app
+              (app (tapp result (tapp IO Unit))
+                (lam (error Error)
+                  (app writeLine (app (app appendString "cc failed: ") error))))
+                (lam (ignored Unit) (app writeLine "compiled"))))))))
+
+  (def handleArgs (-> Args (tapp IO Unit))
+    (lam (arguments Args)
+      (app
+        (app
+          (app
+            (app (tapp (app classifyArgs arguments) (tapp IO Unit))
+              (app writeLine "usage: native-cc-driver SOURCE.c OUTPUT"))
+            (lam (sourcePath String)
+              (app writeLine "usage: provide source and output paths")))
+          (lam (sourcePath String)
+            (lam (outputPath String) (app (app compileC sourcePath) outputPath))))
+        (app writeLine "usage: expected exactly two paths"))))
+
+  (def reportArgs (-> ArgsResult (tapp IO Unit))
+    (lam (result ArgsResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error)
+            (app writeLine (app (app appendString "argument error: ") error))))
+          handleArgs)))
+
+  (def readArguments (tapp IO Unit)
+    (app
+      (app (tapp (tapp bind ArgsResult) Unit) getArgs)
+      reportArgs))
+
+  (main readArguments))

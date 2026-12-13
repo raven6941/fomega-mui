@@ -1,0 +1,29 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/process-lib.fw")
+
+  (def processArgs Args
+    (app (app argsCons "%s\n")
+      (app (app argsCons "two words")
+        (app (app argsCons "* $HOME; echo not-run") argsNil))))
+
+  (def reportProcess (-> ProcessResult (tapp IO Unit))
+    (lam (result ProcessResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error)
+            (app writeLine (app (app appendString "process error: ") error))))
+          (lam (ignored Unit) (app writeLine "process succeeded")))))
+
+  (def runOnce (tapp IO Unit)
+    (app
+      (app (tapp (tapp bind ProcessResult) Unit)
+        (app (app runProcess "/usr/bin/printf") processArgs))
+      reportProcess))
+
+  (def processAction (tapp IO Unit)
+    (app
+      (app (tapp (tapp bind Unit) Unit) runOnce)
+      (lam (ignored Unit) runOnce)))
+
+  (main processAction))

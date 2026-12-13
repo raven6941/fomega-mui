@@ -1,0 +1,19 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/process-lib.fw")
+
+  (def reportProcess (-> ProcessResult (tapp IO Unit))
+    (lam (result ProcessResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error)
+            (app writeLine (app (app appendString "process error: ") error))))
+          (lam (ignored Unit) (app writeLine "unexpected process success")))))
+
+  (def processAction (tapp IO Unit)
+    (app
+      (app (tapp (tapp bind ProcessResult) Unit)
+        (app (app runProcess "/fomega-no-such-process") argsNil))
+      reportProcess))
+
+  (main processAction))

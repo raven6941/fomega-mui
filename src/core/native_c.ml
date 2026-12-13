@@ -31,16 +31,23 @@ let find_depth name names =
   loop 0 names
 
 let c_prelude fuel =
-  Printf.sprintf {|#include <stddef.h>
+  Printf.sprintf {|#define _POSIX_C_SOURCE 200809L
+#include <stddef.h>
 #include <stdint.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 typedef struct Value Value;
 typedef struct Env Env;
 typedef Value *(*Code)(Env *, Value *);
+extern char **environ;
 static Value *runtime_string_after_type_code(Env *, Value *);
 static Value *result_after_type_code(Env *, Value *);
 static Value *list_after_type_code(Env *, Value *);
@@ -54,6 +61,7 @@ struct Env { Value *value; Env *parent; };
 static uint64_t remaining_fuel = UINT64_C(%Ld);
 static unsigned int active_calls = 0;
 static int string_collection_overflow = 0;
+static int process_argument_list_overflow = 0;
 static int runtime_argc = 0;
 static char **runtime_argv = NULL;
 #define FOMEGA_MAX_CALL_DEPTH 1024
@@ -553,6 +561,272 @@ static Value *write_file_result(Value *path_value, Value *contents_value) {
   if (failed) return filesystem_error("writeFile", strerror(saved_errno));
   return make_result(1, make_unit());
 }
+static int exec_without_shell(const char *program, char *const arguments[]) {
+  if (strchr(program, '/') != NULL) return execve(program, arguments, environ);
+  const char *search_path = getenv("PATH");
+  if (search_path == NULL) search_path = "/bin:/usr/bin";
+  size_t program_length = strlen(program);
+  int denied = 0;
+  const char *directory = search_path;
+  for (;;) {
+    const char *separator = strchr(directory, ':');
+    size_t directory_length = separator == NULL
+      ? strlen(directory) : (size_t)(separator - directory);
+    size_t separator_length = directory_length == 0 ? 0 : 1;
+    if (directory_length > 1048576 ||
+        separator_length > 1048576 - directory_length ||
+        program_length > 1048576 - directory_length - separator_length) {
+      errno = ENAMETOOLONG; return -1;
+    }
+    size_t candidate_length = program_length + directory_length + separator_length;
+    char *candidate = (char *)malloc(candidate_length + 1);
+    if (candidate == NULL) { errno = ENOMEM; return -1; }
+    if (directory_length == 0) {
+      memcpy(candidate, program, program_length);
+    } else {
+      memcpy(candidate, directory, directory_length);
+      candidate[directory_length] = '/';
+      memcpy(candidate + directory_length + 1, program, program_length);
+    }
+    candidate[candidate_length] = '\0';
+    (void)execve(candidate, arguments, environ);
+    int saved_errno = errno;
+    free(candidate);
+    if (saved_errno == EACCES) denied = 1;
+    else if (saved_errno != ENOENT && saved_errno != ENOTDIR) {
+      errno = saved_errno; return -1;
+    }
+    if (separator == NULL) break;
+    directory = separator + 1;
+  }
+  errno = denied ? EACCES : ENOENT;
+  return -1;
+}
+static Value *process_args_after_head_code(Env *environment, Value *tail) {
+  if (tail == NULL || tail->value_kind != VALUE_LIST)
+    fail("invalid process argument-list accumulator");
+  if (tail->byte_count >= 4096) {
+    process_argument_list_overflow = 1;
+    return tail;
+  }
+  return make_list_node(env_at(environment, 0), tail);
+}
+static Value *process_args_cons_code(Env *environment, Value *head) {
+  (void)environment;
+  return make_closure(process_args_after_head_code,
+    env_cons(head, NULL), 0);
+}
+static Value *collect_process_args(Value *arguments) {
+  process_argument_list_overflow = 0;
+  if (arguments != NULL && arguments->value_kind == VALUE_LIST) {
+    if (arguments->byte_count > 4096) process_argument_list_overflow = 1;
+    return arguments;
+  }
+  Value *after_type = apply(arguments, NULL, 1);
+  Value *after_cons = apply(after_type,
+    make_closure(process_args_cons_code, NULL, 0), 0);
+  return apply(after_cons, make_list_nil(), 0);
+}
+static char *process_string_to_c(Value *value, size_t maximum_bytes,
+    const char *large_message, const char *utf8_message,
+    const char *nul_message, const char **error) {
+  size_t length = 0;
+  int too_large = 0;
+  unsigned char *bytes = collect_string_bytes(value, &length, &too_large);
+  if (too_large || length > maximum_bytes) {
+    *error = large_message; return NULL;
+  }
+  if (!valid_utf8_bytes(bytes, length)) {
+    *error = utf8_message; return NULL;
+  }
+  if (memchr(bytes, 0, length) != NULL) {
+    *error = nul_message; return NULL;
+  }
+  char *result = (char *)malloc(length + 1);
+  if (result == NULL) fail("out of memory");
+  if (length != 0) memcpy(result, bytes, length);
+  result[length] = '\0';
+  return result;
+}
+static int wait_for_process(pid_t child, int *status) {
+  for (;;) {
+    pid_t waited = waitpid(child, status, 0);
+    if (waited == child) return 0;
+    if (waited < 0 && errno == EINTR) continue;
+    return -1;
+  }
+}
+static Value *process_errno_result(const char *message, int error_number) {
+  char detail[160];
+  int length = snprintf(detail, sizeof(detail), "%%s (errno %%d)",
+    message, error_number);
+  if (length < 0) fail("could not format process error");
+  size_t used = (size_t)length;
+  if (used >= sizeof(detail)) used = sizeof(detail) - 1;
+  return filesystem_error("runProcess", detail);
+}
+static Value *run_process_result(Value *program_value, Value *arguments_value) {
+  const char *input_error = NULL;
+  char *program = process_string_to_c(program_value, 1048576,
+    "executable path exceeds 1 MiB", "executable path is not valid UTF-8",
+    "executable path contains NUL byte", &input_error);
+  if (program == NULL) return filesystem_error("runProcess", input_error);
+  if (program[0] == '\0') {
+    free(program); return filesystem_error("runProcess", "executable path is empty");
+  }
+  Value *argument_list = collect_process_args(arguments_value);
+  if (process_argument_list_overflow) {
+    free(program); return filesystem_error("runProcess", "argument count exceeds 4096");
+  }
+  size_t argument_count = argument_list->byte_count;
+  char **arguments = (char **)calloc(argument_count + 2, sizeof(char *));
+  if (arguments == NULL) fail("out of memory");
+  arguments[0] = program;
+  size_t total_bytes = 0;
+  Value *node = argument_list;
+  size_t converted = 0;
+  while (node != NULL && node->marker == 1) {
+    if (node->value_kind != VALUE_LIST || converted >= argument_count) {
+      for (size_t i = 0; i <= converted; ++i) free(arguments[i]);
+      free(arguments); return filesystem_error("runProcess", "invalid Args list");
+    }
+    char *argument = process_string_to_c(node->head, 65536,
+      "an argument exceeds 65536 bytes", "an argument is not valid UTF-8",
+      "an argument contains NUL byte", &input_error);
+    if (argument == NULL) {
+      for (size_t i = 0; i <= converted; ++i) free(arguments[i]);
+      free(arguments); return filesystem_error("runProcess", input_error);
+    }
+    size_t length = strlen(argument);
+    if (length > 1048576 - total_bytes) {
+      free(argument);
+      for (size_t i = 0; i <= converted; ++i) free(arguments[i]);
+      free(arguments); return filesystem_error("runProcess", "arguments exceed 1 MiB total");
+    }
+    total_bytes += length;
+    arguments[converted + 1] = argument;
+    ++converted;
+    node = node->next;
+  }
+  if (node == NULL || node->value_kind != VALUE_LIST || node->marker != 0 ||
+      converted != argument_count) {
+    for (size_t i = 0; i <= converted; ++i) free(arguments[i]);
+    free(arguments); return filesystem_error("runProcess", "invalid Args list");
+  }
+
+  int status_pipe[2];
+  if (pipe(status_pipe) != 0) {
+    int saved_errno = errno;
+    for (size_t i = 0; i <= converted; ++i) free(arguments[i]);
+    free(arguments); return process_errno_result("could not create launch-status pipe", saved_errno);
+  }
+  int descriptor_flags = fcntl(status_pipe[1], F_GETFD);
+  if (descriptor_flags < 0 ||
+      fcntl(status_pipe[1], F_SETFD, descriptor_flags | FD_CLOEXEC) < 0) {
+    int saved_errno = errno;
+    close(status_pipe[0]); close(status_pipe[1]);
+    for (size_t i = 0; i <= converted; ++i) free(arguments[i]);
+    free(arguments); return process_errno_result("could not configure launch-status pipe", saved_errno);
+  }
+  pid_t child = fork();
+  if (child < 0) {
+    int saved_errno = errno;
+    close(status_pipe[0]); close(status_pipe[1]);
+    for (size_t i = 0; i <= converted; ++i) free(arguments[i]);
+    free(arguments); return process_errno_result("could not start process", saved_errno);
+  }
+  if (child == 0) {
+    close(status_pipe[0]);
+    exec_without_shell(program, arguments);
+    int child_errno = errno;
+    const unsigned char *bytes = (const unsigned char *)&child_errno;
+    size_t written = 0;
+    while (written < sizeof(child_errno)) {
+      ssize_t count = write(status_pipe[1], bytes + written, sizeof(child_errno) - written);
+      if (count > 0) written += (size_t)count;
+      else if (count < 0 && errno == EINTR) continue;
+      else break;
+    }
+    _exit(127);
+  }
+  close(status_pipe[1]);
+  int child_errno = 0;
+  size_t received = 0;
+  int pipe_error = 0;
+  while (received < sizeof(child_errno)) {
+    ssize_t count = read(status_pipe[0],
+      ((unsigned char *)&child_errno) + received, sizeof(child_errno) - received);
+    if (count > 0) received += (size_t)count;
+    else if (count == 0) break;
+    else if (errno == EINTR) continue;
+    else { pipe_error = errno; break; }
+  }
+  close(status_pipe[0]);
+  if (pipe_error != 0 || (received != 0 && received != sizeof(child_errno))) {
+    (void)kill(child, SIGKILL);
+    int ignored_status = 0;
+    (void)wait_for_process(child, &ignored_status);
+    for (size_t i = 0; i <= converted; ++i) free(arguments[i]);
+    free(arguments);
+    return process_errno_result("could not read launch status",
+      pipe_error != 0 ? pipe_error : EIO);
+  }
+  if (received == sizeof(child_errno)) {
+    int ignored_status = 0;
+    (void)wait_for_process(child, &ignored_status);
+    for (size_t i = 0; i <= converted; ++i) free(arguments[i]);
+    free(arguments);
+    return process_errno_result("could not execute program", child_errno);
+  }
+  int status = 0;
+  if (wait_for_process(child, &status) != 0) {
+    int saved_errno = errno;
+    for (size_t i = 0; i <= converted; ++i) free(arguments[i]);
+    free(arguments); return process_errno_result("could not wait for process", saved_errno);
+  }
+  for (size_t i = 0; i <= converted; ++i) free(arguments[i]);
+  free(arguments);
+  if (WIFEXITED(status)) {
+    if (WEXITSTATUS(status) == 0) return make_result(1, make_unit());
+    char detail[96];
+    int length = snprintf(detail, sizeof(detail), "process exited with status %%d",
+      WEXITSTATUS(status));
+    if (length < 0) fail("could not format process status");
+    size_t used = (size_t)length;
+    if (used >= sizeof(detail)) used = sizeof(detail) - 1;
+    return filesystem_error("runProcess", detail);
+  }
+  if (WIFSIGNALED(status)) {
+    char detail[96];
+    int length = snprintf(detail, sizeof(detail), "process terminated by signal %%d",
+      WTERMSIG(status));
+    if (length < 0) fail("could not format process status");
+    size_t used = (size_t)length;
+    if (used >= sizeof(detail)) used = sizeof(detail) - 1;
+    return filesystem_error("runProcess", detail);
+  }
+  return filesystem_error("runProcess", "process ended with an unknown status");
+}
+static Value *runtime_process_action_code(Env *environment, Value *continuation) {
+  Value *arguments = env_at(environment, 0);
+  Value *program = env_at(environment, 1);
+  return apply(continuation, run_process_result(program, arguments), 0);
+}
+static Value *runtime_process_io_type_code(Env *environment, Value *argument) {
+  (void)argument;
+  return make_closure(runtime_process_action_code, environment, 0);
+}
+static Value *runtime_process_args_code(Env *environment, Value *arguments) {
+  return make_closure(runtime_process_io_type_code,
+    env_cons(arguments, environment), 1);
+}
+static Value *runtime_process_program_code(Env *environment, Value *program) {
+  (void)environment;
+  return make_closure(runtime_process_args_code, env_cons(program, NULL), 0);
+}
+static Value *runtime_run_process(void) {
+  return make_closure(runtime_process_program_code, NULL, 0);
+}
 static Value *runtime_io_string_action_code(Env *environment, Value *continuation) {
   Value *value = env_at(environment, 0);
   size_t byte_count = 0;
@@ -644,6 +918,8 @@ let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
                        Printf.sprintf "  Value *%s = runtime_write_file();\n" value
                    | Some "args.utf8-list/v1" ->
                        Printf.sprintf "  Value *%s = runtime_get_args();\n" value
+                   | Some "process.direct/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_run_process();\n" value
                    | Some symbol -> raise (Unsupported ("unknown runtime symbol " ^ symbol))
                    | None -> raise (Unsupported ("free variable " ^ name))))), value
     | App (function_term, argument_term) ->

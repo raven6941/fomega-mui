@@ -9,6 +9,21 @@
         (-> ArgsResult ArgsResult))))
   (type ArgsResult * (tapp (tapp Result Error) Args))
 
+  (def argsNil Args
+    (tlam (R *)
+      (lam (onCons (-> String (-> R R)))
+        (lam (onNil R) onNil))))
+
+  (def argsCons (-> String (-> Args Args))
+    (lam (head String)
+      (lam (tail Args)
+        (tlam (R *)
+          (lam (onCons (-> String (-> R R)))
+            (lam (onNil R)
+              (app
+                (app onCons head)
+                (app (app (tapp tail R) onCons) onNil))))))))
+
   (import "builtin:args/v1")
 
   (main emptyString))

@@ -324,6 +324,51 @@ mkdir "$args_file_tmp/blocked-output"
   input.txt blocked-output >write-error.out)
 grep -Fq 'write error: writeFile:' "$args_file_tmp/write-error.out"
 
+# Process actions keep argv boundaries, never pass through a shell, and start
+# only when run. Replaying the same action launches a fresh child each time.
+"$root/bootstrap" --exe "$tmp/native-process-run" \
+  "$root/examples/native-process-run.fw" >"$tmp/native-process-build.out"
+if grep -Fq 'two words' "$tmp/native-process-build.out" ||
+    grep -Fq 'not-run' "$tmp/native-process-build.out"; then
+  echo 'process action ran during native compilation' >&2
+  exit 1
+fi
+"$tmp/native-process-run" >"$tmp/native-process.out"
+printf 'two words\n* $HOME; echo not-run\nprocess succeeded\ntwo words\n* $HOME; echo not-run\nprocess succeeded\n' \
+  >"$tmp/native-process-expected.out"
+cmp "$tmp/native-process-expected.out" "$tmp/native-process.out"
+"$root/bootstrap" --exe "$tmp/native-process-failure" \
+  "$root/examples/native-process-failure.fw" >"$tmp/native-process-failure-build.out"
+"$tmp/native-process-failure" >"$tmp/native-process-failure.out"
+grep -Fxq 'process error: runProcess: process exited with status 1' \
+  "$tmp/native-process-failure.out"
+"$root/bootstrap" --exe "$tmp/native-process-missing" \
+  "$root/examples/native-process-missing.fw" >"$tmp/native-process-missing-build.out"
+"$tmp/native-process-missing" >"$tmp/native-process-missing.out"
+grep -Fxq 'process error: runProcess: could not execute program (errno 2)' \
+  "$tmp/native-process-missing.out"
+if "$root/bootstrap" --run "$root/examples/native-process-run.fw" \
+    >"$tmp/native-process-run.out" 2>"$tmp/native-process-run.err"; then
+  echo 'interpreter unexpectedly executed the native process primitive' >&2
+  exit 1
+fi
+grep -Fq 'runtime primitives require native execution' \
+  "$tmp/native-process-run.err"
+
+# A public object-language wrapper can invoke the configured C compiler and
+# produce a runnable native executable from two command-line paths.
+"$root/bootstrap" --exe "$tmp/native-cc-driver" \
+  "$root/examples/native-cc-driver.fw" >"$tmp/native-cc-driver-build.out"
+cat >"$tmp/native-cc-input.c" <<'EOF'
+#include <stdio.h>
+int main(void) { puts("built by fomega driver"); return 0; }
+EOF
+"$tmp/native-cc-driver" "$tmp/native-cc-input.c" "$tmp/native-cc-output" \
+  >"$tmp/native-cc-driver.out"
+grep -Fxq 'compiled' "$tmp/native-cc-driver.out"
+"$tmp/native-cc-output" >"$tmp/native-cc-output.out"
+grep -Fxq 'built by fomega driver' "$tmp/native-cc-output.out"
+
 # Parsed spans must survive lexical resolution, syntax expansion, and type
 # checking, selecting the failing node and retaining its expansion frames.
 cat >"$tmp/located-error.fw" <<'EOF'

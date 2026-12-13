@@ -202,7 +202,7 @@ implement that list eliminator, validate UTF-8, preserve embedded NUL, and
 have a 1 MiB limit. `console-lib.fw` composes `writeLine` from library IO and
 `writeString`.
 
-The file API slice adds `result-lib.fw` and the separately versioned
+Issue #149's file API slice added `result-lib.fw` and the separately versioned
 `builtin:filesystem/v1`. `file-lib.fw` provides deferred
 `readFile : String -> IO (Result Error String)` and
 `writeFile : String -> String -> IO (Result Error Unit)`. `Error` is a
@@ -210,20 +210,30 @@ The file API slice adds `result-lib.fw` and the separately versioned
 bounded UTF-8 text operations with relative paths resolved from the process
 working directory. Writes truncate and may leave partial data on failure. CI
 checks read replay, file copying, read/write errors, invalid UTF-8, and the
-1 MiB limit. Command-line arguments, line input, binary files, path
-manipulation, process APIs, and the compiler-driver example remain pending.
-Track the file slice in
-[issue #149](https://github.com/raven6941/fomega-mui/issues/149).
+1 MiB limit. Line input, binary files, and path manipulation remain future
+library work.
 
 Issue #151 adds `args-lib.fw` and `builtin:args/v1`. Its deferred
 `getArgs : IO (Result Error Args)` action excludes argv[0] and returns a
 library-defined Church list of UTF-8 strings. The runtime rejects invalid
 UTF-8, more than 4,096 arguments, a single argument over 65,536 bytes, or more
 than 1 MiB of argument text with a typed `Err`. A library-authored file-copy
-CLI demonstrates ordinary argument and file API composition. Line input,
-binary files, path manipulation, direct process execution, and invoking the
-host C toolchain from a program remain for #152 and later work; the compiler
-driver and self-hosting are still later gates.
+CLI demonstrates ordinary argument and file API composition.
+
+Issue #152 adds `process-lib.fw` and `builtin:process/v1`, with
+`runProcess : String -> Args -> IO (Result Error Unit)`. It uses direct
+`execve` calls with explicit argv and PATH lookup, never shell fallback. The
+child inherits environment, standard streams, and working directory. Exit
+zero returns `Ok`; nonzero status, signal termination, and launch or wait
+errors return `Err`. It uses the argument API's bounds and limits executable
+paths to 1 MiB. Process actions are deferred and replay starts a fresh child.
+There is no timeout, sandbox, process-tree control, privilege reduction, or
+output capture. The issue's `native-cc-driver.fw` example exercises the
+object-language argument, process, and result libraries to run `cc` on a C
+source file and produce a runnable executable. This is a toolchain invocation
+demo, not yet the Fωμi compiler driver; line input, binary files, and path
+manipulation remain future library work, and self-hosting remains a later
+gate.
 
 **Exit:** a clean checkout builds and runs the examples without OCaml-specific
 library access from object-language code; runtime symbols and types are
