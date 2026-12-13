@@ -2,7 +2,7 @@
 
 ## Current execution gate
 
-The active implementation order is tracked in GitHub issue [#62](https://github.com/raven6941/fomega-mui/issues/62). It supersedes the feature-by-feature milestone order below where they differ. A–G (#63–#69) are complete for their stated gates. H (#70) is now active. Do not treat additional demos or green CI for an out-of-order feature as completion of a capability gate.
+The active implementation order is tracked in GitHub issue [#62](https://github.com/raven6941/fomega-mui/issues/62). It supersedes the feature-by-feature milestone order below where they differ. A–H (#63–#70) are complete for their stated gates. Follow-on declaration-protocol work is specified in [the declaration experiment](docs/declaration-extension-experiment.md); repository layout is tracked separately in [issue #138](https://github.com/raven6941/fomega-mui/issues/138). Do not count either as a kernel primitive or as a completed feature.
 
 ## The top-level question
 
@@ -642,7 +642,7 @@ composes predicate selection with projection. Its consumer checks a filtered
 and mapped Boolean list through the ordinary `caseList` eliminator; CI bounds
 evaluation and asserts the result. This is a small runtime DSL authored as a
 module, not a syntax extension.
-The first H client is now drafted in
+The first H client merged in PR #137 (`3c11c12`):
 [`examples/modules/query-binding-client.fw`](examples/modules/query-binding-client.fw).
 It composes the public `pipeline/run` handler with `let-one`, imports the
 existing query runtime, uses a module-local `Predicate` alias and polymorphic
@@ -650,8 +650,21 @@ existing query runtime, uses a module-local `Predicate` alias and polymorphic
 `List Bool`. Its malformed predicate companion checks a source-located type
 error. The handler uses only the published `typedApplyExp` API; no compiler
 source has changed. [`docs/library-query-binding-demo.md`](docs/library-query-binding-demo.md)
-records the boundary and commands. This is still pending full-suite/hosted CI
-acceptance; the declaration experiment and self-hosting decision remain.
+records the boundary and commands. Focused checks, full local `make test`, and
+both hosted CI workflows passed (push 19m49s; PR 16m23s). The declaration
+extension experiment is recorded in
+[`docs/declaration-extension-experiment.md`](docs/declaration-extension-experiment.md):
+the current expression API cannot return scoped module declarations, and the
+minimal missing protocol is specified without adding a host-owned per-type
+lowering. PR #137's object-language `pipeline-run-exp` is the bounded
+self-hosting experiment: it constructs a typed application over `Exp` through
+`typedApplyExp`; the compiler checks it against the explicit core expansion,
+and the CLI run observes the encoded List result. This reproduces one
+expression-expansion stage, not the parser or module loader. The decision is
+to keep those host stages in place until the public declaration/scope protocol
+has a design and source-origin contract. H's demo, declaration, and
+self-hosting decision gates are complete; the limits are recorded in the
+experiment document.
 New module demos
 [`maybe-lib.fw`](examples/modules/maybe-lib.fw) and its `some`/`none` consumers
 define the recursive type operator, constructors, and eliminator as checked
