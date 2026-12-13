@@ -3,7 +3,8 @@ open Syntax
 type definition = { name : string; ty : ty; value : term; definition_source_path : string }
 type type_definition = { type_name : string; kind : kind; body : ty; type_source_path : string }
 type runtime_symbol = { runtime_name : string; runtime_type : ty;
-  runtime_symbol : string; runtime_source_path : string }
+  runtime_symbol : string; runtime_source_path : string;
+  runtime_literal : string option }
 type syntax_definition = {
   syntax_name : string;
   syntax_pattern : expr;
@@ -721,6 +722,7 @@ let rec load_internal stack path source_origins expansion_session =
   let definitions = ref [] in
   let type_definitions = ref [] in
   let runtime_symbols = ref [] in
+  let runtime_v1_imported = ref false in
   let syntax_definitions = ref [] in
   let object_syntax_definitions = ref [] in
   let lexical_binding_forms () =
@@ -824,6 +826,7 @@ let rec load_internal stack path source_origins expansion_session =
         !runtime_symbols with
     | Some existing
       when deduplicate_import && existing.runtime_symbol = symbol.runtime_symbol &&
+        existing.runtime_literal = symbol.runtime_literal &&
         Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
           existing.runtime_type symbol.runtime_type -> ()
     | Some _ -> fail path ("duplicate runtime symbol " ^ symbol.runtime_name)
@@ -959,12 +962,126 @@ let rec load_internal stack path source_origins expansion_session =
         make_definition "sizeExp" Typed_exp.size_exp ];
   in
   let import_runtime_v1 () =
+    let runtime_source_path = "<builtin:runtime/v1>" in
+    let byte_type = expand_type !type_definitions (TVar "Byte") in
+    let expected_byte_type = Forall ("ByteR", Star,
+      Arrow (Arrow (TVar "ByteR", TVar "ByteR"),
+        Arrow (TVar "ByteR", TVar "ByteR"))) in
+    if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
+        byte_type expected_byte_type) then
+      fail path "builtin:runtime/v1 requires `Byte` to use the Church natural encoding";
+    let string_type = expand_type !type_definitions (TVar "String") in
+    let expected_string_type = Forall ("StringR", Star,
+      Arrow (Arrow (byte_type,
+          Arrow (TVar "StringR", TVar "StringR")),
+        Arrow (TVar "StringR", TVar "StringR"))) in
+    if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
+        string_type expected_string_type) then
+      fail path "builtin:runtime/v1 requires `String` to use the Church list-of-Byte encoding";
     let declared_type = Arrow (TVar "Bool", TApp (TVar "IO", TVar "Unit"))
       |> expand_type !type_definitions in
     add_runtime_symbol ~deduplicate_import:true {
       runtime_name = "writeBool"; runtime_type = declared_type;
-      runtime_symbol = "stdout.bool/v1"; runtime_source_path = "<builtin:runtime/v1>";
+      runtime_symbol = "stdout.bool/v1"; runtime_source_path;
+      runtime_literal = None;
+    };
+    runtime_v1_imported := true;
+    let write_string_type = Arrow (TVar "String",
+      TApp (TVar "IO", TVar "Unit")) |> expand_type !type_definitions in
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "writeString"; runtime_type = write_string_type;
+      runtime_symbol = "stdout.utf8/v1"; runtime_source_path;
+      runtime_literal = None;
     }
+  in
+  let next_runtime_string = ref 0 in
+  let max_string_literal_bytes = 1_048_576 in
+  let literal_failure expression message =
+    match Source_origin.find_expr source_origins expression with
+    | Some origin -> raise (Calculus.Located_error (origin, message))
+    | None -> fail path message
+  in
+  let valid_utf8 value =
+    let length = String.length value in
+    let byte index = Char.code value.[index] in
+    let continuation index = index < length && byte index land 0xc0 = 0x80 in
+    let between index low high = index < length &&
+      byte index >= low && byte index <= high in
+    let rec scan index =
+      if index = length then true
+      else
+        let first = byte index in
+        if first <= 0x7f then scan (index + 1)
+        else if first >= 0xc2 && first <= 0xdf && continuation (index + 1) then
+          scan (index + 2)
+        else if first = 0xe0 && between (index + 1) 0xa0 0xbf &&
+            continuation (index + 2) then scan (index + 3)
+        else if first >= 0xe1 && first <= 0xec && continuation (index + 1) &&
+            continuation (index + 2) then scan (index + 3)
+        else if first = 0xed && between (index + 1) 0x80 0x9f &&
+            continuation (index + 2) then scan (index + 3)
+        else if first >= 0xee && first <= 0xef && continuation (index + 1) &&
+            continuation (index + 2) then scan (index + 3)
+        else if first = 0xf0 && between (index + 1) 0x90 0xbf &&
+            continuation (index + 2) && continuation (index + 3) then
+          scan (index + 4)
+        else if first >= 0xf1 && first <= 0xf3 && continuation (index + 1) &&
+            continuation (index + 2) && continuation (index + 3) then
+          scan (index + 4)
+        else if first = 0xf4 && between (index + 1) 0x80 0x8f &&
+            continuation (index + 2) && continuation (index + 3) then
+          scan (index + 4)
+        else false
+    in
+    scan 0
+  in
+  let lower_runtime_string_literals expression =
+    let reserved_names = ref [] in
+    let rec reserve = function
+      | EAtom name when not (Parser.is_string_literal name) ->
+          reserved_names := name :: !reserved_names
+      | EVar name -> reserved_names := name :: !reserved_names
+      | EList forms -> List.iter reserve forms
+      | EAtom _ -> ()
+    in
+    reserve expression;
+    let rec lower expression = match expression with
+    | EAtom literal when Parser.is_string_literal literal ->
+        if not !runtime_v1_imported then
+          literal_failure expression "string literals require import of builtin:runtime/v1";
+        let value = try Parser.decode_string_literal literal with Failure message ->
+          literal_failure expression message in
+        if String.length value > max_string_literal_bytes then
+          literal_failure expression
+            (Printf.sprintf "string literal exceeds %d byte limit"
+              max_string_literal_bytes);
+        if not (valid_utf8 value) then
+          literal_failure expression "string literal is not valid UTF-8";
+        let rec fresh_name () =
+          let index = !next_runtime_string in
+          incr next_runtime_string;
+          let name = Printf.sprintf "__fomega_string_%s_%d"
+              (Digest.to_hex (Digest.string path)) index in
+          if List.mem name !reserved_names || List.mem_assoc name !context ||
+             List.exists (fun symbol -> symbol.runtime_name = name) !runtime_symbols
+          then fresh_name () else name
+        in
+        let runtime_name = fresh_name () in
+        add_runtime_symbol {
+          runtime_name;
+          runtime_type = expand_type !type_definitions (TVar "String");
+          runtime_symbol = "literal.utf8/v1";
+          runtime_source_path = path;
+          runtime_literal = Some value;
+        };
+        reserved_names := runtime_name :: !reserved_names;
+        Source_origin.inherit_expr source_origins expression (EAtom runtime_name)
+    | EList forms ->
+        let lowered = EList (List.map lower forms) in
+        Source_origin.inherit_expr source_origins expression lowered
+    | expression -> expression
+    in
+    lower expression
   in
   let rec process_form form =
     if !saw_main then fail path "main must be the final module form";
@@ -978,6 +1095,8 @@ let rec load_internal stack path source_origins expansion_session =
               source_origins expansion_session in
           List.iter (add_type_definition ~deduplicate_import:true) imported.type_definitions;
           List.iter (add_runtime_symbol ~deduplicate_import:true) imported.runtime_symbols;
+          if List.exists (fun symbol -> symbol.runtime_symbol = "stdout.bool/v1")
+              imported.runtime_symbols then runtime_v1_imported := true;
           List.iter (add_definition ~deduplicate_import:true) imported.definitions;
           import_syntax_definitions imported.syntax_definitions;
           import_object_syntax_definitions imported.object_syntax_definitions)
@@ -997,6 +1116,7 @@ let rec load_internal stack path source_origins expansion_session =
               path !syntax_definitions expression with
           | (Failure message | Module_error message) -> fail path message
         in
+        let expression = lower_runtime_string_literals expression in
         let expression = expand_surface_term_types !type_definitions expression in
         let expression = List.fold_left
             (fun expression (term_name, value) ->
@@ -1255,6 +1375,7 @@ let rec load_internal stack path source_origins expansion_session =
               in failwith (prefix ^ message)
         in
         main_expansion_traces := expansion_traces;
+        let expression = lower_runtime_string_literals expression in
         let expression = List.fold_left
             (fun expression (name, value) ->
               substitute_surface_term ~source_origins ~session:expansion_session

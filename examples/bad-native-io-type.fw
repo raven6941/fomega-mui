@@ -1,4 +1,5 @@
 (module
   (import "../src/lib/io-lib.fw")
+  (import "../src/lib/string-lib.fw")
   (import "builtin:runtime/v1")
   (main (app writeBool unit)))

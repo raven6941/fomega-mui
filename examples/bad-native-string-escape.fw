@@ -1,0 +1,3 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (main (app writeString "bad\qescape")))

@@ -31,14 +31,20 @@ let find_depth name names =
   loop 0 names
 
 let c_prelude fuel =
-  Printf.sprintf {|#include <stdint.h>
+  Printf.sprintf {|#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 typedef struct Value Value;
 typedef struct Env Env;
 typedef Value *(*Code)(Env *, Value *);
-struct Value { Code code; Env *environment; int is_type_lambda; int marker; };
+static Value *runtime_string_after_type_code(Env *, Value *);
+enum { VALUE_CLOSURE, VALUE_MARKER, VALUE_STRING, VALUE_BYTE_NAT,
+  VALUE_BYTE_NIL, VALUE_BYTE_NODE };
+struct Value { Code code; Env *environment; int is_type_lambda; int marker;
+  int value_kind; unsigned char *bytes; size_t byte_count; Value *next; };
 struct Env { Value *value; Env *parent; };
 
 static uint64_t remaining_fuel = UINT64_C(%Ld);
@@ -70,16 +76,79 @@ static Value *make_closure(Code code, Env *environment, int is_type_lambda) {
   Value *value = (Value *)malloc(sizeof(Value));
   if (value == NULL) fail("out of memory");
   value->code = code; value->environment = environment;
-  value->is_type_lambda = is_type_lambda; value->marker = -1; return value;
+  value->is_type_lambda = is_type_lambda; value->marker = -1;
+  value->value_kind = VALUE_CLOSURE; value->bytes = NULL;
+  value->byte_count = 0; value->next = NULL; return value;
 }
 static Value *make_marker(int marker) {
   Value *value = (Value *)malloc(sizeof(Value));
   if (value == NULL) fail("out of memory");
   value->code = NULL; value->environment = NULL;
-  value->is_type_lambda = 0; value->marker = marker; return value;
+  value->is_type_lambda = 0; value->marker = marker;
+  value->value_kind = VALUE_MARKER; value->bytes = NULL;
+  value->byte_count = 0; value->next = NULL; return value;
 }
+static Value *make_string(const unsigned char *bytes, size_t byte_count) {
+  Value *value = (Value *)malloc(sizeof(Value));
+  if (value == NULL) fail("out of memory");
+  value->bytes = (unsigned char *)malloc(byte_count == 0 ? 1 : byte_count);
+  if (value->bytes == NULL) fail("out of memory");
+  if (byte_count != 0) memcpy(value->bytes, bytes, byte_count);
+  value->byte_count = byte_count; value->code = NULL;
+  value->environment = NULL; value->is_type_lambda = 0;
+  value->marker = -1; value->value_kind = VALUE_STRING;
+  value->next = NULL; return value;
+}
+static Value *make_byte_nil(void) {
+  Value *value = (Value *)malloc(sizeof(Value));
+  if (value == NULL) fail("out of memory");
+  value->code = NULL; value->environment = NULL; value->is_type_lambda = 0;
+  value->marker = 0; value->value_kind = VALUE_BYTE_NIL;
+  value->bytes = NULL; value->byte_count = 0; value->next = NULL; return value;
+}
+static Value *make_byte_node(int byte, Value *next) {
+  if (next == NULL || (next->value_kind != VALUE_BYTE_NIL &&
+      next->value_kind != VALUE_BYTE_NODE)) fail("invalid String list value");
+  if (next->byte_count >= 1048576) fail("String value exceeds 1 MiB limit");
+  Value *value = (Value *)malloc(sizeof(Value));
+  if (value == NULL) fail("out of memory");
+  value->code = NULL; value->environment = NULL; value->is_type_lambda = 0;
+  value->marker = byte; value->value_kind = VALUE_BYTE_NODE;
+  value->bytes = NULL; value->byte_count = next->byte_count + 1;
+  value->next = next; return value;
+}
+static Value *make_church_natural(int count) {
+  Value *value = (Value *)malloc(sizeof(Value));
+  if (value == NULL) fail("out of memory");
+  value->code = NULL; value->environment = NULL; value->is_type_lambda = 1;
+  value->marker = count; value->value_kind = VALUE_BYTE_NAT;
+  value->bytes = NULL; value->byte_count = 0; value->next = NULL; return value;
+}
+static Value *string_type_adapter(Env *environment, Value *argument) {
+  (void)argument;
+  return make_closure(runtime_string_after_type_code,
+    env_cons(env_at(environment, 0), NULL), 0);
+}
+static Value *natural_step_code(Env *, Value *);
 static Value *apply(Value *function, Value *argument, int type_application) {
-  if (function == NULL || function->code == NULL) fail("invalid function value");
+  if (function != NULL && function->value_kind == VALUE_BYTE_NAT && type_application) {
+    if (active_calls == FOMEGA_MAX_CALL_DEPTH)
+      fail("native call stack limit exhausted");
+    ++active_calls;
+    Value *result = make_closure(natural_step_code, env_cons(function, NULL), 0);
+    --active_calls;
+    return result;
+  }
+  if (function != NULL && function->value_kind == VALUE_STRING && type_application) {
+    if (active_calls == FOMEGA_MAX_CALL_DEPTH)
+      fail("native call stack limit exhausted");
+    ++active_calls;
+    Value *result = string_type_adapter(env_cons(function, NULL), argument);
+    --active_calls;
+    return result;
+  }
+  if (function == NULL || function->value_kind != VALUE_CLOSURE ||
+      function->code == NULL) fail("invalid function value");
   if (function->is_type_lambda != type_application)
     fail("application kind does not match function");
   if (active_calls == FOMEGA_MAX_CALL_DEPTH)
@@ -87,6 +156,64 @@ static Value *apply(Value *function, Value *argument, int type_application) {
   ++active_calls;
   Value *result = function->code(function->environment, argument);
   --active_calls;
+  return result;
+}
+static Value *natural_step_code(Env *, Value *);
+static Value *natural_initial_code(Env *, Value *);
+static Value *runtime_string_after_cons_code(Env *, Value *);
+static Value *natural_type_code(Env *environment, Value *argument) {
+  (void)argument; return make_closure(natural_step_code, environment, 0);
+}
+static Value *natural_step_code(Env *environment, Value *step) {
+  return make_closure(natural_initial_code, env_cons(step, environment), 0);
+}
+static Value *natural_initial_code(Env *environment, Value *initial) {
+  Value *step = env_at(environment, 0);
+  int count = env_at(environment, 1)->marker;
+  Value *result = initial;
+  for (int i = 0; i < count; ++i) {
+    tick();
+    result = apply(step, result, 0);
+  }
+  return result;
+}
+static Value *counter_step_code(Env *environment, Value *argument) {
+  (void)environment;
+  if (argument == NULL || argument->value_kind != VALUE_MARKER ||
+      argument->marker < 0 || argument->marker >= 255)
+    fail("Byte value is outside 0..255");
+  return make_marker(argument->marker + 1);
+}
+static int decode_byte(Value *byte) {
+  if (byte != NULL && byte->value_kind == VALUE_BYTE_NAT) {
+    if (byte->marker < 0 || byte->marker > 255)
+      fail("Byte value is outside 0..255");
+    return byte->marker;
+  }
+  Value *after_type = apply(byte, NULL, 1);
+  Value *after_step = apply(after_type,
+    make_closure(counter_step_code, NULL, 0), 0);
+  Value *result = apply(after_step, make_marker(0), 0);
+  if (result == NULL || result->value_kind != VALUE_MARKER ||
+      result->marker < 0 || result->marker > 255)
+    fail("value is not a Church Byte");
+  return result->marker;
+}
+static Value *runtime_string_after_type_code(Env *environment, Value *cons) {
+  return make_closure(runtime_string_after_cons_code,
+    env_cons(cons, environment), 0);
+}
+static Value *runtime_string_after_cons_code(Env *environment, Value *nil) {
+  Value *string = env_at(environment, 1);
+  Value *cons = env_at(environment, 0);
+  if (string->value_kind != VALUE_STRING) fail("invalid runtime String");
+  Value *result = nil;
+  if (string->byte_count > 1048576) fail("String value exceeds 1 MiB limit");
+  for (size_t index = string->byte_count; index > 0; --index) {
+    tick();
+    Value *byte = make_church_natural((int)string->bytes[index - 1]);
+    result = apply(apply(cons, byte, 0), result, 0);
+  }
   return result;
 }
 static int decode_bool(Value *value) {
@@ -133,10 +260,88 @@ static Value *runtime_write_bool_code(Env *environment, Value *argument) {
 static Value *runtime_write_bool(void) {
   return make_closure(runtime_write_bool_code, NULL, 0);
 }
+static Value *runtime_string_output_cons_tail_code(Env *environment, Value *rest) {
+  return make_byte_node(decode_byte(env_at(environment, 0)), rest);
+}
+static Value *runtime_string_output_cons_code(Env *environment, Value *byte) {
+  (void)environment;
+  return make_closure(runtime_string_output_cons_tail_code,
+    env_cons(byte, NULL), 0);
+}
+static int valid_utf8_bytes(const unsigned char *bytes, size_t length) {
+  size_t index = 0;
+  while (index < length) {
+    unsigned char first = bytes[index];
+    if (first <= 0x7f) { ++index; continue; }
+    if (first >= 0xc2 && first <= 0xdf && index + 1 < length &&
+        (bytes[index + 1] & 0xc0) == 0x80) { index += 2; continue; }
+    if (first == 0xe0 && index + 2 < length && bytes[index + 1] >= 0xa0 &&
+        bytes[index + 1] <= 0xbf && (bytes[index + 2] & 0xc0) == 0x80) {
+      index += 3; continue;
+    }
+    if (((first >= 0xe1 && first <= 0xec) || (first >= 0xee && first <= 0xef)) &&
+        index + 2 < length && (bytes[index + 1] & 0xc0) == 0x80 &&
+        (bytes[index + 2] & 0xc0) == 0x80) { index += 3; continue; }
+    if (first == 0xed && index + 2 < length && bytes[index + 1] >= 0x80 &&
+        bytes[index + 1] <= 0x9f && (bytes[index + 2] & 0xc0) == 0x80) {
+      index += 3; continue;
+    }
+    if (first == 0xf0 && index + 3 < length && bytes[index + 1] >= 0x90 &&
+        bytes[index + 1] <= 0xbf && (bytes[index + 2] & 0xc0) == 0x80 &&
+        (bytes[index + 3] & 0xc0) == 0x80) { index += 4; continue; }
+    if (first >= 0xf1 && first <= 0xf3 && index + 3 < length &&
+        (bytes[index + 1] & 0xc0) == 0x80 &&
+        (bytes[index + 2] & 0xc0) == 0x80 &&
+        (bytes[index + 3] & 0xc0) == 0x80) { index += 4; continue; }
+    if (first == 0xf4 && index + 3 < length && bytes[index + 1] >= 0x80 &&
+        bytes[index + 1] <= 0x8f && (bytes[index + 2] & 0xc0) == 0x80 &&
+        (bytes[index + 3] & 0xc0) == 0x80) { index += 4; continue; }
+    return 0;
+  }
+  return 1;
+}
+static Value *runtime_io_string_action_code(Env *environment, Value *continuation) {
+  Value *value = env_at(environment, 0);
+  const unsigned char *bytes;
+  size_t byte_count;
+  if (value->value_kind == VALUE_STRING) {
+    bytes = value->bytes; byte_count = value->byte_count;
+  } else {
+    Value *after_type = apply(value, NULL, 1);
+    Value *after_cons = apply(after_type,
+      make_closure(runtime_string_output_cons_code, NULL, 0), 0);
+    Value *nodes = apply(after_cons, make_byte_nil(), 0);
+    if (nodes == NULL || (nodes->value_kind != VALUE_BYTE_NIL &&
+        nodes->value_kind != VALUE_BYTE_NODE)) fail("value is not a String");
+    byte_count = nodes->byte_count;
+    unsigned char *collected = (unsigned char *)malloc(byte_count == 0 ? 1 : byte_count);
+    if (collected == NULL) fail("out of memory");
+    size_t index = 0;
+    for (Value *node = nodes; node->value_kind == VALUE_BYTE_NODE; node = node->next)
+      collected[index++] = (unsigned char)node->marker;
+    if (index != byte_count) fail("invalid runtime String list");
+    bytes = collected;
+  }
+  if (!valid_utf8_bytes(bytes, byte_count)) fail("String contains invalid UTF-8");
+  if ((byte_count != 0 && fwrite(bytes, 1, byte_count, stdout) != byte_count) ||
+      fflush(stdout) == EOF)
+    fail("stdout write failed");
+  return apply(continuation, make_unit(), 0);
+}
+static Value *runtime_io_string_type_code(Env *environment, Value *argument) {
+  (void)argument; return make_closure(runtime_io_string_action_code, environment, 0);
+}
+static Value *runtime_write_string_code(Env *environment, Value *argument) {
+  (void)environment;
+  return make_closure(runtime_io_string_type_code, env_cons(argument, NULL), 1);
+}
+static Value *runtime_write_string(void) {
+  return make_closure(runtime_write_string_code, NULL, 0);
+}
 |} fuel
 
 let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
-    ?(runtime_symbols = []) ?entrypoint term =
+    ?(runtime_symbols = []) ?(runtime_literals = []) ?entrypoint term =
   if fuel < 0L then invalid_arg "native C fuel must be nonnegative";
   let state = { next_function = 0; functions = []; next_temporary = 0 } in
   let rec expression names term =
@@ -147,11 +352,23 @@ let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
          | Some depth ->
              Printf.sprintf "  Value *%s = env_at(environment, %d);\n" value depth
          | None ->
-             (match List.assoc_opt name runtime_symbols with
-              | Some "stdout.bool/v1" ->
-                  Printf.sprintf "  Value *%s = runtime_write_bool();\n" value
-              | Some symbol -> raise (Unsupported ("unknown runtime symbol " ^ symbol))
-              | None -> raise (Unsupported ("free variable " ^ name)))), value
+             (match List.assoc_opt name runtime_literals with
+              | Some bytes ->
+                  let literal = if bytes = "" then "\"\"" else
+                    "\"" ^ String.concat "" (List.init (String.length bytes)
+                      (fun index -> Printf.sprintf "\\%03o"
+                        (Char.code bytes.[index]))) ^ "\"" in
+                  Printf.sprintf
+                    "  Value *%s = make_string((const unsigned char *)%s, %d);\n"
+                    value literal (String.length bytes)
+              | None ->
+                  (match List.assoc_opt name runtime_symbols with
+                   | Some "stdout.bool/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_write_bool();\n" value
+                   | Some "stdout.utf8/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_write_string();\n" value
+                   | Some symbol -> raise (Unsupported ("unknown runtime symbol " ^ symbol))
+                   | None -> raise (Unsupported ("free variable " ^ name))))), value
     | App (function_term, argument_term) ->
         let function_code, function_value = expression names function_term in
         let argument_code, argument_value = expression names argument_term in

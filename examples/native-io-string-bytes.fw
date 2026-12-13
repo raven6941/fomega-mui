@@ -1,0 +1,8 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (main
+    (app
+      (app (tapp (tapp bind Unit) Unit)
+        (app writeString ""))
+      (lam (ignored Unit)
+        (app writeString "A\0hé")))))
