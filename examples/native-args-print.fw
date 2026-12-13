@@ -1,0 +1,35 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/args-lib.fw")
+
+  (def printArgs (-> Args (tapp IO Unit))
+    (lam (arguments Args)
+      (app
+        (app (tapp arguments (tapp IO Unit))
+          (lam (argument String)
+            (lam (rest (tapp IO Unit))
+              (app
+                (app (tapp (tapp bind Unit) Unit)
+                  (app writeLine argument))
+                (lam (ignored Unit) rest)))))
+        (app (tapp return Unit) unit))))
+
+  (def reportArgs (-> ArgsResult (tapp IO Unit))
+    (lam (result ArgsResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error)
+            (app writeLine (app (app appendString "argument error: ") error))))
+          (lam (arguments Args) (app printArgs arguments)))))
+
+  (def readAndPrint (tapp IO Unit)
+    (app
+      (app (tapp (tapp bind ArgsResult) Unit) getArgs)
+      reportArgs))
+
+  (def mainAction (tapp IO Unit)
+    (app
+      (app (tapp (tapp bind Unit) Unit) readAndPrint)
+      (lam (ignored Unit) readAndPrint)))
+
+  (main mainAction))

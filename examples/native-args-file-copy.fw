@@ -1,0 +1,116 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/file-lib.fw")
+  (import "../src/lib/args-lib.fw")
+
+  (type ReadResult * (tapp (tapp Result Error) String))
+  (type WriteResult * (tapp (tapp Result Error) Unit))
+  (type CopyArgs *
+    (forall (R *)
+      (-> R
+        (-> (-> String R)
+          (-> (-> String (-> String R))
+            (-> R R))))))
+
+  (def noArgs CopyArgs
+    (tlam (R *)
+      (lam (empty R)
+        (lam (one (-> String R))
+          (lam (two (-> String (-> String R)))
+            (lam (many R) empty))))))
+
+  (def oneArg (-> String CopyArgs)
+    (lam (first String)
+      (tlam (R *)
+        (lam (empty R)
+          (lam (one (-> String R))
+            (lam (two (-> String (-> String R)))
+              (lam (many R) (app one first))))))))
+
+  (def twoArgs (-> String (-> String CopyArgs))
+    (lam (first String)
+      (lam (second String)
+        (tlam (R *)
+          (lam (empty R)
+            (lam (one (-> String R))
+              (lam (two (-> String (-> String R)))
+                (lam (many R) (app (app two first) second)))))))))
+
+  (def manyArgs CopyArgs
+    (tlam (R *)
+      (lam (empty R)
+        (lam (one (-> String R))
+          (lam (two (-> String (-> String R)))
+            (lam (many R) many))))))
+
+  (def prependArg (-> String (-> CopyArgs CopyArgs))
+    (lam (head String)
+      (lam (tail CopyArgs)
+        (tlam (R *)
+          (lam (empty R)
+            (lam (one (-> String R))
+              (lam (two (-> String (-> String R)))
+                (lam (many R)
+                  (app
+                    (app
+                      (app
+                        (app (tapp tail R) (app one head))
+                        (lam (previous String) (app (app two head) previous)))
+                      (lam (first String)
+                        (lam (second String) many)))
+                    many)))))))))
+
+  (def classifyArgs (-> Args CopyArgs)
+    (lam (arguments Args)
+      (app (app (tapp arguments CopyArgs) prependArg) noArgs)))
+
+  (def copyFiles (-> String (-> String (tapp IO Unit)))
+    (lam (inputPath String)
+      (lam (outputPath String)
+        (app
+          (app (tapp (tapp bind ReadResult) Unit)
+            (app readFile inputPath))
+          (lam (readResult ReadResult)
+            (app
+              (app (tapp readResult (tapp IO Unit))
+                (lam (error Error)
+                  (app writeLine (app (app appendString "read error: ") error))))
+                (lam (contents String)
+                  (app
+                    (app (tapp (tapp bind WriteResult) Unit)
+                      (app (app writeFile outputPath) contents))
+                    (lam (writeResult WriteResult)
+                      (app
+                        (app (tapp writeResult (tapp IO Unit))
+                          (lam (error Error)
+                            (app writeLine
+                              (app (app appendString "write error: ") error))))
+                          (lam (ignored Unit) (app writeLine "copied"))))))))))))
+
+  (def handleArgs (-> Args (tapp IO Unit))
+    (lam (arguments Args)
+      (app
+        (app
+          (app
+            (app (tapp (app classifyArgs arguments) (tapp IO Unit))
+              (app writeLine "usage: native-args-file-copy INPUT OUTPUT"))
+            (lam (inputPath String)
+              (app writeLine "usage: provide both input and output paths")))
+          (lam (inputPath String)
+            (lam (outputPath String) (app (app copyFiles inputPath) outputPath))))
+        (app writeLine "usage: expected exactly two paths"))))
+
+  (def reportArgs (-> ArgsResult (tapp IO Unit))
+    (lam (result ArgsResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error)
+            (app writeLine (app (app appendString "argument error: ") error))))
+          handleArgs)))
+
+  (def readAndCopy (tapp IO Unit)
+    (app
+      (app (tapp (tapp bind ArgsResult) Unit) getArgs)
+      reportArgs))
+
+  (main readAndCopy))

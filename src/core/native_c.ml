@@ -43,15 +43,19 @@ typedef struct Env Env;
 typedef Value *(*Code)(Env *, Value *);
 static Value *runtime_string_after_type_code(Env *, Value *);
 static Value *result_after_type_code(Env *, Value *);
+static Value *list_after_type_code(Env *, Value *);
 enum { VALUE_CLOSURE, VALUE_MARKER, VALUE_STRING, VALUE_BYTE_NAT,
-  VALUE_BYTE_NIL, VALUE_BYTE_NODE, VALUE_RESULT };
+  VALUE_BYTE_NIL, VALUE_BYTE_NODE, VALUE_RESULT, VALUE_LIST };
 struct Value { Code code; Env *environment; int is_type_lambda; int marker;
-  int value_kind; unsigned char *bytes; size_t byte_count; Value *next; };
+  int value_kind; unsigned char *bytes; size_t byte_count; Value *next;
+  Value *head; };
 struct Env { Value *value; Env *parent; };
 
 static uint64_t remaining_fuel = UINT64_C(%Ld);
 static unsigned int active_calls = 0;
 static int string_collection_overflow = 0;
+static int runtime_argc = 0;
+static char **runtime_argv = NULL;
 #define FOMEGA_MAX_CALL_DEPTH 1024
 static Value *unit_value;
 
@@ -81,7 +85,7 @@ static Value *make_closure(Code code, Env *environment, int is_type_lambda) {
   value->code = code; value->environment = environment;
   value->is_type_lambda = is_type_lambda; value->marker = -1;
   value->value_kind = VALUE_CLOSURE; value->bytes = NULL;
-  value->byte_count = 0; value->next = NULL; return value;
+  value->byte_count = 0; value->next = NULL; value->head = NULL; return value;
 }
 static Value *make_marker(int marker) {
   Value *value = (Value *)malloc(sizeof(Value));
@@ -89,7 +93,7 @@ static Value *make_marker(int marker) {
   value->code = NULL; value->environment = NULL;
   value->is_type_lambda = 0; value->marker = marker;
   value->value_kind = VALUE_MARKER; value->bytes = NULL;
-  value->byte_count = 0; value->next = NULL; return value;
+  value->byte_count = 0; value->next = NULL; value->head = NULL; return value;
 }
 static Value *make_string(const unsigned char *bytes, size_t byte_count) {
   Value *value = (Value *)malloc(sizeof(Value));
@@ -100,14 +104,15 @@ static Value *make_string(const unsigned char *bytes, size_t byte_count) {
   value->byte_count = byte_count; value->code = NULL;
   value->environment = NULL; value->is_type_lambda = 0;
   value->marker = -1; value->value_kind = VALUE_STRING;
-  value->next = NULL; return value;
+  value->next = NULL; value->head = NULL; return value;
 }
 static Value *make_byte_nil(void) {
   Value *value = (Value *)malloc(sizeof(Value));
   if (value == NULL) fail("out of memory");
   value->code = NULL; value->environment = NULL; value->is_type_lambda = 0;
   value->marker = 0; value->value_kind = VALUE_BYTE_NIL;
-  value->bytes = NULL; value->byte_count = 0; value->next = NULL; return value;
+  value->bytes = NULL; value->byte_count = 0; value->next = NULL;
+  value->head = NULL; return value;
 }
 static Value *make_byte_node(int byte, Value *next) {
   if (next == NULL || (next->value_kind != VALUE_BYTE_NIL &&
@@ -118,21 +123,41 @@ static Value *make_byte_node(int byte, Value *next) {
   value->code = NULL; value->environment = NULL; value->is_type_lambda = 0;
   value->marker = byte; value->value_kind = VALUE_BYTE_NODE;
   value->bytes = NULL; value->byte_count = next->byte_count + 1;
-  value->next = next; return value;
+  value->next = next; value->head = NULL; return value;
 }
 static Value *make_church_natural(int count) {
   Value *value = (Value *)malloc(sizeof(Value));
   if (value == NULL) fail("out of memory");
   value->code = NULL; value->environment = NULL; value->is_type_lambda = 1;
   value->marker = count; value->value_kind = VALUE_BYTE_NAT;
-  value->bytes = NULL; value->byte_count = 0; value->next = NULL; return value;
+  value->bytes = NULL; value->byte_count = 0; value->next = NULL;
+  value->head = NULL; return value;
 }
 static Value *make_result(int is_ok, Value *payload) {
   Value *value = (Value *)malloc(sizeof(Value));
   if (value == NULL) fail("out of memory");
   value->code = NULL; value->environment = NULL; value->is_type_lambda = 0;
   value->marker = is_ok; value->value_kind = VALUE_RESULT;
-  value->bytes = NULL; value->byte_count = 0; value->next = payload; return value;
+  value->bytes = NULL; value->byte_count = 0; value->next = payload;
+  value->head = NULL; return value;
+}
+static Value *make_list_nil(void) {
+  Value *value = (Value *)malloc(sizeof(Value));
+  if (value == NULL) fail("out of memory");
+  value->code = NULL; value->environment = NULL; value->is_type_lambda = 0;
+  value->marker = 0; value->value_kind = VALUE_LIST; value->bytes = NULL;
+  value->byte_count = 0; value->next = NULL; value->head = NULL; return value;
+}
+static Value *make_list_node(Value *head, Value *tail) {
+  if (head == NULL || tail == NULL || tail->value_kind != VALUE_LIST)
+    fail("invalid runtime List value");
+  Value *value = (Value *)malloc(sizeof(Value));
+  if (value == NULL) fail("out of memory");
+  value->code = NULL; value->environment = NULL; value->is_type_lambda = 0;
+  value->marker = 1; value->value_kind = VALUE_LIST; value->bytes = NULL;
+  if (tail->byte_count == SIZE_MAX) fail("argument list length overflow");
+  value->byte_count = tail->byte_count + 1;
+  value->next = tail; value->head = head; return value;
 }
 static Value *string_type_adapter(Env *environment, Value *argument) {
   (void)argument;
@@ -166,10 +191,20 @@ static Value *apply(Value *function, Value *argument, int type_application) {
     --active_calls;
     return result;
   }
+  if (function != NULL && function->value_kind == VALUE_LIST && type_application) {
+    if (active_calls == FOMEGA_MAX_CALL_DEPTH)
+      fail("native call stack limit exhausted");
+    ++active_calls;
+    Value *result = make_closure(list_after_type_code,
+      env_cons(function, NULL), 0);
+    --active_calls;
+    return result;
+  }
   if (function == NULL || function->value_kind != VALUE_CLOSURE ||
       function->code == NULL) fail("invalid function value");
   if (function->is_type_lambda != type_application)
-    fail("application kind does not match function");
+    fail(type_application ? "type application of a term-level closure" :
+      "term application of a type-level closure");
   if (active_calls == FOMEGA_MAX_CALL_DEPTH)
     fail("native call stack limit exhausted");
   ++active_calls;
@@ -187,6 +222,38 @@ static Value *result_after_error_code(Env *environment, Value *on_success) {
   Value *result = env_at(environment, 1);
   Value *handler = result->marker ? on_success : on_error;
   return apply(handler, result->next, 0);
+}
+static Value *list_after_cons_code(Env *, Value *);
+static Value *list_after_type_code(Env *environment, Value *on_cons) {
+  return make_closure(list_after_cons_code,
+    env_cons(on_cons, environment), 0);
+}
+static Value *list_after_cons_code(Env *environment, Value *on_nil) {
+  Value *on_cons = env_at(environment, 0);
+  Value *list = env_at(environment, 1);
+  if (list->value_kind != VALUE_LIST) fail("invalid runtime argument list");
+  size_t count = list->byte_count;
+  Value **nodes = (Value **)malloc((count == 0 ? 1 : count) * sizeof(Value *));
+  if (nodes == NULL) fail("out of memory");
+  Value *node = list;
+  for (size_t index = 0; index < count; ++index) {
+    if (node->value_kind != VALUE_LIST || node->marker != 1) {
+      free(nodes); fail("invalid runtime argument list");
+    }
+    nodes[index] = node;
+    node = node->next;
+  }
+  if (node == NULL || node->value_kind != VALUE_LIST || node->marker != 0) {
+    free(nodes); fail("invalid runtime argument list");
+  }
+  Value *result = on_nil;
+  for (size_t index = count; index > 0; --index) {
+    tick();
+    Value *after_head = apply(on_cons, nodes[index - 1]->head, 0);
+    result = apply(after_head, result, 0);
+  }
+  free(nodes);
+  return result;
 }
 static Value *natural_step_code(Env *, Value *);
 static Value *natural_initial_code(Env *, Value *);
@@ -333,6 +400,57 @@ static int valid_utf8_bytes(const unsigned char *bytes, size_t length) {
     return 0;
   }
   return 1;
+}
+#define FOMEGA_MAX_ARGUMENTS 4096
+#define FOMEGA_MAX_ARGUMENT_BYTES 65536
+#define FOMEGA_MAX_ARGUMENT_TOTAL_BYTES 1048576
+static Value *argument_error(const char *message) {
+  return make_result(0, make_string((const unsigned char *)message, strlen(message)));
+}
+static Value *runtime_arguments_result(void) {
+  if (runtime_argc < 1 || runtime_argv == NULL)
+    return argument_error("argument vector is unavailable");
+  size_t count = (size_t)(runtime_argc - 1);
+  if (count > FOMEGA_MAX_ARGUMENTS)
+    return argument_error("argument count exceeds 4096");
+  Value **arguments = (Value **)calloc(count == 0 ? 1 : count, sizeof(Value *));
+  if (arguments == NULL) fail("out of memory");
+  size_t total_bytes = 0;
+  for (size_t index = 0; index < count; ++index) {
+    const unsigned char *argument =
+      (const unsigned char *)runtime_argv[index + 1];
+    if (argument == NULL) { free(arguments); return argument_error("argument vector contains a null entry"); }
+    size_t length = 0;
+    while (length <= FOMEGA_MAX_ARGUMENT_BYTES && argument[length] != 0)
+      ++length;
+    if (length > FOMEGA_MAX_ARGUMENT_BYTES) {
+      free(arguments); return argument_error("an argument exceeds 65536 bytes");
+    }
+    if (length > FOMEGA_MAX_ARGUMENT_TOTAL_BYTES - total_bytes) {
+      free(arguments); return argument_error("arguments exceed 1 MiB total");
+    }
+    total_bytes += length;
+    if (!valid_utf8_bytes(argument, length)) {
+      free(arguments); return argument_error("an argument is not valid UTF-8");
+    }
+    arguments[index] = make_string(argument, length);
+  }
+  Value *list = make_list_nil();
+  for (size_t index = count; index > 0; --index)
+    list = make_list_node(arguments[index - 1], list);
+  free(arguments);
+  return make_result(1, list);
+}
+static Value *runtime_arguments_action_code(Env *environment, Value *continuation) {
+  (void)environment;
+  return apply(continuation, runtime_arguments_result(), 0);
+}
+static Value *runtime_get_args_type_code(Env *environment, Value *argument) {
+  (void)environment; (void)argument;
+  return make_closure(runtime_arguments_action_code, NULL, 0);
+}
+static Value *runtime_get_args(void) {
+  return make_closure(runtime_get_args_type_code, NULL, 1);
 }
 static unsigned char *collect_string_bytes(Value *value, size_t *length,
     int *too_large) {
@@ -524,6 +642,8 @@ let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
                        Printf.sprintf "  Value *%s = runtime_read_file();\n" value
                    | Some "filesystem.write-utf8/v1" ->
                        Printf.sprintf "  Value *%s = runtime_write_file();\n" value
+                   | Some "args.utf8-list/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_get_args();\n" value
                    | Some symbol -> raise (Unsupported ("unknown runtime symbol " ^ symbol))
                    | None -> raise (Unsupported ("free variable " ^ name))))), value
     | App (function_term, argument_term) ->
@@ -585,5 +705,5 @@ let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
     | Termination -> "  (void)" ^ result ^ ";\n  return 0;\n"
   in
   c_prelude fuel ^ "\n" ^ prototypes ^ "\n" ^ functions ^
-  "\nint main(void) {\n  (void)unit_value;\n  Env *environment = NULL;\n" ^
+  "\nint main(int argc, char **argv) {\n  runtime_argc = argc;\n  runtime_argv = argv;\n  (void)unit_value;\n  Env *environment = NULL;\n" ^
   body_code ^ entry_code ^ "}\n"

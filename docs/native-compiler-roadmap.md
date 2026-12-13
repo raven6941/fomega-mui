@@ -215,6 +215,16 @@ manipulation, process APIs, and the compiler-driver example remain pending.
 Track the file slice in
 [issue #149](https://github.com/raven6941/fomega-mui/issues/149).
 
+Issue #151 adds `args-lib.fw` and `builtin:args/v1`. Its deferred
+`getArgs : IO (Result Error Args)` action excludes argv[0] and returns a
+library-defined Church list of UTF-8 strings. The runtime rejects invalid
+UTF-8, more than 4,096 arguments, a single argument over 65,536 bytes, or more
+than 1 MiB of argument text with a typed `Err`. A library-authored file-copy
+CLI demonstrates ordinary argument and file API composition. Line input,
+binary files, path manipulation, direct process execution, and invoking the
+host C toolchain from a program remain for #152 and later work; the compiler
+driver and self-hosting are still later gates.
+
 **Exit:** a clean checkout builds and runs the examples without OCaml-specific
 library access from object-language code; runtime symbols and types are
 versioned and documented.

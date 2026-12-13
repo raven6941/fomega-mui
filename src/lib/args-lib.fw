@@ -1,0 +1,14 @@
+(module
+  (import "io-lib.fw")
+  (import "string-lib.fw")
+  (import "result-lib.fw")
+  (import "builtin:runtime/v1")
+  (type Args *
+    (forall (ArgsResult *)
+      (-> (-> String (-> ArgsResult ArgsResult))
+        (-> ArgsResult ArgsResult))))
+  (type ArgsResult * (tapp (tapp Result Error) Args))
+
+  (import "builtin:args/v1")
+
+  (main emptyString))
