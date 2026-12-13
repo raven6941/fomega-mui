@@ -37,7 +37,10 @@ module-contextual-tests: src/core/syntax.ml src/core/source_origin.ml src/core/p
 generated-context-tests: src/core/syntax.ml src/core/source_origin.ml src/core/parser.ml src/core/calculus.ml src/core/metaprogram.ml src/core/quotation.ml src/core/typed_exp.ml src/core/surface_expansion.ml src/core/module_system.ml tests/test_extension.ml tests/generated_extension_contexts.ml
 	$(OCAMLC) -I +unix -I src/core -I tests -w +a-4-70 -o $@ unix.cma $^
 
-test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests lexical-identity-tests contextual-tests module-contextual-tests generated-context-tests
+runtime-semantics-tests: src/core/syntax.ml src/core/source_origin.ml src/core/parser.ml src/core/calculus.ml src/core/runtime_evaluator.ml tests/runtime_semantics_test.ml
+	$(OCAMLC) -I src/core -w +a-4-70 -o $@ $^
+
+test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests lexical-identity-tests contextual-tests module-contextual-tests generated-context-tests runtime-semantics-tests
 	sh tests/run.sh
 	./quotation-tests
 	./typed-exp-tests
@@ -49,6 +52,7 @@ test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests 
 	./contextual-tests
 	./module-contextual-tests
 	./generated-context-tests
+	./runtime-semantics-tests
 
 clean:
-	rm -f bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests lexical-identity-tests contextual-tests module-contextual-tests generated-context-tests *.cmi *.cmo src/core/*.cmi src/core/*.cmo tests/*.cmi tests/*.cmo
+	rm -f bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests lexical-identity-tests contextual-tests module-contextual-tests generated-context-tests runtime-semantics-tests *.cmi *.cmo src/core/*.cmi src/core/*.cmo tests/*.cmi tests/*.cmo

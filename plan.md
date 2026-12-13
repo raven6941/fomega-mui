@@ -2,7 +2,7 @@
 
 ## Current execution gate
 
-The active implementation order is tracked in GitHub issue [#62](https://github.com/raven6941/fomega-mui/issues/62). It supersedes the feature-by-feature milestone order below where they differ. A–H (#63–#70) are complete for their stated gates. Follow-on declaration-protocol work is specified in [the declaration experiment](docs/declaration-extension-experiment.md); repository layout is tracked separately in [issue #138](https://github.com/raven6941/fomega-mui/issues/138). Do not count either as a kernel primitive or as a completed feature.
+The active implementation order for this exploratory typed-extension plan was tracked in GitHub issue [#62](https://github.com/raven6941/fomega-mui/issues/62). A–H (#63–#70) are complete for their stated bounded gates. Follow-on declaration-protocol work is specified in [the declaration experiment](docs/declaration-extension-experiment.md); repository layout was tracked separately in [issue #138](https://github.com/raven6941/fomega-mui/issues/138). The next project goal is native compilation followed by self-hosting ([issue #141](https://github.com/raven6941/fomega-mui/issues/141)), with runtime and library prerequisites described in [the native compiler roadmap](docs/native-compiler-roadmap.md). These follow-on goals do not add kernel primitives by themselves.
 
 ## The top-level question
 
