@@ -1,6 +1,6 @@
 (module
-  (import "query-pipeline-syntax-lib.fw")
-  (import "query-lib.fw")
+  (import "../../src/lib/query-pipeline-syntax-lib.fw")
+  (import "../../src/lib/query-lib.fw")
   (main
     (pipeline/run (tapp List Bool) (tapp List Bool)
       (app (app (tapp (tapp query Bool) Bool) true)

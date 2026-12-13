@@ -149,7 +149,7 @@ execution path. The legacy
 
 ## Independently imported v1 extensions
 
-[`object-unless-v1-lib.fw`](../examples/modules/object-unless-v1-lib.fw)
+[`object-unless-v1-lib.fw`](../src/lib/object-unless-v1-lib.fw)
 defines a typed, polymorphic `unless` through `ifExp`; it is separate from the
 legacy `object-unless-lib.fw`. The two clients import `let-one` and v1
 `unless` in opposite orders and compose them in both nesting directions under

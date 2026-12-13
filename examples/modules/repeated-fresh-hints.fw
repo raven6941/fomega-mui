@@ -1,5 +1,5 @@
 (module
-  (import "prelude.fw")
+  (import "../../src/lib/prelude.fw")
   (syntax with-fresh
     (with-fresh $body)
     (app (lam ((fresh temp) Bool) $body) choose-true))

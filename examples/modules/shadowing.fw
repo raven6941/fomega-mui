@@ -1,5 +1,5 @@
 (module
-  (import "prelude.fw")
+  (import "../../src/lib/prelude.fw")
   (def local-identity
     (-> Bool Bool)
     (lam (x Bool) x))

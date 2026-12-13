@@ -1,4 +1,4 @@
 (module
-  (import "list-lib.fw")
-  (import "../modules/list-lib.fw")
+  (import "../../src/lib/list-lib.fw")
+  (import "../../src/lib/./list-lib.fw")
   (main (tapp nil Bool)))

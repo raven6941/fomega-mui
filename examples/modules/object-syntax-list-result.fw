@@ -1,5 +1,5 @@
 (module
-  (import "object-let-binding-lib.fw")
+  (import "../../src/lib/object-let-binding-lib.fw")
   (type List (* -> *)
     (tlam (A *)
       (forall (Result *)

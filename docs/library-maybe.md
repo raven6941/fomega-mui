@@ -1,6 +1,6 @@
 # Module-authored recursive `Maybe`
 
-`examples/modules/maybe-lib.fw` defines a Church-encoded Boolean result type,
+`src/lib/maybe-lib.fw` defines a Church-encoded Boolean result type,
 an iso-recursive `Maybe` type operator, its `none` and `some` constructors, and
 `caseMaybe`. The consumer modules import this library and exercise both
 eliminator branches:

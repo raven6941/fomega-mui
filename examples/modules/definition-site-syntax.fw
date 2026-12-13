@@ -1,5 +1,5 @@
 (module
-  (import "definition-site-syntax-lib.fw")
+  (import "../../src/lib/definition-site-syntax-lib.fw")
   (def choose-false Bool
     (tlam (C *) (lam (yes C) (lam (no C) no))))
   (main

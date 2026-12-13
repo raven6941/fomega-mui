@@ -1,5 +1,5 @@
 (module
-  (import "list-map-lib.fw")
+  (import "../../src/lib/list-map-lib.fw")
   (main
     (app
       (app

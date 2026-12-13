@@ -1,5 +1,5 @@
 (module
-  (import "object-unless-v1-lib.fw")
+  (import "../../src/lib/object-unless-v1-lib.fw")
   (main
     (unless Bool true
       (lam (value Bool) value)

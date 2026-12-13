@@ -1,5 +1,5 @@
 (module
-  (import "query-lib.fw")
+  (import "../../src/lib/query-lib.fw")
   (def projected (tapp List Bool)
     (app
       (app

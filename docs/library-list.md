@@ -1,6 +1,6 @@
 # Recursive `List` library
 
-`examples/modules/list-lib.fw` defines a recursive `List A` type operator,
+`src/lib/list-lib.fw` defines a recursive `List A` type operator,
 `nil`, `cons`, a one-layer `caseList` eliminator, `foldList`, Church numerals,
 and `length`. The recursive `foldList` uses the derived `fix` term, and
 `length` is expressed through the fold. These are ordinary checked Fωμi module
@@ -12,7 +12,7 @@ observes length parity: the one-element case returns `true`, and the two-element
 case returns `false`. The demo reports parity rather than printing a native
 integer, since the core has no primitive numeric type.
 
-`examples/modules/list-map-lib.fw` imports `list-lib.fw` and defines `map` by
+`src/lib/list-map-lib.fw` imports `list-lib.fw` and defines `map` by
 composing `foldList` with `cons` and `nil`. The `list-map-first.fw` and
 `list-map-second.fw` consumers import `list-map-lib.fw` transitively, map
 Boolean negation over a two-element list, and inspect the head and tail. They
@@ -32,7 +32,7 @@ syntax, a generated pattern matcher, or a claim that arbitrary recursive
 programs terminate.
 
 
-`examples/modules/list-filter-lib.fw` imports the shared fold library and defines
+`src/lib/list-filter-lib.fw` imports the shared fold library and defines
 `filter` as an ordinary term. Its step applies a predicate and uses the Church
 Boolean to choose between prepending the current element and retaining the
 accumulator unchanged. `list-filter-demo.fw` runs this over

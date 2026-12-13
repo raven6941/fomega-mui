@@ -1,7 +1,7 @@
 (module
-  (import "query-pipeline-syntax-lib.fw")
-  (import "query-lib.fw")
-  (import "object-let-binding-lib.fw")
+  (import "../../src/lib/query-pipeline-syntax-lib.fw")
+  (import "../../src/lib/query-lib.fw")
+  (import "../../src/lib/object-let-binding-lib.fw")
   (type Predicate (* -> *)
     (tlam (A *) (-> A Bool)))
   (def run-query

@@ -507,8 +507,8 @@ The core `Parser.term` also accepts `let`. The object-language syntax node
 stores typed `Exp` values rather than raw syntax, and the host still owns
 source shape matching, quotation, continuation creation, and invocation.
 The representation constructors, checked quotation builder, and object-language
-let/if/when terms now live in reusable `typed_exp.ml`, with a restricted host
-invocation bridge in `surface_expansion.ml`. The CLI dispatches four top-level
+let/if/when terms now live in reusable `src/core/typed_exp.ml`, with a restricted host
+invocation bridge in `src/core/surface_expansion.ml`. The CLI dispatches four top-level
 `let` body shapes, `if`, and `when` through the Fωμi expanders. It checks the
 generated `Exp` index and compares it with trusted host lowering; `when`
 composes the `if` expander with a false default. CI covers true/false outcomes
@@ -616,7 +616,7 @@ or fully hygienic macro system.
 
 ### 3. Implement language capabilities as libraries
 
-**Progress:** The typed `let` builder and expander are ordinary Fωμi terms in `typed_exp.ml`; `surface_expansion.ml` provides a restricted host invocation bridge. The CLI invokes it for top-level `let`, `if`, and `when` forms. `if` expands through a Church-encoded `IfSyntax A`; `when` calls that expander with a quoted false default, providing evidence that object-language extensions compose. The dispatcher now accepts host-registered extension callbacks and validates their core/object results; CI registers `choose` as an alias that calls the object-language `if` expander and rejects an inconsistent result. For Boolean-valued top-level `if`/`when` and supported `let`, CLI execution now consumes the object evaluator's result through a checked Church-Boolean decoder. The module-authored `syntax-object` path covers one fixed closed-Boolean signature; other result types use host-lowered core, general module-local dispatch remains open, and nested expansion is limited to the recursively compiled forms documented below. CI also
+**Progress:** The typed `let` builder and expander are ordinary Fωμi terms in `src/core/typed_exp.ml`; `src/core/surface_expansion.ml` provides a restricted host invocation bridge. The CLI invokes it for top-level `let`, `if`, and `when` forms. `if` expands through a Church-encoded `IfSyntax A`; `when` calls that expander with a quoted false default, providing evidence that object-language extensions compose. The dispatcher now accepts host-registered extension callbacks and validates their core/object results; CI registers `choose` as an alias that calls the object-language `if` expander and rejects an inconsistent result. For Boolean-valued top-level `if`/`when` and supported `let`, CLI execution now consumes the object evaluator's result through a checked Church-Boolean decoder. The module-authored `syntax-object` path covers one fixed closed-Boolean signature; other result types use host-lowered core, general module-local dispatch remains open, and nested expansion is limited to the recursively compiled forms documented below. CI also
 typechecks a Church pair and an iso-recursive `Maybe` encoding with `Just`,
 `Nothing`, and an object-language eliminator, then executes both pair
 projections and both Maybe branches. A recursive `List A` is also encoded with
@@ -629,14 +629,14 @@ states the reduction strategy and limits of that observation. `List.foldList`,
 `List.map`, and `List.filter` are defined as library terms over the recursive
 list encoding. `List.map` is a recursive library function defined through
 `foldList` in the separate
-[`list-map-lib.fw`](examples/modules/list-map-lib.fw), which imports the List
+[`list-map-lib.fw`](src/lib/list-map-lib.fw), which imports the List
 library. Consumers load that dependency transitively and inspect both mapped
 elements. `list-filter-lib.fw` now defines `filter` through `foldList`; its demo
 filters a three-element Boolean list using identity, typechecks the resulting
 `List Bool`, and executes under bounded weak-head evaluation. A negative filter
 client with an ill-typed predicate is rejected by the checked module loader.
 This is runtime library composition, not syntax-extension composition.
-The separate [`query-lib.fw`](examples/modules/query-lib.fw) imports `List.map`,
+The separate [`query-lib.fw`](src/lib/query-lib.fw) imports `List.map`,
 defines filtering through `foldList`, and exports a query function that
 composes predicate selection with projection. Its consumer checks a filtered
 and mapped Boolean list through the ordinary `caseList` eliminator; CI bounds
@@ -666,7 +666,7 @@ has a design and source-origin contract. H's demo, declaration, and
 self-hosting decision gates are complete; the limits are recorded in the
 experiment document.
 New module demos
-[`maybe-lib.fw`](examples/modules/maybe-lib.fw) and its `some`/`none` consumers
+[`maybe-lib.fw`](src/lib/maybe-lib.fw) and its `some`/`none` consumers
 define the recursive type operator, constructors, and eliminator as checked
 declarations and execute each branch through imports. `make test` asserts the
 result type and Boolean value. This recursive example still uses the host
@@ -679,7 +679,7 @@ It emits checked Church aliases for sums and checked μ aliases, constructors,
 and one-layer `case<Name>` eliminators for recursive declarations. CI exercises
 List's Nil and Cons branches, Tree's two-recursive-field node, and rejects a
 recursive marker that names another parameter. This remains host code in
-`module_system.ml`, not user/standard-library extensibility parity. General
+`src/core/module_system.ml`, not user/standard-library extensibility parity. General
 indexed recursion, GADT indices, named fields, source pattern matching, and
 exhaustiveness checks remain open. See
 [`docs/library-data-syntax.md`](docs/library-data-syntax.md).

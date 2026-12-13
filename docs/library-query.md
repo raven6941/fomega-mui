@@ -1,6 +1,6 @@
 # Composable list query library
 
-`examples/modules/query-lib.fw` imports the list mapping and filtering
+`src/lib/query-lib.fw` imports the list mapping and filtering
 libraries, which each import the shared list module, and exposes:
 
 ```text

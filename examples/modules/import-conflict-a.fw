@@ -1,4 +1,4 @@
 (module
-  (import "list-lib.fw")
+  (import "../../src/lib/list-lib.fw")
   (def shared Bool true)
   (main true))
