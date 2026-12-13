@@ -1,0 +1,28 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/file-lib.fw")
+
+  (type ReadTextResult * (tapp (tapp Result Error) String))
+
+  (def readAction (tapp IO ReadTextResult)
+    (app readFile "input.txt"))
+
+  (def printReadResult (-> ReadTextResult (tapp IO Unit))
+    (lam (result ReadTextResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error)
+            (app writeLine (app (app appendString "read error: ") error))))
+          (lam (contents String) (app writeString contents)))))
+
+  (def readOnce (tapp IO Unit)
+    (app
+      (app (tapp (tapp bind ReadTextResult) Unit) readAction)
+      printReadResult))
+
+  (def mainAction (tapp IO Unit)
+    (app
+      (app (tapp (tapp bind Unit) Unit) readOnce)
+      (lam (ignored Unit) readOnce)))
+
+  (main mainAction))

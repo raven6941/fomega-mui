@@ -190,6 +190,66 @@ fi
 grep -Fq 'string literal exceeds 1048576 byte limit' \
   "$tmp/native-io-string-large.err"
 
+# Text file actions run only when the CPS IO value is executed. The same read
+# action can be replayed, and native filesystem failures become Church Errs.
+file_tmp="$tmp/native-files"
+mkdir "$file_tmp"
+"$root/bootstrap" --exe "$tmp/native-file-read-replay" \
+  "$root/examples/native-file-read-replay.fw" >"$tmp/native-file-read-build.out"
+"$root/bootstrap" --exe "$tmp/native-file-copy" \
+  "$root/examples/native-file-copy.fw" >"$tmp/native-file-copy-build.out"
+test ! -e "$file_tmp/input.txt"
+test ! -e "$file_tmp/copy.txt"
+printf 'file \303\251\000contents\n' >"$file_tmp/input.txt"
+(cd "$file_tmp" && "$tmp/native-file-read-replay" >read-replay.out)
+cat "$file_tmp/input.txt" "$file_tmp/input.txt" >"$tmp/native-file-read-expected.out"
+cmp "$tmp/native-file-read-expected.out" "$file_tmp/read-replay.out"
+printf 'previous longer file content\n' >"$file_tmp/copy.txt"
+(cd "$file_tmp" && "$tmp/native-file-copy" >copy.out)
+cmp "$file_tmp/input.txt" "$file_tmp/copy.txt"
+printf 'copied\n' >"$tmp/native-file-copy-expected.out"
+cmp "$tmp/native-file-copy-expected.out" "$file_tmp/copy.out"
+rm "$file_tmp/copy.txt"
+mkdir "$file_tmp/copy.txt"
+(cd "$file_tmp" && "$tmp/native-file-copy" >write-error.out)
+grep -Fq 'write error: writeFile:' "$file_tmp/write-error.out"
+rmdir "$file_tmp/copy.txt"
+rm "$file_tmp/input.txt"
+(cd "$file_tmp" && "$tmp/native-file-copy" >missing-error.out)
+grep -Fq 'read error: readFile:' "$file_tmp/missing-error.out"
+python3 - "$file_tmp/input.txt" <<'PY'
+import sys
+with open(sys.argv[1], "wb") as output:
+    output.write(b"x" * (1024 * 1024 + 1))
+PY
+(cd "$file_tmp" && "$tmp/native-file-copy" >large-error.out)
+grep -Fq 'readFile: file exceeds 1 MiB limit' "$file_tmp/large-error.out"
+printf '\377\n' >"$file_tmp/input.txt"
+(cd "$file_tmp" && "$tmp/native-file-copy" >utf8-error.out)
+grep -Fq 'readFile: file is not valid UTF-8' "$file_tmp/utf8-error.out"
+if "$root/bootstrap" --run "$root/examples/native-file-copy.fw" \
+    >"$tmp/native-file-run.out" 2>"$tmp/native-file-run.err"; then
+  echo 'interpreter unexpectedly executed a native filesystem primitive' >&2
+  exit 1
+fi
+grep -Fq 'runtime primitives require native execution' \
+  "$tmp/native-file-run.err"
+if "$root/bootstrap" --check "$root/examples/bad-native-file-type.fw" \
+    >"$tmp/native-file-type.out" 2>"$tmp/native-file-type.err"; then
+  echo 'writeFile accepted a non-String argument' >&2
+  exit 1
+fi
+grep -Fq 'function argument type mismatch' "$tmp/native-file-type.err"
+if "$root/bootstrap" --check \
+    "$root/examples/bad-native-filesystem-result.fw" \
+    >"$tmp/native-file-result-shape.out" \
+    2>"$tmp/native-file-result-shape.err"; then
+  echo 'filesystem ABI accepted a non-Church Result encoding' >&2
+  exit 1
+fi
+grep -Fq 'requires `Result` to use the Church sum encoding' \
+  "$tmp/native-file-result-shape.err"
+
 # Parsed spans must survive lexical resolution, syntax expansion, and type
 # checking, selecting the failing node and retaining its expansion frames.
 cat >"$tmp/located-error.fw" <<'EOF'

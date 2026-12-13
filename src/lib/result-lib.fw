@@ -1,0 +1,35 @@
+(module
+  (import "string-lib.fw")
+
+  (type Error * String)
+  (type Result (* -> (* -> *))
+    (tlam (E *)
+      (tlam (A *)
+        (forall (R *)
+          (-> (-> E R) (-> (-> A R) R))))))
+
+  (def Err
+    (forall (E *)
+      (forall (A *)
+        (-> E (tapp (tapp Result E) A))))
+    (tlam (E *)
+      (tlam (A *)
+        (lam (error E)
+          (tlam (R *)
+            (lam (onError (-> E R))
+              (lam (onSuccess (-> A R))
+                (app onError error))))))))
+
+  (def Ok
+    (forall (E *)
+      (forall (A *)
+        (-> A (tapp (tapp Result E) A))))
+    (tlam (E *)
+      (tlam (A *)
+        (lam (value A)
+          (tlam (R *)
+            (lam (onError (-> E R))
+              (lam (onSuccess (-> A R))
+                (app onSuccess value))))))))
+
+  (main emptyString))

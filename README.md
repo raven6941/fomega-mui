@@ -152,9 +152,16 @@ values. `src/lib/console-lib.fw` defines
 `writeLine` as an ordinary library composition. Constructing either action is
 pure; an `IO Unit` entrypoint executes it, and replay repeats its output.
 Runtime primitives require native execution; `--run` and `--emit-core` reject
-modules that use them. This remains a small console ABI; line input, files,
-paths, and typed IO errors are still follow-up work under
-[issue #147](https://github.com/raven6941/fomega-mui/issues/147).
+modules that use them. For text files, import `file-lib.fw`, which provides
+`readFile : String -> IO (Result Error String)` and
+`writeFile : String -> String -> IO (Result Error Unit)` using `Err`/`Ok` from
+`result-lib.fw`. `Error` is currently a `String`; filesystem failures are
+returned as values instead of terminating the process. Relative paths use the
+process working directory. Files must be valid UTF-8 and are limited to 1 MiB.
+Writes open in truncate mode; a failed write can leave a truncated or partial
+file. These are text APIs, not binary-safe file APIs. Line input, command-line
+arguments, path manipulation, and process execution remain pending under
+[issue #141](https://github.com/raven6941/fomega-mui/issues/141).
 `--source-bytes N` bounds bytes read from distinct canonical source files
 (default 67,108,864); repeated reads in the same compilation use a source cache.
 `--parser-nodes N` defaults to 2,000,000 and charges tokenizer entries plus
@@ -228,8 +235,11 @@ The first native backend slice is now implemented: `--emit-c PATH` writes C,
 and `--exe PATH` invokes `CC` (default `cc`) to produce a machine-code
 executable. Checked Church `Bool` programs report true/false through exit
 statuses 0/1. The runtime also has a first effectful `IO Unit` entrypoint and
-the versioned `stdout.bool/v1` and `stdout.utf8/v1` primitives, with opaque
-UTF-8 literals. It is not yet a general runtime or file/process ABI. The
+the versioned `stdout.bool/v1`, `stdout.utf8/v1`, and
+`filesystem.read-utf8/v1` / `filesystem.write-utf8/v1` primitives. It supports
+Church-encoded UTF-8 text files with structured `Result` errors, but does not
+yet provide command-line arguments, binary files, path manipulation, or
+process execution. The
 previous research gates A–H are complete
 for their bounded acceptance criteria, including typed self-representation,
 library-authored expression extensions, and a query/binding DSL. The limits of
@@ -237,15 +247,14 @@ those results remain documented in [plan.md](plan.md) and
 [`docs/trusted-boundary.md`](docs/trusted-boundary.md).
 
 The broader native compiler and self-hosting goal, tracked in GitHub
-[issue #141](https://github.com/raven6941/fomega-mui/issues/141), is a native
-compiler, followed by self-hosting. The proposed first backend emits portable C
-and invokes the host C toolchain to
-produce a native executable. Before that implementation, specify runtime
-evaluation order and effects, the closure/primitive ABI, memory policy, and the
-`IO`/file/process libraries the compiler will need. See the staged roadmap in
-[`docs/native-compiler-roadmap.md`](docs/native-compiler-roadmap.md). Self-hosting
-is explicitly gated on a usable native runtime and basic libraries; it is not a
-substitute for checking the bootstrapped compiler.
+[issue #141](https://github.com/raven6941/fomega-mui/issues/141), is to finish
+the runtime libraries and then self-host the compiler. Runtime semantics and
+the C11-to-machine-code backend gates are complete. Text file operations are
+the current library milestone; command-line arguments, process execution, and
+the compiler-driver example remain. See the staged roadmap in
+[`docs/native-compiler-roadmap.md`](docs/native-compiler-roadmap.md) and file
+API issue [#149](https://github.com/raven6941/fomega-mui/issues/149).
+Self-hosting remains gated on a usable native runtime and basic libraries.
 
 The first semantics experiment is `Runtime_evaluator`: an explicit,
 fuel-bounded left-to-right call-by-value reference evaluator. It is tested
