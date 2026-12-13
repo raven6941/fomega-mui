@@ -23,6 +23,9 @@ if [ "$native_false_status" -ne 1 ]; then
   echo "native Church false exited $native_false_status instead of 1" >&2
   exit 1
 fi
+"$root/bootstrap" --exe "$tmp/native-io-bind" \
+  "$root/examples/native-io-bind-demo.fw" >"$tmp/native-io-bind-build.out"
+"$tmp/native-io-bind"
 if "$root/bootstrap" --exe "$tmp/not-a-bool" "$root/examples/identity.fw" \
     >"$tmp/native-rejected.out" 2>"$tmp/native-rejected.err"; then
   echo 'native executable accepted a non-Boolean entrypoint' >&2

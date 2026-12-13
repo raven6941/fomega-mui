@@ -64,6 +64,7 @@ make
 ./bootstrap --check examples/fixpoint.fw
 ./bootstrap --trace-expansion --check examples/let-identity.fw
 ./bootstrap --exe /tmp/answer examples/if-true.fw && /tmp/answer
+./bootstrap --exe /tmp/io-bind examples/native-io-bind-demo.fw && /tmp/io-bind
 ./bootstrap --emit-c /tmp/answer.c examples/if-false.fw
 cc -std=c11 /tmp/answer.c -o /tmp/answer
 /tmp/answer || test $? -eq 1
@@ -135,6 +136,13 @@ type. That output can be saved as a `.fw` term and passed back to `--check`.
 links it through the executable named by `CC` (default `cc`). Both currently
 require a closed Church `Bool` result. Native true exits 0 and false exits 1;
 runtime fuel and the 1,024-call stack limit bound execution.
+[`src/lib/io-lib.fw`](src/lib/io-lib.fw) defines `Unit`, `Bool`, a CPS-encoded
+`IO A`, and ordinary object-language `return`/`bind` functions. Its `run`
+applies the action to the identity continuation. The native IO demo composes
+these definitions with a pure action before observing its final Bool; the
+library does not yet define any effectful action. Runtime primitives and the
+native `main : IO A` runner remain in
+[issue #144](https://github.com/raven6941/fomega-mui/issues/144).
 `--source-bytes N` bounds bytes read from distinct canonical source files
 (default 67,108,864); repeated reads in the same compilation use a source cache.
 `--parser-nodes N` defaults to 2,000,000 and charges tokenizer entries plus
