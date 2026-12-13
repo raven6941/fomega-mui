@@ -17,7 +17,7 @@ implemented calculus.
 | --- | --- | --- |
 | Core syntax/checker | Haskell AST, parser, derivation/type checking, normalization/equivalence | OCaml tagged AST, S-expression reader, explicit kind/type checker and evaluator |
 | Representation | `fomega/lib/Repr.fw` defines `PExpF`, `PExp`, and `Exp`; constructors carry type equality and quantified-type witnesses | A type-indexed `Exp A` port covers variables, term/type abstraction, and term/type application. It includes all seven constructors and the `IsAll`, `StripAll`, `UnderAll`, and `Inst` witness types with checked witnesses. |
-| Structural predicates and measures | `fomega/lib/IsAbs.fw` defines a fold whose abstraction cases return true | An object-language `isAbs` returns true for term/type abstractions and false for variable, term-application, type-application, fold, and unfold cases. `sizeExp` folds over all seven constructors and returns Church `Nat`; CI checks exact identity size and parity across constructor examples. `normalFormExp` recursively rejects term-application, type-application, and unfold-of-fold redexes, including beneath binders. These are scoped analyses, not a general unquoter. `metaprogram.ml` remains a host AST baseline. |
+| Structural predicates and measures | `fomega/lib/IsAbs.fw` defines a fold whose abstraction cases return true | An object-language `isAbs` returns true for term/type abstractions and false for variable, term-application, type-application, fold, and unfold cases. `sizeExp` folds over all seven constructors and returns Church `Nat`; CI checks exact identity size and parity across constructor examples. `normalFormExp` recursively rejects term-application, type-application, and unfold-of-fold redexes, including beneath binders. These are scoped analyses, not a general unquoter. `src/core/metaprogram.ml` remains a host AST baseline. |
 | Library-defined binding and conditional | `fomega/lib/Match.fw` and evaluator libraries use object-language eliminators and derived bindings | A Church-encoded `LetSyntax A B` lowers an `Exp A` rhs and typed continuation; `IfSyntax A` stores a Boolean condition and typed branches for an Fωμi expander that emits `Exp A`. A `when` expander composes the `if` expander with a false default, so the composition itself is an Fωμi term. A generic registry dispatches top-level `if`/`when`, four `let` body shapes, and host-registered callbacks; CI registers `choose` as an alias that invokes the Fωμi `if` expander and rejects an inconsistent callback result. `--trace-expansion` exposes the typed-result check, and `--expansion-fuel` bounds each reduction. For `Exp Bool` results, CLI evaluation uses object-language `weakHead` and a checked host decoder for the two canonical Church Booleans. Other types still execute host-lowered core because a general object-language unquoter is not implemented. The open bridge handles recursive `if`/`when`/`let`, term and type binders, and all core term constructors, with CI covering extensions inside `TApp` and `TApp` under `TAbs`. Module-local syntax dispatch remains open. See [`docs/open-context-expansion.md`](open-context-expansion.md), [`docs/object-expansion-evaluation.md`](object-expansion-evaluation.md), and [`docs/surface-extension-registry.md`](surface-extension-registry.md). |
 | Library-defined data | Artifact libraries encode data and eliminators over recursive types | Test libraries define a Church pair, iso-recursive `Maybe`, and recursive `List` with `nil`, `cons`, `caseList`, and `foldList` as Fωμi terms. `List.length` uses the fold, while a separate imported `List.map` module composes it with constructors. CI checks length parity and both mapped list elements with bounded weak-head evaluation. Restricted host-owned module forms generate checked Church encodings for non-recursive parameterized sums (`Color`, `Maybe`) and same-parameter recursive declarations such as `List A` and branching `Tree A`, each with a μ alias, constructors, and one-layer eliminator. These lower to the same core but do not establish library extensibility. There is no indexed/GADT `data` syntax or generated source pattern matcher. An indexed `Expr A` library distinguishes natural and Boolean literals with Leibniz equality witnesses and adds an `Add` constructor carrying two `Expr Nat` children. Its ordinary Fωμi `caseExpr` eliminator takes a handler for every branch, and `evalExpr` transports results to the requested index. CI directly calls `caseExpr`, checks all three evaluator branches and odd/even addition parity, rejects an integer literal at `Expr Bool`, and rejects a Boolean child passed to `Add`. See [`docs/library-indexed-expr.md`](library-indexed-expr.md) and [`docs/library-data-syntax.md`](library-data-syntax.md). |
 | Self-evaluation | `WeakHeadNormalForm.fw` defines recursive `evalV` over `PExp V A` and a closed `eval` wrapper | `weakHeadV` corresponds branch-for-branch to Figure 13's seven-way `matchExp`: variables, both abstractions, and folds are retained; applications, type applications, and unfolds recursively evaluate the demanded child and reduce the matching redex. CI exercises all three redex families and typechecks the evaluator. For generated Boolean results from `if`, `when`, and supported `let`, CLI execution runs the generated `Exp` through this evaluator and decodes its result with a host-side checked Church-Boolean observer. CI also applies a generated `Exp (Bool -> Bool)` with object-language `typed_apply_exp` before evaluation. These are limited decoder paths, not general unquoting for other result types. |
@@ -30,7 +30,7 @@ The bootstrap and the artifact overlap on the core calculus, but the artifact
 already contains most of the representation operation the project needs to
 reproduce. More OCaml-only representation machinery would duplicate that
 result without answering whether Fωμi programs can use it. The current
-type-indexed port is in `typed_exp.ml` and its checks are in
+type-indexed port is in `src/core/typed_exp.ml` and its checks are in
 `tests/typed_exp_is_abs.ml`: it constructs
 `PExpF`/`PExp`/`Exp A` for variables, term/type abstractions, and term/type
 applications, includes explicit equality and quantified-type witnesses, and
@@ -91,7 +91,7 @@ evaluation over the completed representation. Broader validation of Theorem
 ## Evaluator port: branch comparison
 
 The artifact's `WeakHeadNormalForm.fw` Figure 13 was compared branch-by-branch
-with `weakHeadV` in `typed_exp.ml`. Both dispatch on all seven
+with `weakHeadV` in `src/core/typed_exp.ml`. Both dispatch on all seven
 `PExpF` constructors. The variable, term-abstraction, type-abstraction, and
 fold handlers return the original node. The application handler recursively
 evaluates only the function, rebuilds the default application, then uses
@@ -162,12 +162,12 @@ is recorded above.
 The paper defines `Unfold` by Typecase: it maps `μ F A` to `F (μ F) A`, and
 `eqUnfold` follows by applying `eqApp` to that type function. The bootstrap
 now implements this definition as `unfold_type_operator` and `eq_unfold` in
-`typed_exp.ml`. CI checks the unfolding equation and that
+`src/core/typed_exp.ml`. CI checks the unfolding equation and that
 reflexive equality at a recursive type transports to reflexive equality at
 its unfolding.
 
 The first slice, **object-language `matchExp`**, is now implemented in
-`typed_exp.ml` as a reusable Fωμi term. `isAbs` calls this
+`src/core/typed_exp.ml` as a reusable Fωμi term. `isAbs` calls this
 eliminator rather than embedding a private fold. CI typechecks `matchExp` and
 executes `isAbs` over host-quoted examples for each of the seven constructors;
 the abstraction and type-abstraction handlers return true, while the remaining

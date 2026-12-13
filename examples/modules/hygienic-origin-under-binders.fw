@@ -1,5 +1,5 @@
 (module
-  (import "prelude.fw")
+  (import "../../src/lib/prelude.fw")
   (def choose-false Bool
     (tlam (C *) (lam (yes C) (lam (no C) no))))
   (syntax with-temp

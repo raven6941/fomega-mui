@@ -6,3 +6,13 @@
 /tests/*.cmi
 /tests/*.cmo
 /.local/
+/contextual-tests
+/module-contextual-tests
+/generated-context-tests
+/elaboration-tests
+/binding-tests
+/binding-reference-tests
+/parser-spans-tests
+/lexical-identity-tests
+/src/core/*.cmi
+/src/core/*.cmo

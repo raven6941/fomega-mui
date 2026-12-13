@@ -1,6 +1,6 @@
 # Indexed expression library experiment
 
-`examples/modules/indexed-expr-lib.fw` defines an `Expr A` recursive family
+`src/lib/indexed-expr-lib.fw` defines an `Expr A` recursive family
 with natural and Boolean literal cases. Each literal case carries Leibniz
 equality evidence (`Eq Nat A` or `Eq Bool A`), and `caseExpr` passes that
 evidence to its handler. The `Add` case carries two recursive `Expr Nat`

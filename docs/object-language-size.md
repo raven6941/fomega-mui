@@ -22,5 +22,5 @@ matches every possible source representation. Evaluation uses a fuel bound.
 This demonstrates structural analysis; a general unquoter and execution of
 generated `Exp` output remain open.
 
-`sizeExp` is implemented in [`typed_exp.ml`](../typed_exp.ml) and exercised in
+`sizeExp` is implemented in [`src/core/typed_exp.ml`](../src/core/typed_exp.ml) and exercised in
 [`tests/typed_exp_is_abs.ml`](../tests/typed_exp_is_abs.ml).

@@ -401,7 +401,7 @@ if "$root/bootstrap" --json --check --parser-nodes "$((imported_parser_nodes - 1
   exit 1
 fi
 grep -Fq '"code":"E_PARSER_NODES_LIMIT"' "$tmp/imported-parser-nodes.err"
-grep -Fq '"source":"'"$root"'/examples/modules/prelude.fw"' \
+grep -Fq '"source":"'"$root"'/src/lib/prelude.fw"' \
   "$tmp/imported-parser-nodes.err"
 "$root/bootstrap" --json --check "$root/examples/identity.fw" \
   >"$tmp/lexical-resolution-measured.json"

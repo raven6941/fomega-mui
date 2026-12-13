@@ -1,5 +1,5 @@
 (module
-  (import "maybe-lib.fw")
+  (import "../../src/lib/maybe-lib.fw")
   (main
     (app
       (app

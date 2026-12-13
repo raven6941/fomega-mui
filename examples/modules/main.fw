@@ -1,5 +1,5 @@
 (module
-  (import "prelude.fw")
+  (import "../../src/lib/prelude.fw")
   (main
     (app
       (tapp identity Bool)

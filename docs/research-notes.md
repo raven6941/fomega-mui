@@ -25,11 +25,11 @@ The artifact's `isAbs` is a useful first operation to reproduce: it folds over
 `Exp A`, returns true for term and type abstractions, and false for the other
 constructors. The dissertation's representation is stronger than our present
 host AST baseline: `Syntax.term` is an ordinary unindexed tagged tree, and the
-trusted checker validates it before `metaprogram.ml` inspects it. That
+trusted checker validates it before `src/core/metaprogram.ml` inspects it. That
 host-side predicate is not typed self-representation or a library-defined
 operation in Fωμi.
 
-`typed_exp.ml` ports the artifact's seven `PExpF` cases; executable checks are
+`src/core/typed_exp.ml` ports the artifact's seven `PExpF` cases; executable checks are
 in `tests/typed_exp_is_abs.ml`:
 variable, term abstraction/application, type abstraction/application, and
 fold/unfold. It builds
@@ -56,7 +56,7 @@ expected checker failures (see `make test`).
 
 The quotation/unquotation probe supports **closed terms** and terms under an
 explicit typing context.
-`quotation.ml` maps term-variable references to de Bruijn indices while
+`src/core/quotation.ml` maps term-variable references to de Bruijn indices while
 preserving type abstractions, type annotations, and the other core forms.
 Unquotation chooses fresh term binder names. `--quote-roundtrip` checks closed
 terms; `tests/quotation_test.ml` checks an open function body under `A : *` and
@@ -75,7 +75,7 @@ missing from the supplied context.
 
 ## Weak-head evaluator slice
 
-`typed_exp.ml` contains `weakHeadV`, a recursive object-
+`src/core/typed_exp.ml` contains `weakHeadV`, a recursive object-
 language evaluator built with derived `fix`. Its application case recursively
 evaluates the function head, uses `matchAbs` and equality transport for
 abstractions, and preserves a non-abstraction application. CI executes it on a
@@ -95,7 +95,7 @@ syntax and library-loading features are needed.
 
 ## Checked source-to-`Exp` quotation bridge
 
-`quote_exp` in `typed_exp.ml` now checks a closed core term and
+`quote_exp` in `src/core/typed_exp.ml` now checks a closed core term and
 builds its object-language `Exp A` representation with the seven Fωμi
 constructors and quantified-type witnesses. Regression cases cover term and
 type abstraction/application plus fold/unfold; each checks the result type and
@@ -137,7 +137,7 @@ The artifact's `PExp V` is a recursive type family, `μ (PExpF V)`, with kind
 `* → *`. The bootstrap's `TMuOp` is the operator that forms that family from
 the recursive operator `PExpF V`. Its kind had been declared as the kind of
 the recursive operator itself, which prevented passing the family to the
-quantified-type witness `All`. `calculus.ml` now gives `TMuOp` the family
+quantified-type witness `All`. `src/core/calculus.ml` now gives `TMuOp` the family
 constructor kind, and the typed representation regression checks this
 application. The full existing suite passes after the correction.
 

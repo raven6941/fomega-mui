@@ -34,7 +34,7 @@ Exp (Bool -> Bool) -> Exp (Bool -> Bool)
 ```
 
 `bind` descriptors may occur once in the current executable subset. For
-example, [`object-let-binding-lib.fw`](../examples/modules/object-let-binding-lib.fw)
+example, [`object-let-binding-lib.fw`](../src/lib/object-let-binding-lib.fw)
 declares a library-defined binding form:
 
 ```lisp

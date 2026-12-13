@@ -1,6 +1,6 @@
 (module
-  (import "object-let-binding-lib.fw")
-  (import "object-unless-v1-lib.fw")
+  (import "../../src/lib/object-let-binding-lib.fw")
+  (import "../../src/lib/object-unless-v1-lib.fw")
   (main
     (tlam (A *)
       (lam (flag Bool)

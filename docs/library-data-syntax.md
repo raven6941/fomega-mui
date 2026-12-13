@@ -33,7 +33,7 @@ parameter. The List demos exercise Nil and Cons; the Tree demo exercises a
 constructor with two recursive children. CI checks types, bounded evaluation,
 and rejection of `(rec B)`.
 
-Both forms are compiler-owned surface sugar in `module_system.ml`, not a
+Both forms are compiler-owned surface sugar in `src/core/module_system.ml`, not a
 user-defined macro or a library extension. They demonstrate checked lowering
 and make the host privilege explicit; they do not establish extensibility
 parity.

@@ -1,5 +1,5 @@
 (module
-  (import "indexed-expr-lib.fw")
+  (import "../../src/lib/indexed-expr-lib.fw")
   (main
     (app
       (app

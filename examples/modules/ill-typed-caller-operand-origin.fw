@@ -1,5 +1,5 @@
 (module
-  (import "prelude.fw")
+  (import "../../src/lib/prelude.fw")
   (syntax identity (identity $value) $value)
   (main
     (identity

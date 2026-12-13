@@ -1,5 +1,5 @@
 (module
-  (import "list-filter-lib.fw")
+  (import "../../src/lib/list-filter-lib.fw")
   (main
     (app
       (app (tapp filter Bool) (lam (value Bool) value))

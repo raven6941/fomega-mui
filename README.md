@@ -12,6 +12,18 @@ The checker uses capture-avoiding operations over its named AST; the P0 binding
 regressions and their current invariants are documented in
 [`docs/binding-invariants.md`](docs/binding-invariants.md).
 
+## Repository layout
+
+The OCaml compiler and trusted core live in [`src/core/`](src/core/). Reusable
+Fωμi modules, including the List, Maybe, query, and public syntax libraries, live
+in [`src/lib/`](src/lib/). Runnable clients and negative fixtures remain in
+[`examples/`](examples/), while regression harnesses and independent reference
+models live in [`tests/`](tests/). Module imports are resolved relative to the
+importing file, so examples refer to reusable modules through paths such as
+`../../src/lib/list-lib.fw`. The host-provided `builtin:typed-exp` modules remain
+part of the bootstrap core. See [`docs/project-layout.md`](docs/project-layout.md)
+for the boundary and exceptions.
+
 ## Current core
 
 The checker and evaluator implement:
@@ -254,7 +266,7 @@ inspection and runnable representation-operation experiments. Try
 nameless binder round trip.
 `make test` also checks and evaluates a type-indexed object-language `Exp A`
 representation and `isAbs` over term and type abstractions/applications; see
-the implementation in [typed_exp.ml](typed_exp.ml) and its test driver in
+the implementation in [src/core/typed_exp.ml](src/core/typed_exp.ml) and its test driver in
 [tests/typed_exp_is_abs.ml](tests/typed_exp_is_abs.ml). It covers all seven
 `PExpF` cases, including fold and unfold, and checks a host-side quotation
 bridge that emits `Exp A` for closed core terms. It also checks a

@@ -1,4 +1,4 @@
 (module
-  (import "object-unless-lib.fw")
+  (import "../../src/lib/object-unless-lib.fw")
   (main (unless false true))
 )

@@ -3,10 +3,10 @@
 This client composes two independently authored `syntax-object/v1` libraries
 with the existing `List`, `filter`, `map`, and `query` modules:
 
-- [`query-pipeline-syntax-lib.fw`](../examples/modules/query-pipeline-syntax-lib.fw)
+- [`query-pipeline-syntax-lib.fw`](../src/lib/query-pipeline-syntax-lib.fw)
   defines `pipeline/run`. Its Fωμi handler uses the published
   `typedApplyExp` operation to apply a typed pipeline to a typed source.
-- [`object-let-binding-lib.fw`](../examples/modules/object-let-binding-lib.fw)
+- [`object-let-binding-lib.fw`](../src/lib/object-let-binding-lib.fw)
   defines the scoped `let-one` binding form.
 - [`query-binding-client.fw`](../examples/modules/query-binding-client.fw)
   imports both libraries and the existing query runtime.

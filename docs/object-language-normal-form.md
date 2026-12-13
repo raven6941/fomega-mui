@@ -21,5 +21,5 @@ both a term abstraction and a type abstraction. Evaluation is fuel bounded. Thes
 exercise a useful analysis but do not establish a canonical normal-form
 algorithm for every representable inhabitant.
 
-Implementation: [`typed_exp.ml`](../typed_exp.ml). Tests:
+Implementation: [`src/core/typed_exp.ml`](../src/core/typed_exp.ml). Tests:
 [`tests/typed_exp_is_abs.ml`](../tests/typed_exp_is_abs.ml).
