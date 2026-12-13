@@ -1,0 +1,10 @@
+(module
+  (import "../src/lib/io-lib.fw")
+  (import "../src/lib/string-lib.fw")
+  (import "../src/lib/result-lib.fw")
+  (import "builtin:runtime/v1")
+
+  (type Args * String)
+
+  (import "builtin:args/v1")
+  (main emptyString))

@@ -15,8 +15,8 @@ the same kind and term checker before they are accepted.
 | Surface elaborator | Traverse core forms, derived `fix`, and `let`/`if`/`when` with explicit kind/term/representation contexts and expected types; resolve module aliases and create typed `Exp` representations | [`src/core/surface_expansion.ml`](../src/core/surface_expansion.ml), [`src/core/main.ml`](../src/core/main.ml), [`surface-extension-registry.md`](surface-extension-registry.md) |
 | Contextual object-syntax bridge | Dispatch module-authored handlers through the shared registry; elaborate declared expressions and binding bodies in the caller's active kind/term context; substitute descriptor types before inserting caller operands; pass bindings as typed `Exp (A -> B)` values; compare generated quotations with type indices modulo type β-equivalence | [`src/core/surface_expansion.ml`](../src/core/surface_expansion.ml), [`src/core/typed_exp.ml`](../src/core/typed_exp.ml), [`typed-syntax-protocol.md`](typed-syntax-protocol.md) |
 | Evaluators | `--run` uses full or weak-head evaluation, optionally with fuel; the explicit left-to-right call-by-value reference runtime is separately tested. `--exe` uses the native C call-by-value runtime | [`src/core/calculus.ml`](../src/core/calculus.ml), [`src/core/runtime_evaluator.ml`](../src/core/runtime_evaluator.ml), [`src/core/native_c.ml`](../src/core/native_c.ml) |
-| Native runtime ABI | `builtin:runtime/v1` registers typed console globals; `builtin:filesystem/v1` validates the Church `Result`/`Error` encodings and registers typed file operations. Symbols map to versioned deferred IO actions. String literals use pointer-plus-length UTF-8 storage, and file failures are returned as Church `Err` values | [`src/core/module_system.ml`](../src/core/module_system.ml), [`src/core/native_c.ml`](../src/core/native_c.ml), [`src/core/parser.ml`](../src/core/parser.ml), [`src/lib/string-lib.fw`](../src/lib/string-lib.fw), [`src/lib/result-lib.fw`](../src/lib/result-lib.fw), [`src/lib/file-lib.fw`](../src/lib/file-lib.fw) |
-| Native code generation | OCaml lowers checked core to C11; `CC` (default `cc`) compiles and links it. Closure and native Result representations, filesystem/console operations, process entry, allocation, and fuel/stack checks are trusted | [`src/core/native_c.ml`](../src/core/native_c.ml), [`src/core/main.ml`](../src/core/main.ml) |
+| Native runtime ABI | `builtin:runtime/v1` registers typed console globals; `builtin:filesystem/v1` validates the Church `Result`/`Error` encodings; `builtin:args/v1` validates the Church `Args` encoding. Symbols map to versioned deferred IO actions. String literals and arguments use UTF-8 pointer-plus-length storage, and file/argument failures are returned as Church `Err` values | [`src/core/module_system.ml`](../src/core/module_system.ml), [`src/core/native_c.ml`](../src/core/native_c.ml), [`src/core/parser.ml`](../src/core/parser.ml), [`src/lib/string-lib.fw`](../src/lib/string-lib.fw), [`src/lib/result-lib.fw`](../src/lib/result-lib.fw), [`src/lib/file-lib.fw`](../src/lib/file-lib.fw), [`src/lib/args-lib.fw`](../src/lib/args-lib.fw) |
+| Native code generation | OCaml lowers checked core to C11; `CC` (default `cc`) compiles and links it. Closure, Result, and Args list representations, filesystem/console operations, process entry and argv capture, allocation, and fuel/stack checks are trusted | [`src/core/native_c.ml`](../src/core/native_c.ml), [`src/core/main.ml`](../src/core/main.ml) |
 
 The checker now documents its named-AST binding invariants in
 [`binding-invariants.md`](binding-invariants.md). The P0 regressions exercise
@@ -84,6 +84,16 @@ filesystem paths relative to the process working directory, limit UTF-8 text
 files to 1 MiB, and return filesystem failures as `Result` strings. Writes
 truncate the destination and can leave partial output on failure. There is no
 path sandbox, binary file API, or atomic-write guarantee in this slice.
+
+`builtin:args/v1` requires the UTF-8 `String`, `Error = String`, Church
+`Result`, and Church `Args` encodings before it registers
+`getArgs : IO (Result Error Args)`. The native entrypoint passes `argc` and
+`argv`; the runtime omits argv[0], validates each argument as UTF-8, and caps
+the vector at 4,096 arguments, 65,536 bytes per argument, and 1 MiB total.
+Invalid values produce a Church `Err`. The C runtime stores the arguments as
+tagged list nodes whose type eliminator folds from right to left as the
+specified Church list does. The process argument vector is an OS input and
+cannot contain embedded NUL bytes.
 
 The current core has two kind constructors, nine type AST constructors, and
 seven term AST constructors. This is a syntax inventory, not a measure of

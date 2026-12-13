@@ -1051,6 +1051,44 @@ let rec load_internal stack path source_origins expansion_session =
       runtime_literal = None;
     }
   in
+  let import_args_v1 () =
+    let runtime_source_path = "<builtin:args/v1>" in
+    if not !runtime_v1_imported then
+      fail path "builtin:args/v1 requires `builtin:runtime/v1` to be imported first";
+    let string_type = expand_type !type_definitions (TVar "String") in
+    let error_type = expand_type !type_definitions (TVar "Error") in
+    if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
+        error_type string_type) then
+      fail path "builtin:args/v1 requires `Error` to use the String encoding";
+    let result_type = expand_type !type_definitions (TVar "Result") in
+    let expected_result_type = TLam ("Err", Star,
+      TLam ("Ok", Star,
+        Forall ("R", Star,
+          Arrow (Arrow (TVar "Err", TVar "R"),
+            Arrow (Arrow (TVar "Ok", TVar "R"), TVar "R"))))) in
+    if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
+        result_type expected_result_type) then
+      fail path "builtin:args/v1 requires `Result` to use the Church sum encoding";
+    let args_list_type = expand_type !type_definitions (TVar "Args") in
+    let expected_args_list_type = Forall ("ArgsResult", Star,
+      Arrow (Arrow (string_type,
+          Arrow (TVar "ArgsResult", TVar "ArgsResult")),
+        Arrow (TVar "ArgsResult", TVar "ArgsResult"))) in
+    if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
+        args_list_type expected_args_list_type) then
+      fail path ("builtin:args/v1 requires `Args` to use the Church String-list encoding; got " ^
+        Syntax.string_of_ty (Calculus.normalize
+          ~meter:(Surface_expansion.calculus_meter expansion_session) args_list_type));
+    let args_type = TApp (TVar "IO",
+      TApp (TApp (TVar "Result", TVar "Error"),
+        TVar "Args"))
+      |> expand_type !type_definitions in
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "getArgs"; runtime_type = args_type;
+      runtime_symbol = "args.utf8-list/v1"; runtime_source_path;
+      runtime_literal = None;
+    }
+  in
   let next_runtime_string = ref 0 in
   let max_string_literal_bytes = 1_048_576 in
   let literal_failure expression message =
@@ -1148,6 +1186,7 @@ let rec load_internal stack path source_origins expansion_session =
         else if strip_quotes child = "builtin:typed-exp/v1" then import_typed_exp_v1 ()
         else if strip_quotes child = "builtin:runtime/v1" then import_runtime_v1 ()
         else if strip_quotes child = "builtin:filesystem/v1" then import_filesystem_v1 ()
+        else if strip_quotes child = "builtin:args/v1" then import_args_v1 ()
         else (
           let imported = load_internal (path :: stack) (imported_path path child)
               source_origins expansion_session in

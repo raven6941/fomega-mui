@@ -250,6 +250,80 @@ fi
 grep -Fq 'requires `Result` to use the Church sum encoding' \
   "$tmp/native-file-result-shape.err"
 
+# Command-line arguments are copied into a bounded immutable UTF-8 snapshot
+# only when the IO action runs. The native Args value uses its checked Church
+# String-list eliminator, so ordinary library code can fold over it.
+"$root/bootstrap" --exe "$tmp/native-args-print" \
+  "$root/examples/native-args-print.fw" >"$tmp/native-args-build.out"
+python3 - "$tmp/native-args-print" <<'PY'
+import subprocess
+import sys
+
+executable = sys.argv[1].encode()
+arguments = [b"", b"two words", "caf\u00e9".encode(), b"* $HOME"]
+run = subprocess.run([executable, *arguments], stdout=subprocess.PIPE,
+                     stderr=subprocess.PIPE)
+expected = b"\ntwo words\n" + "caf\u00e9\n".encode() + b"* $HOME\n"
+assert run.returncode == 0, run.stderr
+assert run.stdout == expected * 2, (run.stdout, expected * 2)
+
+invalid_inputs = [
+    ([b"x" * 65537], b"an argument exceeds 65536 bytes"),
+    ([b"x"] * 4097, b"argument count exceeds 4096"),
+    ([b"x" * 65536] * 16 + [b"y"], b"arguments exceed 1 MiB total"),
+    ([b"\xff"], b"an argument is not valid UTF-8"),
+]
+for arguments, message in invalid_inputs:
+    run = subprocess.run([executable, *arguments], stdout=subprocess.PIPE,
+                         stderr=subprocess.PIPE)
+    assert run.returncode == 0, run.stderr
+    assert message in run.stdout, (message, run.stdout[-200:])
+PY
+if "$root/bootstrap" --run "$root/examples/native-args-print.fw" \
+    >"$tmp/native-args-run.out" 2>"$tmp/native-args-run.err"; then
+  echo 'interpreter unexpectedly executed the native argument primitive' >&2
+  exit 1
+fi
+grep -Fq 'runtime primitives require native execution' \
+  "$tmp/native-args-run.err"
+if "$root/bootstrap" --check \
+    "$root/examples/bad-native-args-encoding.fw" \
+    >"$tmp/native-args-shape.out" 2>"$tmp/native-args-shape.err"; then
+  echo 'argument ABI accepted a non-Church Args encoding' >&2
+  exit 1
+fi
+grep -Fq 'requires `Args` to use the Church String-list encoding' \
+  "$tmp/native-args-shape.err"
+
+args_file_tmp="$tmp/native-args-files"
+mkdir "$args_file_tmp"
+"$root/bootstrap" --exe "$tmp/native-args-file-copy" \
+  "$root/examples/native-args-file-copy.fw" \
+  >"$tmp/native-args-file-copy-build.out"
+printf 'argument-selected file contents\n' >"$args_file_tmp/input.txt"
+(cd "$args_file_tmp" && "$tmp/native-args-file-copy" \
+  input.txt output.txt >copy.out)
+cmp "$args_file_tmp/input.txt" "$args_file_tmp/output.txt"
+grep -Fxq 'copied' "$args_file_tmp/copy.out"
+(cd "$args_file_tmp" && "$tmp/native-args-file-copy" >no-args.out)
+grep -Fxq 'usage: native-args-file-copy INPUT OUTPUT' \
+  "$args_file_tmp/no-args.out"
+(cd "$args_file_tmp" && "$tmp/native-args-file-copy" \
+  input.txt >one-arg.out)
+grep -Fxq 'usage: provide both input and output paths' \
+  "$args_file_tmp/one-arg.out"
+(cd "$args_file_tmp" && "$tmp/native-args-file-copy" \
+  input.txt output.txt extra >extra-args.out)
+grep -Fxq 'usage: expected exactly two paths' \
+  "$args_file_tmp/extra-args.out"
+(cd "$args_file_tmp" && "$tmp/native-args-file-copy" \
+  missing.txt missing-out.txt >missing-input.out)
+grep -Fq 'read error: readFile:' "$args_file_tmp/missing-input.out"
+mkdir "$args_file_tmp/blocked-output"
+(cd "$args_file_tmp" && "$tmp/native-args-file-copy" \
+  input.txt blocked-output >write-error.out)
+grep -Fq 'write error: writeFile:' "$args_file_tmp/write-error.out"
+
 # Parsed spans must survive lexical resolution, syntax expansion, and type
 # checking, selecting the failing node and retaining its expansion frames.
 cat >"$tmp/located-error.fw" <<'EOF'
