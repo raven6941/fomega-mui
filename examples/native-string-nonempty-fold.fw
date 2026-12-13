@@ -1,0 +1,11 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (main
+    (app
+      (lam (text String)
+        (app
+          (app (tapp text Bool)
+            (lam (byte Byte)
+              (lam (rest Bool) false)))
+          true))
+      "not empty")))

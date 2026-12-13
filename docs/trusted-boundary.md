@@ -15,7 +15,7 @@ the same kind and term checker before they are accepted.
 | Surface elaborator | Traverse core forms, derived `fix`, and `let`/`if`/`when` with explicit kind/term/representation contexts and expected types; resolve module aliases and create typed `Exp` representations | [`src/core/surface_expansion.ml`](../src/core/surface_expansion.ml), [`src/core/main.ml`](../src/core/main.ml), [`surface-extension-registry.md`](surface-extension-registry.md) |
 | Contextual object-syntax bridge | Dispatch module-authored handlers through the shared registry; elaborate declared expressions and binding bodies in the caller's active kind/term context; substitute descriptor types before inserting caller operands; pass bindings as typed `Exp (A -> B)` values; compare generated quotations with type indices modulo type β-equivalence | [`src/core/surface_expansion.ml`](../src/core/surface_expansion.ml), [`src/core/typed_exp.ml`](../src/core/typed_exp.ml), [`typed-syntax-protocol.md`](typed-syntax-protocol.md) |
 | Evaluators | The current CLI uses full or weak-head evaluation, optionally with fuel; an experimental left-to-right call-by-value reference runtime is separately tested and not yet wired to the CLI | [`src/core/calculus.ml`](../src/core/calculus.ml), [`src/core/runtime_evaluator.ml`](../src/core/runtime_evaluator.ml) |
-| Native runtime ABI | `builtin:runtime/v1` registers typed foreign globals; `writeBool : Bool -> IO Unit` resolves to `stdout.bool/v1`, whose C implementation creates a deferred action that writes when the `IO Unit` entrypoint runs it | [`src/core/module_system.ml`](../src/core/module_system.ml), [`src/core/native_c.ml`](../src/core/native_c.ml) |
+| Native runtime ABI | `builtin:runtime/v1` registers typed foreign globals; `writeBool` and `writeString` resolve to versioned symbols and create deferred `IO Unit` actions. Checked source string literals lower to synthetic globals whose C values implement the Church list-of-Byte eliminator using pointer-plus-length UTF-8 storage | [`src/core/module_system.ml`](../src/core/module_system.ml), [`src/core/native_c.ml`](../src/core/native_c.ml), [`src/core/parser.ml`](../src/core/parser.ml), [`src/lib/string-lib.fw`](../src/lib/string-lib.fw) |
 | Native code generation | OCaml lowers checked core to C11; `CC` (default `cc`) compiles and links it. Closure representation, primitive implementations, process entry, and fuel/stack checks are trusted | [`src/core/native_c.ml`](../src/core/native_c.ml), [`src/core/main.ml`](../src/core/main.ml) |
 
 The checker now documents its named-AST binding invariants in
@@ -64,6 +64,16 @@ The C implementation must obey that signature and the documented deferred
 implementation correct. Runtime globals require native execution, and
 `--emit-core` rejects them because a standalone core term would otherwise have
 an unbound variable.
+
+UTF-8 string literals are also compiler-owned constants. The reader decodes a
+small explicit escape set and rejects malformed or invalid UTF-8 literals; the
+module loader checks their type against `String`, the library Church list of
+Church naturals, and registers a synthetic runtime global for each constant.
+C generation stores a pointer-plus-length value, preserves embedded NUL, and
+implements type application and list folding so literals behave like ordinary
+Church lists. `writeString` also traverses ordinary list values and validates
+their UTF-8 bytes. The C runtime uses process-lifetime allocation; literals
+cannot be interpreted by `--run` or serialized as standalone core.
 
 The current core has two kind constructors, nine type AST constructors, and
 seven term AST constructors. This is a syntax inventory, not a measure of

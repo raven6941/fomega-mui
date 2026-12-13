@@ -1,0 +1,4 @@
+(module
+  (import "../src/lib/io-lib.fw")
+  (type String * Bool)
+  (main "not a runtime string"))

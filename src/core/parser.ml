@@ -54,6 +54,27 @@ let tokenize ?(charge_node = fun () -> ()) input =
               end_pos = position (fst advance) (snd advance) } } in
           let next_line, next_column = advance in
           scan (index + 1) next_line next_column (tok :: reversed)
+      | '"' ->
+          let rec quoted stop escaped =
+            if stop >= length then
+              raise (Parse_error (Printf.sprintf
+                "line %d, column %d: unterminated string literal" line column));
+            let current = input.[stop] in
+            if (current = '\n' || current = '\r') && not escaped then
+              raise (Parse_error (Printf.sprintf
+                "line %d, column %d: newline in string literal" line column));
+            if escaped then quoted (stop + 1) false
+            else if current = '\\' then quoted (stop + 1) true
+            else if current = '"' then stop
+            else quoted (stop + 1) false
+          in
+          let stop = quoted (index + 1) false in
+          charge_node ();
+          let token_length = stop - index + 1 in
+          let tok = { text = String.sub input index token_length;
+            token_span = { start_pos = position line column;
+              end_pos = position line (column + token_length) } } in
+          scan (stop + 1) line (column + token_length) (tok :: reversed)
       | _ ->
           let stop = ref index in
           while !stop < length &&
@@ -67,6 +88,29 @@ let tokenize ?(charge_node = fun () -> ()) input =
           scan !stop line (column + (!stop - index)) (tok :: reversed)
   in
   scan 0 1 1 []
+
+let is_string_literal text =
+  String.length text >= 2 && text.[0] = '"' &&
+  text.[String.length text - 1] = '"'
+
+let decode_string_literal text =
+  if not (is_string_literal text) then invalid_arg "not a string literal";
+  let output = Buffer.create (String.length text - 2) in
+  let rec loop index =
+    if index >= String.length text - 1 then Buffer.contents output
+    else if text.[index] <> '\\' then (
+      Buffer.add_char output text.[index]; loop (index + 1))
+    else if index + 1 >= String.length text - 1 then
+      failwith "incomplete string escape"
+    else (
+      let decoded = match text.[index + 1] with
+        | '\\' -> '\\' | '"' -> '"' | 'n' -> '\n' | 'r' -> '\r'
+        | 't' -> '\t' | '0' -> '\000'
+        | _ -> failwith "unsupported string escape" in
+      Buffer.add_char output decoded;
+      loop (index + 2))
+  in
+  loop 1
 
 let parse_located ?(charge_node = fun () -> ()) ?(check_depth = fun _ -> ()) input =
   let tokens, eof = tokenize ~charge_node input in

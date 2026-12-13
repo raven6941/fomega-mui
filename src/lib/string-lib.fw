@@ -1,0 +1,38 @@
+(module
+  (type Byte *
+    (forall (N *)
+      (-> (-> N N) (-> N N))))
+  (type String *
+    (forall (R *)
+      (-> (-> Byte (-> R R)) (-> R R))))
+
+  (def emptyString String
+    (tlam (R *)
+      (lam (cons (-> Byte (-> R R)))
+        (lam (nil R) nil))))
+
+  (def byteZero Byte
+    (tlam (N *)
+      (lam (step (-> N N))
+        (lam (initial N) initial))))
+
+  (def singletonString (-> Byte String)
+    (lam (byte Byte)
+      (tlam (R *)
+        (lam (cons (-> Byte (-> R R)))
+          (lam (nil R)
+            (app (app cons byte) nil))))))
+
+  (def appendString (-> String (-> String String))
+    (lam (left String)
+      (lam (right String)
+        (tlam (R *)
+          (lam (cons (-> Byte (-> R R)))
+            (lam (nil R)
+              (app (app (tapp left R) cons)
+                (app (app (tapp right R) cons) nil))))))))
+
+  (def nulString String
+    (app singletonString byteZero))
+
+  (main emptyString))

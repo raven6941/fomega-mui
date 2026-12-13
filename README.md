@@ -139,14 +139,22 @@ an `IO Unit` action runs once and exits 0 on success. Runtime fuel and the
 1,024-call stack limit bound execution.
 [`src/lib/io-lib.fw`](src/lib/io-lib.fw) defines `Unit`, `Bool`, a CPS-encoded
 `IO A`, and ordinary object-language `return`/`bind` functions. Its `run`
-applies the action to the identity continuation. Importing
-`builtin:runtime/v1` after this library provides the typed primitive
-`writeBool : Bool -> IO Unit`. Constructing its action is pure; the native
-`IO Unit` entrypoint executes it, printing one line. An action can be run more
-than once, and each run repeats the output. Runtime primitives require native
-execution; `--run` and `--emit-core` reject modules that use them. This first
-primitive is a narrow ABI slice, not yet a general IO, file, or error API; see
-[issue #144](https://github.com/raven6941/fomega-mui/issues/144).
+applies the action to the identity continuation. Import `string-lib.fw` after
+this library and then import `builtin:runtime/v1`; that interface provides
+`writeBool : Bool -> IO Unit`
+and `writeString : String -> IO Unit`. [`src/lib/string-lib.fw`](src/lib/string-lib.fw)
+defines `Byte` as a Church natural and `String` as a Church list of bytes.
+Source literals use a native representation that implements the same typed
+list eliminator; escapes include `\\`, `\"`, `\n`,
+`\r`, `\t`, and `\0`. Literals are limited to 1 MiB. `writeString` emits exact
+UTF-8 bytes, including embedded NUL, and also accepts ordinary Church-list
+values. `src/lib/console-lib.fw` defines
+`writeLine` as an ordinary library composition. Constructing either action is
+pure; an `IO Unit` entrypoint executes it, and replay repeats its output.
+Runtime primitives require native execution; `--run` and `--emit-core` reject
+modules that use them. This remains a small console ABI; line input, files,
+paths, and typed IO errors are still follow-up work under
+[issue #147](https://github.com/raven6941/fomega-mui/issues/147).
 `--source-bytes N` bounds bytes read from distinct canonical source files
 (default 67,108,864); repeated reads in the same compilation use a source cache.
 `--parser-nodes N` defaults to 2,000,000 and charges tokenizer entries plus
@@ -220,8 +228,9 @@ The first native backend slice is now implemented: `--emit-c PATH` writes C,
 and `--exe PATH` invokes `CC` (default `cc`) to produce a machine-code
 executable. Checked Church `Bool` programs report true/false through exit
 statuses 0/1. The runtime also has a first effectful `IO Unit` entrypoint and
-the versioned `stdout.bool/v1` primitive; it is not yet a general runtime or
-file/process ABI. The previous research gates A–H are complete
+the versioned `stdout.bool/v1` and `stdout.utf8/v1` primitives, with opaque
+UTF-8 literals. It is not yet a general runtime or file/process ABI. The
+previous research gates A–H are complete
 for their bounded acceptance criteria, including typed self-representation,
 library-authored expression extensions, and a query/binding DSL. The limits of
 those results remain documented in [plan.md](plan.md) and

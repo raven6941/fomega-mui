@@ -80,6 +80,116 @@ if "$root/bootstrap" --check "$root/examples/bad-native-runtime-symbol.fw" \
 fi
 grep -Fq 'unbound term variable writeMissing' "$tmp/native-symbol-bad.err"
 
+# UTF-8 string literals lower to typed runtime values; writeLine is composed
+# from writeString and bind in the library, while output happens only at run.
+"$root/bootstrap" --check "$root/examples/native-io-write-line.fw" \
+  >"$tmp/native-io-string-check.out"
+"$root/bootstrap" --exe "$tmp/native-io-write-line" \
+  "$root/examples/native-io-write-line.fw" >"$tmp/native-io-string-build.out"
+if grep -Fq 'hello from fomega-mui' "$tmp/native-io-string-build.out"; then
+  echo 'writeLine action ran during compilation' >&2
+  exit 1
+fi
+"$tmp/native-io-write-line" >"$tmp/native-io-string.out"
+printf 'hello from fomega-mui\n' >"$tmp/native-io-string-expected.out"
+cmp "$tmp/native-io-string-expected.out" "$tmp/native-io-string.out"
+"$root/bootstrap" --exe "$tmp/native-io-string-bytes" \
+  "$root/examples/native-io-string-bytes.fw" >"$tmp/native-io-string-bytes-build.out"
+"$tmp/native-io-string-bytes" >"$tmp/native-io-string-bytes.out"
+printf 'A\000h\303\251' >"$tmp/native-io-string-bytes-expected.out"
+cmp "$tmp/native-io-string-bytes-expected.out" "$tmp/native-io-string-bytes.out"
+"$root/bootstrap" --exe "$tmp/native-io-string-escapes" \
+  "$root/examples/native-io-string-escapes.fw" \
+  >"$tmp/native-io-string-escapes-build.out"
+"$tmp/native-io-string-escapes" >"$tmp/native-io-string-escapes.out"
+python3 - "$tmp/native-io-string-escapes-expected.out" <<'PY'
+import sys
+with open(sys.argv[1], "wb") as output:
+    output.write(b"\t\\\"\r")
+PY
+cmp "$tmp/native-io-string-escapes-expected.out" \
+  "$tmp/native-io-string-escapes.out"
+"$root/bootstrap" --exe "$tmp/native-io-constructed-string" \
+  "$root/examples/native-io-constructed-string.fw" \
+  >"$tmp/native-io-constructed-string-build.out"
+"$tmp/native-io-constructed-string" >"$tmp/native-io-constructed-string.out"
+printf '\000' >"$tmp/native-io-constructed-string-expected.out"
+cmp "$tmp/native-io-constructed-string-expected.out" \
+  "$tmp/native-io-constructed-string.out"
+"$root/bootstrap" --exe "$tmp/native-string-empty-fold" \
+  "$root/examples/native-string-empty-fold.fw" >"$tmp/native-string-empty-fold-build.out"
+"$tmp/native-string-empty-fold"
+"$root/bootstrap" --exe "$tmp/native-string-nonempty-fold" \
+  "$root/examples/native-string-nonempty-fold.fw" \
+  >"$tmp/native-string-nonempty-fold-build.out"
+set +e
+"$tmp/native-string-nonempty-fold"
+native_string_nonempty_status=$?
+set -e
+if [ "$native_string_nonempty_status" -ne 1 ]; then
+  echo "nonempty Church String probe exited $native_string_nonempty_status instead of 1" >&2
+  exit 1
+fi
+if "$root/bootstrap" --check "$root/examples/bad-native-string-type.fw" \
+    >"$tmp/native-io-string-bad.out" 2>"$tmp/native-io-string-bad.err"; then
+  echo 'writeString accepted a non-String value' >&2
+  exit 1
+fi
+grep -Fq 'function argument type mismatch' "$tmp/native-io-string-bad.err"
+if "$root/bootstrap" --check "$root/examples/bad-native-string-escape.fw" \
+    >"$tmp/native-io-string-escape.out" 2>"$tmp/native-io-string-escape.err"; then
+  echo 'invalid string escape unexpectedly parsed' >&2
+  exit 1
+fi
+grep -Fq 'unsupported string escape' "$tmp/native-io-string-escape.err"
+if "$root/bootstrap" --check \
+    "$root/examples/bad-native-string-without-runtime.fw" \
+    >"$tmp/native-io-string-no-runtime.out" \
+    2>"$tmp/native-io-string-no-runtime.err"; then
+  echo 'a user-defined String alias enabled runtime string literals' >&2
+  exit 1
+fi
+grep -Fq 'string literals require import of builtin:runtime/v1' \
+  "$tmp/native-io-string-no-runtime.err"
+if [ -e /dev/full ]; then
+  set +e
+  "$tmp/native-io-write-line" >/dev/full 2>"$tmp/native-io-full.err"
+  native_io_full_status=$?
+  set -e
+  if [ "$native_io_full_status" -ne 70 ]; then
+    echo "stdout write failure exited $native_io_full_status instead of 70" >&2
+    exit 1
+  fi
+  grep -Fq 'stdout write failed' "$tmp/native-io-full.err"
+fi
+{
+  printf '(module\n (import "%s")\n (main (app writeString "' \
+    "$root/src/lib/console-lib.fw"
+  printf '\377'
+  printf '")))\n'
+} >"$tmp/bad-native-string-utf8.fw"
+if "$root/bootstrap" --check "$tmp/bad-native-string-utf8.fw" \
+    >"$tmp/native-io-string-utf8.out" 2>"$tmp/native-io-string-utf8.err"; then
+  echo 'invalid UTF-8 string unexpectedly typechecked' >&2
+  exit 1
+fi
+grep -Fq 'string literal is not valid UTF-8' "$tmp/native-io-string-utf8.err"
+python3 - "$root/src/lib/console-lib.fw" "$tmp" <<'PY'
+import sys
+library_path, temporary_directory = sys.argv[1:]
+path = temporary_directory + "/oversized-native-string.fw"
+with open(path, "w", encoding="utf-8") as source:
+    source.write('(module\n (import "' + library_path + '")\n'
+                 ' (main (app writeString "' + "x" * (1024 * 1024 + 1) + '")))\n')
+PY
+if "$root/bootstrap" --check "$tmp/oversized-native-string.fw" \
+    >"$tmp/native-io-string-large.out" 2>"$tmp/native-io-string-large.err"; then
+  echo 'string literal over 1 MiB unexpectedly typechecked' >&2
+  exit 1
+fi
+grep -Fq 'string literal exceeds 1048576 byte limit' \
+  "$tmp/native-io-string-large.err"
+
 # Parsed spans must survive lexical resolution, syntax expansion, and type
 # checking, selecting the failing node and retaining its expansion frames.
 cat >"$tmp/located-error.fw" <<'EOF'

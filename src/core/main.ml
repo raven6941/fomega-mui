@@ -191,6 +191,9 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
           ~runtime_symbols:(List.map (fun symbol ->
             symbol.Module_system.runtime_name, symbol.runtime_symbol)
             !runtime_symbols)
+          ~runtime_literals:(List.filter_map (fun symbol ->
+            Option.map (fun literal -> symbol.Module_system.runtime_name, literal)
+              symbol.Module_system.runtime_literal) !runtime_symbols)
           ~entrypoint t)
   in
   if evaluate && !runtime_symbols <> [] then

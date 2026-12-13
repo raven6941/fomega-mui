@@ -202,9 +202,17 @@ once, writes `true` or `false` plus newline to stdout, and exits zero. Running
 the same action twice repeats the output. CI checks action construction,
 sequencing, replay, type errors, unknown names, and that interpreted execution
 rejects this native-only primitive. The C implementation is trusted foreign
-code behind the versioned signature. There are no scalar, file, process, or
-general error APIs yet. The ABI and follow-up stages are tracked in
-[issue #144](https://github.com/raven6941/fomega-mui/issues/144).
+code behind the versioned signature. The next slice adds `Byte` as a Church
+natural and `String` as an ordinary Church list of bytes in `string-lib.fw`.
+Source literals have a native representation that implements the same typed
+list eliminator; `writeString : String -> IO Unit` is versioned, and library
+`writeLine` composes it with `bind`. Literals have explicit
+escape handling, reject invalid UTF-8, retain pointer-plus-length semantics
+including embedded NUL, and are limited to 1 MiB. The C runtime owns copies of
+literal bytes for process lifetime. This remains console output only: line
+input, scalar/byte operations, files, paths, process APIs, and typed general
+errors are still pending. Track this work in
+[issue #147](https://github.com/raven6941/fomega-mui/issues/147).
 
 **Exit:** a clean checkout builds and runs the examples without OCaml-specific
 library access from object-language code; runtime symbols and types are
