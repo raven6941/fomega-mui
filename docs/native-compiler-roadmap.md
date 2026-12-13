@@ -195,24 +195,25 @@ resource limits for file sizes and process output.
 
 **Progress:** `src/lib/io-lib.fw` defines `Unit`, `Bool`, `IO A` as the Church
 continuation type `forall R. (Unit -> R) -> R`, and ordinary `return`, `bind`,
-and identity-continuation `run` functions. `builtin:runtime/v1` currently adds
-the typed value `writeBool : Bool -> IO Unit`, linked to `stdout.bool/v1`.
-Creating this CPS action has no effect; the native `IO Unit` entrypoint runs it
-once, writes `true` or `false` plus newline to stdout, and exits zero. Running
-the same action twice repeats the output. CI checks action construction,
-sequencing, replay, type errors, unknown names, and that interpreted execution
-rejects this native-only primitive. The C implementation is trusted foreign
-code behind the versioned signature. The next slice adds `Byte` as a Church
-natural and `String` as an ordinary Church list of bytes in `string-lib.fw`.
-Source literals have a native representation that implements the same typed
-list eliminator; `writeString : String -> IO Unit` is versioned, and library
-`writeLine` composes it with `bind`. Literals have explicit
-escape handling, reject invalid UTF-8, retain pointer-plus-length semantics
-including embedded NUL, and are limited to 1 MiB. The C runtime owns copies of
-literal bytes for process lifetime. This remains console output only: line
-input, scalar/byte operations, files, paths, process APIs, and typed general
-errors are still pending. Track this work in
-[issue #147](https://github.com/raven6941/fomega-mui/issues/147).
+and identity-continuation `run` functions. `builtin:runtime/v1` provides
+deferred `writeBool` and `writeString` actions. `string-lib.fw` defines `Byte`
+as a Church natural and `String` as a Church list of bytes; native literals
+implement that list eliminator, validate UTF-8, preserve embedded NUL, and
+have a 1 MiB limit. `console-lib.fw` composes `writeLine` from library IO and
+`writeString`.
+
+The file API slice adds `result-lib.fw` and the separately versioned
+`builtin:filesystem/v1`. `file-lib.fw` provides deferred
+`readFile : String -> IO (Result Error String)` and
+`writeFile : String -> String -> IO (Result Error Unit)`. `Error` is a
+`String`; filesystem failures are returned as `Err` results. These are
+bounded UTF-8 text operations with relative paths resolved from the process
+working directory. Writes truncate and may leave partial data on failure. CI
+checks read replay, file copying, read/write errors, invalid UTF-8, and the
+1 MiB limit. Command-line arguments, line input, binary files, path
+manipulation, process APIs, and the compiler-driver example remain pending.
+Track the file slice in
+[issue #149](https://github.com/raven6941/fomega-mui/issues/149).
 
 **Exit:** a clean checkout builds and runs the examples without OCaml-specific
 library access from object-language code; runtime symbols and types are

@@ -1,0 +1,34 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/file-lib.fw")
+
+  (type ReadTextResult * (tapp (tapp Result Error) String))
+  (type WriteUnitResult * (tapp (tapp Result Error) Unit))
+
+  (def handleWriteResult (-> WriteUnitResult (tapp IO Unit))
+    (lam (result WriteUnitResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error)
+            (app writeLine (app (app appendString "write error: ") error))))
+          (lam (ignored Unit) (app writeLine "copied")))))
+
+  (def handleReadResult (-> ReadTextResult (tapp IO Unit))
+    (lam (result ReadTextResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error)
+            (app writeLine (app (app appendString "read error: ") error))))
+          (lam (contents String)
+            (app
+              (app (tapp (tapp bind WriteUnitResult) Unit)
+                (app (app writeFile "copy.txt") contents))
+              handleWriteResult)))))
+
+  (def copyAction (tapp IO Unit)
+    (app
+      (app (tapp (tapp bind ReadTextResult) Unit)
+        (app readFile "input.txt"))
+      handleReadResult))
+
+  (main copyAction))

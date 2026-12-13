@@ -1,0 +1,9 @@
+(module
+  (import "../src/lib/io-lib.fw")
+  (import "../src/lib/string-lib.fw")
+  (type Error * String)
+  (type Result (* -> (* -> *))
+    (tlam (E *) (tlam (A *) E)))
+  (import "builtin:runtime/v1")
+  (import "builtin:filesystem/v1")
+  (main emptyString))

@@ -33,6 +33,7 @@ let find_depth name names =
 let c_prelude fuel =
   Printf.sprintf {|#include <stddef.h>
 #include <stdint.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,14 +42,16 @@ typedef struct Value Value;
 typedef struct Env Env;
 typedef Value *(*Code)(Env *, Value *);
 static Value *runtime_string_after_type_code(Env *, Value *);
+static Value *result_after_type_code(Env *, Value *);
 enum { VALUE_CLOSURE, VALUE_MARKER, VALUE_STRING, VALUE_BYTE_NAT,
-  VALUE_BYTE_NIL, VALUE_BYTE_NODE };
+  VALUE_BYTE_NIL, VALUE_BYTE_NODE, VALUE_RESULT };
 struct Value { Code code; Env *environment; int is_type_lambda; int marker;
   int value_kind; unsigned char *bytes; size_t byte_count; Value *next; };
 struct Env { Value *value; Env *parent; };
 
 static uint64_t remaining_fuel = UINT64_C(%Ld);
 static unsigned int active_calls = 0;
+static int string_collection_overflow = 0;
 #define FOMEGA_MAX_CALL_DEPTH 1024
 static Value *unit_value;
 
@@ -124,6 +127,13 @@ static Value *make_church_natural(int count) {
   value->marker = count; value->value_kind = VALUE_BYTE_NAT;
   value->bytes = NULL; value->byte_count = 0; value->next = NULL; return value;
 }
+static Value *make_result(int is_ok, Value *payload) {
+  Value *value = (Value *)malloc(sizeof(Value));
+  if (value == NULL) fail("out of memory");
+  value->code = NULL; value->environment = NULL; value->is_type_lambda = 0;
+  value->marker = is_ok; value->value_kind = VALUE_RESULT;
+  value->bytes = NULL; value->byte_count = 0; value->next = payload; return value;
+}
 static Value *string_type_adapter(Env *environment, Value *argument) {
   (void)argument;
   return make_closure(runtime_string_after_type_code,
@@ -147,6 +157,15 @@ static Value *apply(Value *function, Value *argument, int type_application) {
     --active_calls;
     return result;
   }
+  if (function != NULL && function->value_kind == VALUE_RESULT && type_application) {
+    if (active_calls == FOMEGA_MAX_CALL_DEPTH)
+      fail("native call stack limit exhausted");
+    ++active_calls;
+    Value *result = make_closure(result_after_type_code,
+      env_cons(function, NULL), 0);
+    --active_calls;
+    return result;
+  }
   if (function == NULL || function->value_kind != VALUE_CLOSURE ||
       function->code == NULL) fail("invalid function value");
   if (function->is_type_lambda != type_application)
@@ -157,6 +176,17 @@ static Value *apply(Value *function, Value *argument, int type_application) {
   Value *result = function->code(function->environment, argument);
   --active_calls;
   return result;
+}
+static Value *result_after_error_code(Env *, Value *);
+static Value *result_after_type_code(Env *environment, Value *on_error) {
+  return make_closure(result_after_error_code,
+    env_cons(on_error, environment), 0);
+}
+static Value *result_after_error_code(Env *environment, Value *on_success) {
+  Value *on_error = env_at(environment, 0);
+  Value *result = env_at(environment, 1);
+  Value *handler = result->marker ? on_success : on_error;
+  return apply(handler, result->next, 0);
 }
 static Value *natural_step_code(Env *, Value *);
 static Value *natural_initial_code(Env *, Value *);
@@ -261,6 +291,10 @@ static Value *runtime_write_bool(void) {
   return make_closure(runtime_write_bool_code, NULL, 0);
 }
 static Value *runtime_string_output_cons_tail_code(Env *environment, Value *rest) {
+  if (rest->byte_count >= 1048576) {
+    string_collection_overflow = 1;
+    return rest;
+  }
   return make_byte_node(decode_byte(env_at(environment, 0)), rest);
 }
 static Value *runtime_string_output_cons_code(Env *environment, Value *byte) {
@@ -300,28 +334,113 @@ static int valid_utf8_bytes(const unsigned char *bytes, size_t length) {
   }
   return 1;
 }
+static unsigned char *collect_string_bytes(Value *value, size_t *length,
+    int *too_large) {
+  *too_large = 0;
+  if (value != NULL && value->value_kind == VALUE_STRING) {
+    *length = value->byte_count;
+    if (*length > 1048576) { *too_large = 1; return NULL; }
+    unsigned char *copy = (unsigned char *)malloc(*length == 0 ? 1 : *length);
+    if (copy == NULL) fail("out of memory");
+    if (*length != 0) memcpy(copy, value->bytes, *length);
+    return copy;
+  }
+  string_collection_overflow = 0;
+  Value *after_type = apply(value, NULL, 1);
+  Value *after_cons = apply(after_type,
+    make_closure(runtime_string_output_cons_code, NULL, 0), 0);
+  Value *nodes = apply(after_cons, make_byte_nil(), 0);
+  if (nodes == NULL || (nodes->value_kind != VALUE_BYTE_NIL &&
+      nodes->value_kind != VALUE_BYTE_NODE)) fail("value is not a String");
+  if (string_collection_overflow) {
+    *length = 1048577; *too_large = 1; return NULL;
+  }
+  *length = nodes->byte_count;
+  unsigned char *copy = (unsigned char *)malloc(*length == 0 ? 1 : *length);
+  if (copy == NULL) fail("out of memory");
+  size_t index = 0;
+  for (Value *node = nodes; node->value_kind == VALUE_BYTE_NODE; node = node->next)
+    copy[index++] = (unsigned char)node->marker;
+  if (index != *length) fail("invalid runtime String list");
+  return copy;
+}
+static Value *filesystem_error(const char *operation, const char *detail) {
+  char message[256];
+  int written = snprintf(message, sizeof(message), "%%s: %%s", operation, detail);
+  if (written < 0) fail("could not format filesystem error");
+  size_t length = (size_t)written;
+  if (length >= sizeof(message)) length = sizeof(message) - 1;
+  return make_result(0, make_string((const unsigned char *)message, length));
+}
+static char *filesystem_path(Value *path_value, const char **error) {
+  size_t length = 0;
+  int too_large = 0;
+  unsigned char *bytes = collect_string_bytes(path_value, &length, &too_large);
+  if (too_large) { *error = "path exceeds 1 MiB limit"; return NULL; }
+  if (!valid_utf8_bytes(bytes, length)) {
+    *error = "path is not valid UTF-8"; return NULL;
+  }
+  if (memchr(bytes, 0, length) != NULL) {
+    *error = "path contains NUL byte"; return NULL;
+  }
+  char *path = (char *)malloc(length + 1);
+  if (path == NULL) fail("out of memory");
+  if (length != 0) memcpy(path, bytes, length);
+  path[length] = '\0'; return path;
+}
+static Value *read_file_result(Value *path_value) {
+  const char *path_error = NULL;
+  char *path = filesystem_path(path_value, &path_error);
+  if (path == NULL) return filesystem_error("readFile", path_error);
+  FILE *file = fopen(path, "rb");
+  if (file == NULL) return filesystem_error("readFile", strerror(errno));
+  const size_t limit = 1048576;
+  unsigned char *bytes = (unsigned char *)malloc(limit + 1);
+  if (bytes == NULL) fail("out of memory");
+  size_t length = fread(bytes, 1, limit + 1, file);
+  if (ferror(file)) {
+    int saved_errno = errno; if (saved_errno == 0) saved_errno = EIO;
+    (void)fclose(file);
+    return filesystem_error("readFile", strerror(saved_errno));
+  }
+  if (length > limit) {
+    (void)fclose(file);
+    return filesystem_error("readFile", "file exceeds 1 MiB limit");
+  }
+  if (fclose(file) != 0) return filesystem_error("readFile", strerror(errno));
+  if (!valid_utf8_bytes(bytes, length))
+    return filesystem_error("readFile", "file is not valid UTF-8");
+  return make_result(1, make_string(bytes, length));
+}
+static Value *write_file_result(Value *path_value, Value *contents_value) {
+  const char *path_error = NULL;
+  char *path = filesystem_path(path_value, &path_error);
+  if (path == NULL) return filesystem_error("writeFile", path_error);
+  size_t length = 0;
+  int too_large = 0;
+  unsigned char *bytes = collect_string_bytes(contents_value, &length, &too_large);
+  if (too_large || length > 1048576)
+    return filesystem_error("writeFile", "content exceeds 1 MiB limit");
+  if (!valid_utf8_bytes(bytes, length))
+    return filesystem_error("writeFile", "content is not valid UTF-8");
+  FILE *file = fopen(path, "wb");
+  if (file == NULL) return filesystem_error("writeFile", strerror(errno));
+  int failed = (length != 0 && fwrite(bytes, 1, length, file) != length);
+  if (!failed && fflush(file) == EOF) failed = 1;
+  int saved_errno = failed ? errno : 0;
+  if (failed && saved_errno == 0) saved_errno = EIO;
+  if (fclose(file) != 0 && !failed) {
+    failed = 1; saved_errno = errno; if (saved_errno == 0) saved_errno = EIO;
+  }
+  if (failed) return filesystem_error("writeFile", strerror(saved_errno));
+  return make_result(1, make_unit());
+}
 static Value *runtime_io_string_action_code(Env *environment, Value *continuation) {
   Value *value = env_at(environment, 0);
-  const unsigned char *bytes;
-  size_t byte_count;
-  if (value->value_kind == VALUE_STRING) {
-    bytes = value->bytes; byte_count = value->byte_count;
-  } else {
-    Value *after_type = apply(value, NULL, 1);
-    Value *after_cons = apply(after_type,
-      make_closure(runtime_string_output_cons_code, NULL, 0), 0);
-    Value *nodes = apply(after_cons, make_byte_nil(), 0);
-    if (nodes == NULL || (nodes->value_kind != VALUE_BYTE_NIL &&
-        nodes->value_kind != VALUE_BYTE_NODE)) fail("value is not a String");
-    byte_count = nodes->byte_count;
-    unsigned char *collected = (unsigned char *)malloc(byte_count == 0 ? 1 : byte_count);
-    if (collected == NULL) fail("out of memory");
-    size_t index = 0;
-    for (Value *node = nodes; node->value_kind == VALUE_BYTE_NODE; node = node->next)
-      collected[index++] = (unsigned char)node->marker;
-    if (index != byte_count) fail("invalid runtime String list");
-    bytes = collected;
-  }
+  size_t byte_count = 0;
+  int too_large = 0;
+  unsigned char *bytes = collect_string_bytes(value, &byte_count, &too_large);
+  if (too_large) fail("String value exceeds 1 MiB limit");
   if (!valid_utf8_bytes(bytes, byte_count)) fail("String contains invalid UTF-8");
   if ((byte_count != 0 && fwrite(bytes, 1, byte_count, stdout) != byte_count) ||
       fflush(stdout) == EOF)
@@ -337,6 +456,40 @@ static Value *runtime_write_string_code(Env *environment, Value *argument) {
 }
 static Value *runtime_write_string(void) {
   return make_closure(runtime_write_string_code, NULL, 0);
+}
+static Value *runtime_io_read_file_action_code(Env *environment, Value *continuation) {
+  Value *result = read_file_result(env_at(environment, 0));
+  return apply(continuation, result, 0);
+}
+static Value *runtime_io_read_file_type_code(Env *environment, Value *argument) {
+  (void)argument; return make_closure(runtime_io_read_file_action_code, environment, 0);
+}
+static Value *runtime_read_file_code(Env *environment, Value *path) {
+  (void)environment;
+  return make_closure(runtime_io_read_file_type_code, env_cons(path, NULL), 1);
+}
+static Value *runtime_read_file(void) {
+  return make_closure(runtime_read_file_code, NULL, 0);
+}
+static Value *runtime_io_write_file_action_code(Env *environment, Value *continuation) {
+  Value *path = env_at(environment, 1);
+  Value *contents = env_at(environment, 0);
+  return apply(continuation, write_file_result(path, contents), 0);
+}
+static Value *runtime_io_write_file_type_code(Env *environment, Value *argument) {
+  (void)argument;
+  return make_closure(runtime_io_write_file_action_code, environment, 0);
+}
+static Value *runtime_write_file_contents_code(Env *environment, Value *contents) {
+  return make_closure(runtime_io_write_file_type_code,
+    env_cons(contents, environment), 1);
+}
+static Value *runtime_write_file_code(Env *environment, Value *path) {
+  (void)environment;
+  return make_closure(runtime_write_file_contents_code, env_cons(path, NULL), 0);
+}
+static Value *runtime_write_file(void) {
+  return make_closure(runtime_write_file_code, NULL, 0);
 }
 |} fuel
 
@@ -367,6 +520,10 @@ let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
                        Printf.sprintf "  Value *%s = runtime_write_bool();\n" value
                    | Some "stdout.utf8/v1" ->
                        Printf.sprintf "  Value *%s = runtime_write_string();\n" value
+                   | Some "filesystem.read-utf8/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_read_file();\n" value
+                   | Some "filesystem.write-utf8/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_write_file();\n" value
                    | Some symbol -> raise (Unsupported ("unknown runtime symbol " ^ symbol))
                    | None -> raise (Unsupported ("free variable " ^ name))))), value
     | App (function_term, argument_term) ->

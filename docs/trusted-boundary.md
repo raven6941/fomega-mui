@@ -14,9 +14,9 @@ the same kind and term checker before they are accepted.
 | Module loader | Canonicalize existing import paths, provide `builtin:typed-exp` and the checked `builtin:typed-exp/v1` representation API, expand bounded syntax templates (including fresh-name markers), parse v1 typed expression and one-binding descriptors, resolve binding operands to fresh lexical identities, lower `data`, and check declarations | [`src/core/module_system.ml`](../src/core/module_system.ml), [`src/core/parser.ml`](../src/core/parser.ml), [`module-syntax-templates.md`](module-syntax-templates.md), [`object-language-syntax-modules.md`](object-language-syntax-modules.md) |
 | Surface elaborator | Traverse core forms, derived `fix`, and `let`/`if`/`when` with explicit kind/term/representation contexts and expected types; resolve module aliases and create typed `Exp` representations | [`src/core/surface_expansion.ml`](../src/core/surface_expansion.ml), [`src/core/main.ml`](../src/core/main.ml), [`surface-extension-registry.md`](surface-extension-registry.md) |
 | Contextual object-syntax bridge | Dispatch module-authored handlers through the shared registry; elaborate declared expressions and binding bodies in the caller's active kind/term context; substitute descriptor types before inserting caller operands; pass bindings as typed `Exp (A -> B)` values; compare generated quotations with type indices modulo type β-equivalence | [`src/core/surface_expansion.ml`](../src/core/surface_expansion.ml), [`src/core/typed_exp.ml`](../src/core/typed_exp.ml), [`typed-syntax-protocol.md`](typed-syntax-protocol.md) |
-| Evaluators | The current CLI uses full or weak-head evaluation, optionally with fuel; an experimental left-to-right call-by-value reference runtime is separately tested and not yet wired to the CLI | [`src/core/calculus.ml`](../src/core/calculus.ml), [`src/core/runtime_evaluator.ml`](../src/core/runtime_evaluator.ml) |
-| Native runtime ABI | `builtin:runtime/v1` registers typed foreign globals; `writeBool` and `writeString` resolve to versioned symbols and create deferred `IO Unit` actions. Checked source string literals lower to synthetic globals whose C values implement the Church list-of-Byte eliminator using pointer-plus-length UTF-8 storage | [`src/core/module_system.ml`](../src/core/module_system.ml), [`src/core/native_c.ml`](../src/core/native_c.ml), [`src/core/parser.ml`](../src/core/parser.ml), [`src/lib/string-lib.fw`](../src/lib/string-lib.fw) |
-| Native code generation | OCaml lowers checked core to C11; `CC` (default `cc`) compiles and links it. Closure representation, primitive implementations, process entry, and fuel/stack checks are trusted | [`src/core/native_c.ml`](../src/core/native_c.ml), [`src/core/main.ml`](../src/core/main.ml) |
+| Evaluators | `--run` uses full or weak-head evaluation, optionally with fuel; the explicit left-to-right call-by-value reference runtime is separately tested. `--exe` uses the native C call-by-value runtime | [`src/core/calculus.ml`](../src/core/calculus.ml), [`src/core/runtime_evaluator.ml`](../src/core/runtime_evaluator.ml), [`src/core/native_c.ml`](../src/core/native_c.ml) |
+| Native runtime ABI | `builtin:runtime/v1` registers typed console globals; `builtin:filesystem/v1` validates the Church `Result`/`Error` encodings and registers typed file operations. Symbols map to versioned deferred IO actions. String literals use pointer-plus-length UTF-8 storage, and file failures are returned as Church `Err` values | [`src/core/module_system.ml`](../src/core/module_system.ml), [`src/core/native_c.ml`](../src/core/native_c.ml), [`src/core/parser.ml`](../src/core/parser.ml), [`src/lib/string-lib.fw`](../src/lib/string-lib.fw), [`src/lib/result-lib.fw`](../src/lib/result-lib.fw), [`src/lib/file-lib.fw`](../src/lib/file-lib.fw) |
+| Native code generation | OCaml lowers checked core to C11; `CC` (default `cc`) compiles and links it. Closure and native Result representations, filesystem/console operations, process entry, allocation, and fuel/stack checks are trusted | [`src/core/native_c.ml`](../src/core/native_c.ml), [`src/core/main.ml`](../src/core/main.ml) |
 
 The checker now documents its named-AST binding invariants in
 [`binding-invariants.md`](binding-invariants.md). The P0 regressions exercise
@@ -74,6 +74,16 @@ implements type application and list folding so literals behave like ordinary
 Church lists. `writeString` also traverses ordinary list values and validates
 their UTF-8 bytes. The C runtime uses process-lifetime allocation; literals
 cannot be interpreted by `--run` or serialized as standalone core.
+
+`builtin:filesystem/v1` requires `Error` to alias `String` and `Result` to use
+the exact Church sum shape provided by `result-lib.fw`. The C runtime
+represents file results with a tagged value whose eliminator invokes the same
+error or success continuation a Church `Err`/`Ok` value would call. `readFile`
+and `writeFile` execute only when their CPS IO actions are run. They use host
+filesystem paths relative to the process working directory, limit UTF-8 text
+files to 1 MiB, and return filesystem failures as `Result` strings. Writes
+truncate the destination and can leave partial output on failure. There is no
+path sandbox, binary file API, or atomic-write guarantee in this slice.
 
 The current core has two kind constructors, nine type AST constructors, and
 seven term AST constructors. This is a syntax inventory, not a measure of

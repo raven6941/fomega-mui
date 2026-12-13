@@ -963,6 +963,25 @@ let rec load_internal stack path source_origins expansion_session =
   in
   let import_runtime_v1 () =
     let runtime_source_path = "<builtin:runtime/v1>" in
+    let unit_type = expand_type !type_definitions (TVar "Unit") in
+    let expected_unit_type = Forall ("UnitR", Star,
+      Arrow (TVar "UnitR", TVar "UnitR")) in
+    if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
+        unit_type expected_unit_type) then
+      fail path "builtin:runtime/v1 requires `Unit` to use the Church unit encoding";
+    let bool_type = expand_type !type_definitions (TVar "Bool") in
+    let expected_bool_type = Forall ("BoolR", Star,
+      Arrow (TVar "BoolR", Arrow (TVar "BoolR", TVar "BoolR"))) in
+    if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
+        bool_type expected_bool_type) then
+      fail path "builtin:runtime/v1 requires `Bool` to use the Church boolean encoding";
+    let io_type = expand_type !type_definitions (TVar "IO") in
+    let expected_io_type = TLam ("IOA", Star,
+      Forall ("IOR", Star,
+        Arrow (Arrow (TVar "IOA", TVar "IOR"), TVar "IOR"))) in
+    if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
+        io_type expected_io_type) then
+      fail path "builtin:runtime/v1 requires `IO` to use the CPS continuation encoding";
     let byte_type = expand_type !type_definitions (TVar "Byte") in
     let expected_byte_type = Forall ("ByteR", Star,
       Arrow (Arrow (TVar "ByteR", TVar "ByteR"),
@@ -991,6 +1010,44 @@ let rec load_internal stack path source_origins expansion_session =
     add_runtime_symbol ~deduplicate_import:true {
       runtime_name = "writeString"; runtime_type = write_string_type;
       runtime_symbol = "stdout.utf8/v1"; runtime_source_path;
+      runtime_literal = None;
+    }
+  in
+  let import_filesystem_v1 () =
+    let runtime_source_path = "<builtin:filesystem/v1>" in
+    if not !runtime_v1_imported then
+      fail path "builtin:filesystem/v1 requires `builtin:runtime/v1` to be imported first";
+    let string_type = expand_type !type_definitions (TVar "String") in
+    let error_type = expand_type !type_definitions (TVar "Error") in
+    if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
+        error_type string_type) then
+      fail path "builtin:filesystem/v1 requires `Error` to use the String encoding";
+    let result_type = expand_type !type_definitions (TVar "Result") in
+    let expected_result_type = TLam ("Err", Star,
+      TLam ("Ok", Star,
+        Forall ("R", Star,
+          Arrow (Arrow (TVar "Err", TVar "R"),
+            Arrow (Arrow (TVar "Ok", TVar "R"), TVar "R"))))) in
+    if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
+        result_type expected_result_type) then
+      fail path "builtin:filesystem/v1 requires `Result` to use the Church sum encoding";
+    let read_file_type = Arrow (TVar "String",
+      TApp (TVar "IO",
+        TApp (TApp (TVar "Result", TVar "Error"), TVar "String")))
+      |> expand_type !type_definitions in
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "readFile"; runtime_type = read_file_type;
+      runtime_symbol = "filesystem.read-utf8/v1"; runtime_source_path;
+      runtime_literal = None;
+    };
+    let write_file_type = Arrow (TVar "String",
+      Arrow (TVar "String",
+        TApp (TVar "IO",
+          TApp (TApp (TVar "Result", TVar "Error"), TVar "Unit"))))
+      |> expand_type !type_definitions in
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "writeFile"; runtime_type = write_file_type;
+      runtime_symbol = "filesystem.write-utf8/v1"; runtime_source_path;
       runtime_literal = None;
     }
   in
@@ -1090,6 +1147,7 @@ let rec load_internal stack path source_origins expansion_session =
         if strip_quotes child = "builtin:typed-exp" then import_typed_exp_prelude ()
         else if strip_quotes child = "builtin:typed-exp/v1" then import_typed_exp_v1 ()
         else if strip_quotes child = "builtin:runtime/v1" then import_runtime_v1 ()
+        else if strip_quotes child = "builtin:filesystem/v1" then import_filesystem_v1 ()
         else (
           let imported = load_internal (path :: stack) (imported_path path child)
               source_origins expansion_session in
