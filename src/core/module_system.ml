@@ -2,6 +2,8 @@ open Syntax
 
 type definition = { name : string; ty : ty; value : term; definition_source_path : string }
 type type_definition = { type_name : string; kind : kind; body : ty; type_source_path : string }
+type runtime_symbol = { runtime_name : string; runtime_type : ty;
+  runtime_symbol : string; runtime_source_path : string }
 type syntax_definition = {
   syntax_name : string;
   syntax_pattern : expr;
@@ -27,6 +29,7 @@ type object_syntax_definition = {
 type loaded = {
   definitions : definition list;
   type_definitions : type_definition list;
+  runtime_symbols : runtime_symbol list;
   syntax_definitions : syntax_definition list;
   object_syntax_definitions : object_syntax_definition list;
   main : term option;
@@ -717,6 +720,7 @@ let rec load_internal stack path source_origins expansion_session =
   in
   let definitions = ref [] in
   let type_definitions = ref [] in
+  let runtime_symbols = ref [] in
   let syntax_definitions = ref [] in
   let object_syntax_definitions = ref [] in
   let lexical_binding_forms () =
@@ -757,7 +761,8 @@ let rec load_internal stack path source_origins expansion_session =
         && Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session) existing.body definition.body -> ()
     | Some _ -> fail path ("duplicate type declaration " ^ definition.type_name)
     | None ->
-        if List.exists (fun existing -> existing.name = definition.type_name) !definitions then
+        if List.exists (fun existing -> existing.name = definition.type_name) !definitions ||
+           List.exists (fun existing -> existing.runtime_name = definition.type_name) !runtime_symbols then
           fail path ("type and term declarations share the name " ^ definition.type_name);
         (try
            if Calculus.kind_of ~meter:(Surface_expansion.calculus_meter expansion_session) [] definition.body <> definition.kind then
@@ -774,6 +779,8 @@ let rec load_internal stack path source_origins expansion_session =
         && existing.value = definition.value -> ()
     | Some _ -> fail path ("duplicate declaration " ^ definition.name)
     | None ->
+        if List.exists (fun existing -> existing.runtime_name = definition.name)
+            !runtime_symbols then fail path ("duplicate declaration " ^ definition.name);
         (try
            if List.exists (fun existing -> existing.type_name = definition.name)
                !type_definitions then
@@ -794,9 +801,13 @@ let rec load_internal stack path source_origins expansion_session =
             (fun term (name, value) -> Calculus.subst_term
               ~origin_map:source_origins name value term)
             definition.value !runtime_values in
-        if Calculus.free_term_vars expanded_value <> [] then
+        let runtime_names = List.map (fun symbol -> symbol.runtime_name) !runtime_symbols in
+        let free_vars = Calculus.free_term_vars expanded_value in
+        if not (List.for_all (fun name -> List.mem name runtime_names) free_vars) then
           fail path ("module substitution left free term variables in " ^ definition.name);
-        (try Calculus.check ~meter:(Surface_expansion.calculus_meter expansion_session) ~origin_map:source_origins [] [] expanded_value definition.ty with
+        let runtime_context = List.map (fun symbol -> symbol.runtime_name, symbol.runtime_type)
+            !runtime_symbols in
+        (try Calculus.check ~meter:(Surface_expansion.calculus_meter expansion_session) ~origin_map:source_origins [] runtime_context expanded_value definition.ty with
          | Calculus.Located_error (origin, message) ->
              raise (Module_error (Source_origin.string_of_origin origin ^
                ": module substitution changed the type of " ^ definition.name ^
@@ -807,6 +818,24 @@ let rec load_internal stack path source_origins expansion_session =
         definitions := !definitions @ [expanded];
         context := (definition.name, definition.ty) :: !context;
         runtime_values := !runtime_values @ [definition.name, expanded_value]
+  in
+  let add_runtime_symbol ?(deduplicate_import = false) (symbol : runtime_symbol) =
+    match List.find_opt (fun existing -> existing.runtime_name = symbol.runtime_name)
+        !runtime_symbols with
+    | Some existing
+      when deduplicate_import && existing.runtime_symbol = symbol.runtime_symbol &&
+        Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
+          existing.runtime_type symbol.runtime_type -> ()
+    | Some _ -> fail path ("duplicate runtime symbol " ^ symbol.runtime_name)
+    | None ->
+        if List.exists (fun existing -> existing.name = symbol.runtime_name) !definitions ||
+           List.exists (fun existing -> existing.type_name = symbol.runtime_name) !type_definitions then
+          fail path ("runtime symbol collides with declaration " ^ symbol.runtime_name);
+        if Calculus.kind_of ~meter:(Surface_expansion.calculus_meter expansion_session)
+            [] symbol.runtime_type <> Star then
+          fail path ("runtime symbol type is not proper: " ^ symbol.runtime_name);
+        runtime_symbols := !runtime_symbols @ [symbol];
+        context := (symbol.runtime_name, symbol.runtime_type) :: !context
   in
   let import_syntax_definitions imported =
     List.iter (fun syntax ->
@@ -929,16 +958,26 @@ let rec load_internal stack path source_origins expansion_session =
         make_definition "isAbsExp" Typed_exp.is_abs;
         make_definition "sizeExp" Typed_exp.size_exp ];
   in
+  let import_runtime_v1 () =
+    let declared_type = Arrow (TVar "Bool", TApp (TVar "IO", TVar "Unit"))
+      |> expand_type !type_definitions in
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "writeBool"; runtime_type = declared_type;
+      runtime_symbol = "stdout.bool/v1"; runtime_source_path = "<builtin:runtime/v1>";
+    }
+  in
   let rec process_form form =
     if !saw_main then fail path "main must be the final module form";
     match form with
     | EList [EAtom "import"; EAtom child] ->
         if strip_quotes child = "builtin:typed-exp" then import_typed_exp_prelude ()
         else if strip_quotes child = "builtin:typed-exp/v1" then import_typed_exp_v1 ()
+        else if strip_quotes child = "builtin:runtime/v1" then import_runtime_v1 ()
         else (
           let imported = load_internal (path :: stack) (imported_path path child)
               source_origins expansion_session in
           List.iter (add_type_definition ~deduplicate_import:true) imported.type_definitions;
+          List.iter (add_runtime_symbol ~deduplicate_import:true) imported.runtime_symbols;
           List.iter (add_definition ~deduplicate_import:true) imported.definitions;
           import_syntax_definitions imported.syntax_definitions;
           import_object_syntax_definitions imported.object_syntax_definitions)
@@ -1271,6 +1310,7 @@ let rec load_internal stack path source_origins expansion_session =
           span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column message)
   ) forms located_forms;
   { definitions = !definitions; type_definitions = !type_definitions;
+    runtime_symbols = !runtime_symbols;
     syntax_definitions = !syntax_definitions;
     object_syntax_definitions = !object_syntax_definitions;
     main = !main; main_syntax = !main_syntax; main_origin = !main_origin;
@@ -1291,7 +1331,10 @@ let load_file ?session path =
   | Some main ->
       (try
          Surface_expansion.set_resource_source expansion_session path;
-         let ty = Calculus.type_of ~meter:(Surface_expansion.calculus_meter expansion_session) ~origin_map:source_origins [] [] main in
+         let runtime_context = List.map (fun symbol ->
+           symbol.runtime_name, symbol.runtime_type) loaded.runtime_symbols in
+         let ty = Calculus.type_of ~meter:(Surface_expansion.calculus_meter expansion_session)
+             ~origin_map:source_origins [] runtime_context main in
          loaded, Some ty
        with
        | Calculus.Located_error (origin, message) ->

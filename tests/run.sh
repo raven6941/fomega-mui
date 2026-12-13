@@ -33,6 +33,53 @@ if "$root/bootstrap" --exe "$tmp/not-a-bool" "$root/examples/identity.fw" \
 fi
 grep -Fq 'entrypoint must return Church Bool' "$tmp/native-rejected.err"
 
+# Runtime globals are typechecked, but effects occur only when a native IO
+# entrypoint is invoked. The library's bind function preserves action order.
+"$root/bootstrap" --check "$root/examples/native-io-write-bool.fw" \
+  >"$tmp/native-io-check.out"
+"$root/bootstrap" --exe "$tmp/native-io-write-bool" \
+  "$root/examples/native-io-write-bool.fw" >"$tmp/native-io-build.out"
+if grep -Fxq 'true' "$tmp/native-io-build.out" ||
+    grep -Fxq 'false' "$tmp/native-io-build.out"; then
+  echo 'IO action ran during compilation instead of executable startup' >&2
+  exit 1
+fi
+"$tmp/native-io-write-bool" >"$tmp/native-io-write.out"
+printf 'true\nfalse\n' >"$tmp/native-io-expected.out"
+cmp "$tmp/native-io-expected.out" "$tmp/native-io-write.out"
+"$root/bootstrap" --exe "$tmp/native-io-repeat" \
+  "$root/examples/native-io-repeat.fw" >"$tmp/native-io-repeat-build.out"
+"$tmp/native-io-repeat" >"$tmp/native-io-repeat.out"
+printf 'true\ntrue\n' >"$tmp/native-io-repeat-expected.out"
+cmp "$tmp/native-io-repeat-expected.out" "$tmp/native-io-repeat.out"
+if "$root/bootstrap" --run "$root/examples/native-io-write-bool.fw" \
+    >"$tmp/native-io-run.out" 2>"$tmp/native-io-run.err"; then
+  echo 'interpreter unexpectedly executed a native runtime primitive' >&2
+  exit 1
+fi
+grep -Fq 'runtime primitives require native execution' "$tmp/native-io-run.err"
+if "$root/bootstrap" --emit-core "$root/examples/native-io-write-bool.fw" \
+    >"$tmp/native-io-core.out" 2>"$tmp/native-io-core.err"; then
+  echo 'runtime primitive unexpectedly emitted as a standalone core term' >&2
+  exit 1
+fi
+grep -Fq 'cannot emit an open core term with runtime primitives' \
+  "$tmp/native-io-core.err"
+if "$root/bootstrap" --exe "$tmp/bad-native-io" \
+    "$root/examples/bad-native-io-type.fw" >"$tmp/native-io-bad.out" \
+    2>"$tmp/native-io-bad.err"; then
+  echo 'native runtime accepted a mismatched primitive argument type' >&2
+  exit 1
+fi
+test ! -e "$tmp/bad-native-io"
+grep -Fq 'function argument type mismatch' "$tmp/native-io-bad.err"
+if "$root/bootstrap" --check "$root/examples/bad-native-runtime-symbol.fw" \
+    >"$tmp/native-symbol-bad.out" 2>"$tmp/native-symbol-bad.err"; then
+  echo 'unknown runtime symbol unexpectedly typechecked' >&2
+  exit 1
+fi
+grep -Fq 'unbound term variable writeMissing' "$tmp/native-symbol-bad.err"
+
 # Parsed spans must survive lexical resolution, syntax expansion, and type
 # checking, selecting the failing node and retaining its expansion frames.
 cat >"$tmp/located-error.fw" <<'EOF'
