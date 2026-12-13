@@ -175,11 +175,10 @@ and checks observations; then make normal builds produce executables.
 `--exe PATH`. It accepts a closed, checked Church `Bool` result, lowers all
 seven term constructors to C with left-to-right call-by-value order, and uses
 `CC` (one executable name, default `cc`) to build the executable. The executable
-observes Church true as exit status 0 and Church false as status 1. It uses
-process-lifetime allocation, a 1,024-call stack limit, and the configured term
-fuel limit. This proves that a checked object program can reach native machine
-code; it is not yet a general result ABI or an IO runtime. Open terms and
-generated-only `typed-exp` artifacts are rejected in this stage.
+observes Church true as exit status 0 and Church false as status 1. It also
+accepts `IO Unit` and runs that action once. It uses process-lifetime
+allocation, a 1,024-call stack limit, and the configured term fuel limit. Open
+terms and generated-only `typed-exp` artifacts are rejected in this stage.
 
 **Exit:** CI compiles and runs positive programs with the host C toolchain,
 rejects ill-typed input before code generation, exercises bounded recursion,
@@ -194,13 +193,17 @@ echo program, a file-copy program, and a compiler-driver program that reads a
 source file and writes generated C/executable output. Include error paths and
 resource limits for file sizes and process output.
 
-**Progress:** `src/lib/io-lib.fw` now defines `IO A` as the Church continuation
-type `forall R. (A -> R) -> R`, with `return`, `bind`, and an identity-
-continuation `run` expressed as ordinary object-language functions.
-`examples/native-io-bind-demo.fw` composes them and then observes the result as
-native Church `Bool`. This validates the pure library encoding only; no
-effectful action or native `IO` entrypoint runner exists yet. The runtime ABI
-decision and first deferred stdout action are tracked in
+**Progress:** `src/lib/io-lib.fw` defines `Unit`, `Bool`, `IO A` as the Church
+continuation type `forall R. (Unit -> R) -> R`, and ordinary `return`, `bind`,
+and identity-continuation `run` functions. `builtin:runtime/v1` currently adds
+the typed value `writeBool : Bool -> IO Unit`, linked to `stdout.bool/v1`.
+Creating this CPS action has no effect; the native `IO Unit` entrypoint runs it
+once, writes `true` or `false` plus newline to stdout, and exits zero. Running
+the same action twice repeats the output. CI checks action construction,
+sequencing, replay, type errors, unknown names, and that interpreted execution
+rejects this native-only primitive. The C implementation is trusted foreign
+code behind the versioned signature. There are no scalar, file, process, or
+general error APIs yet. The ABI and follow-up stages are tracked in
 [issue #144](https://github.com/raven6941/fomega-mui/issues/144).
 
 **Exit:** a clean checkout builds and runs the examples without OCaml-specific

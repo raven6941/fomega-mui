@@ -1,0 +1,4 @@
+(module
+  (import "../src/lib/io-lib.fw")
+  (import "builtin:runtime/v1")
+  (main (app writeMissing true)))

@@ -63,6 +63,7 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
     ?(legacy_forms_enabled = true) ?(emit_core = false) ?native_output
     ~evaluate filename =
   let source_origins = Source_origin.create () in
+  let runtime_symbols = ref [] in
   let expansion_session = Surface_expansion.create_session
       ~resource_source:filename ?source_byte_limit ?module_visit_limit ?substitution_limit
       ?parser_node_limit
@@ -108,6 +109,7 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
       (Option.value expansion_fuel ~default:1_000_000) (fun () -> match syntax with
     | EList (EAtom "module" :: _) ->
         let loaded, ty = Module_system.load_file ~session:expansion_session filename in
+        runtime_symbols := loaded.Module_system.runtime_symbols;
         expansion_session.Surface_expansion.source_origins <-
           Some loaded.Module_system.source_origins;
         List.iter (fun extension ->
@@ -133,6 +135,8 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
               loaded.Module_system.type_definitions)
         ) loaded.Module_system.object_syntax_definitions;
         (match loaded.Module_system.main, ty, loaded.Module_system.main_syntax with
+         | Some main, Some ty, Some _ when loaded.Module_system.runtime_symbols <> [] ->
+             main, ty, None, None
          | _, _, Some main_syntax ->
              let label = match loaded.Module_system.main_origin with
                | Some (path, span) -> Printf.sprintf "%s:%d:%d" path
@@ -141,6 +145,9 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
              in
              let result = Surface_expansion.compile_contextual expansion_session
                  ~fuel:(Option.value expansion_fuel ~default:1_000_000)
+                 ~term_context:(List.map (fun symbol ->
+                   symbol.Module_system.runtime_name, symbol.runtime_type)
+                   loaded.Module_system.runtime_symbols)
                  ~resolve_type:(Module_system.expand_type loaded.Module_system.type_definitions)
                  label main_syntax in
              result.Surface_expansion.core_program,
@@ -158,6 +165,8 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
   let generated_authoritative = expansion_session.Surface_expansion.generated_authoritative in
   if emit_core && generated_authoritative then
     failwith "--emit-core is unavailable when the checked artifact is a typed Exp rather than a host core AST";
+  if emit_core && !runtime_symbols <> [] then
+    failwith "--emit-core cannot emit an open core term with runtime primitives";
   let reportable_program = if generated_authoritative then
       Option.value object_expansion ~default:t else t in
   Surface_expansion.charge_generated_core_size expansion_session
@@ -173,12 +182,19 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
     | Some _ ->
         if generated_authoritative then
           failwith "native compilation of generated-only typed Exp artifacts is not supported yet";
-        if not (Calculus.type_equal ty Native_c.boolean_type) then
-          failwith "the initial native executable entrypoint must return Church Bool";
+        let entrypoint = if Calculus.type_equal ty Native_c.boolean_type then
+            Native_c.Boolean
+          else if Calculus.type_equal ty Native_c.io_unit_type then Native_c.IO_unit
+          else failwith "native entrypoint must return Church Bool or IO Unit" in
         Some (Native_c.emit_c
           ~fuel:(Int64.of_int (Option.value fuel ~default:1_000_000))
-          ~observe_bool:true t)
+          ~runtime_symbols:(List.map (fun symbol ->
+            symbol.Module_system.runtime_name, symbol.runtime_symbol)
+            !runtime_symbols)
+          ~entrypoint t)
   in
+  if evaluate && !runtime_symbols <> [] then
+    failwith "runtime primitives require native execution; --run has no runtime ABI";
   let object_boolean_result = match object_expansion with
     | Some expansion when evaluate ->
         Surface_expansion.execute_object_boolean
@@ -345,7 +361,7 @@ type cli_options = {
 
 let usage () =
   Printf.sprintf
-    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check|--emit-core|--emit-c PATH|--exe PATH] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--source-bytes N] [--parser-nodes N] [--parser-depth N] [--lexical-resolution-nodes N] [--expansion-created-nodes N] [--module-visits N] [--substitution-fuel N] [--generated-nodes N] [--output-bytes N] [--checker-fuel N] [--normalization-fuel N] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\nNative mode currently accepts closed Church Bool programs; --exe builds with CC (default: cc).\n"
+    "typed calculus bootstrap (Fωμi core)\nusage: %s [--run|--check|--emit-core|--emit-c PATH|--exe PATH] [--trace-expansion] [--no-legacy-forms] [--fuel STEPS] [--expansion-fuel STEPS] [--source-bytes N] [--parser-nodes N] [--parser-depth N] [--lexical-resolution-nodes N] [--expansion-created-nodes N] [--module-visits N] [--substitution-fuel N] [--generated-nodes N] [--output-bytes N] [--checker-fuel N] [--normalization-fuel N] [--weak-head] [--json] FILE\n       %s [--json] [--is-abstraction|--quote-roundtrip] FILE\nNative mode accepts Church Bool or IO Unit; --exe builds with CC (default: cc).\n"
     Sys.argv.(0) Sys.argv.(0)
 
 let parse_nonnegative flag value =

@@ -15,6 +15,8 @@ the same kind and term checker before they are accepted.
 | Surface elaborator | Traverse core forms, derived `fix`, and `let`/`if`/`when` with explicit kind/term/representation contexts and expected types; resolve module aliases and create typed `Exp` representations | [`src/core/surface_expansion.ml`](../src/core/surface_expansion.ml), [`src/core/main.ml`](../src/core/main.ml), [`surface-extension-registry.md`](surface-extension-registry.md) |
 | Contextual object-syntax bridge | Dispatch module-authored handlers through the shared registry; elaborate declared expressions and binding bodies in the caller's active kind/term context; substitute descriptor types before inserting caller operands; pass bindings as typed `Exp (A -> B)` values; compare generated quotations with type indices modulo type β-equivalence | [`src/core/surface_expansion.ml`](../src/core/surface_expansion.ml), [`src/core/typed_exp.ml`](../src/core/typed_exp.ml), [`typed-syntax-protocol.md`](typed-syntax-protocol.md) |
 | Evaluators | The current CLI uses full or weak-head evaluation, optionally with fuel; an experimental left-to-right call-by-value reference runtime is separately tested and not yet wired to the CLI | [`src/core/calculus.ml`](../src/core/calculus.ml), [`src/core/runtime_evaluator.ml`](../src/core/runtime_evaluator.ml) |
+| Native runtime ABI | `builtin:runtime/v1` registers typed foreign globals; `writeBool : Bool -> IO Unit` resolves to `stdout.bool/v1`, whose C implementation creates a deferred action that writes when the `IO Unit` entrypoint runs it | [`src/core/module_system.ml`](../src/core/module_system.ml), [`src/core/native_c.ml`](../src/core/native_c.ml) |
+| Native code generation | OCaml lowers checked core to C11; `CC` (default `cc`) compiles and links it. Closure representation, primitive implementations, process entry, and fuel/stack checks are trusted | [`src/core/native_c.ml`](../src/core/native_c.ml), [`src/core/main.ml`](../src/core/main.ml) |
 
 The checker now documents its named-AST binding invariants in
 [`binding-invariants.md`](binding-invariants.md). The P0 regressions exercise
@@ -53,6 +55,15 @@ the host and then kind/type checked when imported. This means the published
 terms cannot bypass the checker, while their source authoring and generation
 remain part of the bootstrap trust boundary. See the API seed and migration
 limits in [`object-language-syntax-modules.md`](object-language-syntax-modules.md).
+
+The native runtime's `builtin:runtime/v1` import is another explicit trusted
+boundary. The module loader supplies the primitive's signature to the normal
+typechecker; code generation recognizes only its versioned symbol identifier.
+The C implementation must obey that signature and the documented deferred
+`IO` action semantics. The checked signature alone cannot prove the foreign
+implementation correct. Runtime globals require native execution, and
+`--emit-core` rejects them because a standalone core term would otherwise have
+an unbound variable.
 
 The current core has two kind constructors, nine type AST constructors, and
 seven term AST constructors. This is a syntax inventory, not a measure of

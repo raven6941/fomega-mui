@@ -1,0 +1,9 @@
+(module
+  (import "../src/lib/io-lib.fw")
+  (import "builtin:runtime/v1")
+  (def action (tapp IO Unit)
+    (app writeBool true))
+  (main
+    (app
+      (app (tapp (tapp bind Unit) Unit) action)
+      (lam (ignored Unit) action))))

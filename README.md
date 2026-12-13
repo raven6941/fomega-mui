@@ -133,15 +133,19 @@ parser-compatible S-expression, with no module declarations or source macros.
 The JSON form uses mode `emit-core` and a `core` field alongside the normalized
 type. That output can be saved as a `.fw` term and passed back to `--check`.
 `--emit-c PATH` writes the initial native C artifact; `--exe PATH` compiles and
-links it through the executable named by `CC` (default `cc`). Both currently
-require a closed Church `Bool` result. Native true exits 0 and false exits 1;
-runtime fuel and the 1,024-call stack limit bound execution.
+links it through the executable named by `CC` (default `cc`). Entrypoints may
+return Church `Bool` or `IO Unit`. Native Bool true exits 0 and false exits 1;
+an `IO Unit` action runs once and exits 0 on success. Runtime fuel and the
+1,024-call stack limit bound execution.
 [`src/lib/io-lib.fw`](src/lib/io-lib.fw) defines `Unit`, `Bool`, a CPS-encoded
 `IO A`, and ordinary object-language `return`/`bind` functions. Its `run`
-applies the action to the identity continuation. The native IO demo composes
-these definitions with a pure action before observing its final Bool; the
-library does not yet define any effectful action. Runtime primitives and the
-native `main : IO A` runner remain in
+applies the action to the identity continuation. Importing
+`builtin:runtime/v1` after this library provides the typed primitive
+`writeBool : Bool -> IO Unit`. Constructing its action is pure; the native
+`IO Unit` entrypoint executes it, printing one line. An action can be run more
+than once, and each run repeats the output. Runtime primitives require native
+execution; `--run` and `--emit-core` reject modules that use them. This first
+primitive is a narrow ABI slice, not yet a general IO, file, or error API; see
 [issue #144](https://github.com/raven6941/fomega-mui/issues/144).
 `--source-bytes N` bounds bytes read from distinct canonical source files
 (default 67,108,864); repeated reads in the same compilation use a source cache.
@@ -214,9 +218,10 @@ The current program is an OCaml compiler front end plus an interpreter: it
 checks and elaborates source to Fωμi core, then evaluates that core in OCaml.
 The first native backend slice is now implemented: `--emit-c PATH` writes C,
 and `--exe PATH` invokes `CC` (default `cc`) to produce a machine-code
-executable. This slice accepts closed, checked Church `Bool` programs and
-reports true/false through exit statuses 0/1; it is not yet the general runtime
-or IO ABI. The previous research gates A–H are complete
+executable. Checked Church `Bool` programs report true/false through exit
+statuses 0/1. The runtime also has a first effectful `IO Unit` entrypoint and
+the versioned `stdout.bool/v1` primitive; it is not yet a general runtime or
+file/process ABI. The previous research gates A–H are complete
 for their bounded acceptance criteria, including typed self-representation,
 library-authored expression extensions, and a query/binding DSL. The limits of
 those results remain documented in [plan.md](plan.md) and
