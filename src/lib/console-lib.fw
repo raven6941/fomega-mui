@@ -1,0 +1,14 @@
+(module
+  (import "io-lib.fw")
+  (import "string-lib.fw")
+  (import "builtin:runtime/v1")
+
+  (def writeLine (-> String (tapp IO Unit))
+    (lam (text String)
+      (app
+        (app (tapp (tapp bind Unit) Unit)
+          (app writeString text))
+        (lam (ignored Unit)
+          (app writeString "\n")))))
+
+  (main (app writeLine "console-lib loaded")))
