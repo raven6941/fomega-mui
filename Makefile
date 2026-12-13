@@ -40,7 +40,7 @@ generated-context-tests: src/core/syntax.ml src/core/source_origin.ml src/core/p
 runtime-semantics-tests: src/core/syntax.ml src/core/source_origin.ml src/core/parser.ml src/core/calculus.ml src/core/runtime_evaluator.ml tests/runtime_semantics_test.ml
 	$(OCAMLC) -I src/core -w +a-4-70 -o $@ $^
 
-native-c-tests: src/core/syntax.ml src/core/source_origin.ml src/core/parser.ml src/core/calculus.ml src/core/native_c.ml tests/native_c_test.ml
+native-c-tests: src/core/syntax.ml src/core/source_origin.ml src/core/parser.ml src/core/calculus.ml src/core/runtime_evaluator.ml src/core/native_c.ml tests/native_c_test.ml
 	$(OCAMLC) -I src/core -w +a-4-70 -o $@ $^
 
 test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests lexical-identity-tests contextual-tests module-contextual-tests generated-context-tests runtime-semantics-tests native-c-tests

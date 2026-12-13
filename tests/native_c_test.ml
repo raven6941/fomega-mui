@@ -3,6 +3,13 @@ open Syntax
 let bool_ty = Forall ("C", Star,
   Arrow (TVar "C", Arrow (TVar "C", TVar "C")))
 
+let reference_boolean_result term fuel =
+  match Runtime_evaluator.eval_with_fuel fuel term with
+  | TyLam (_, _, Lam (yes, _, Lam (_, _, Var selected))) when selected = yes -> true
+  | TyLam (_, _, Lam (_, _, Lam (no, _, Var selected))) when selected = no -> false
+  | value -> failwith ("reference evaluator returned non-Boolean value: " ^
+      string_of_term value)
+
 let church_bool value = TyLam ("C", Star,
   Lam ("yes", TVar "C", Lam ("no", TVar "C",
     Var (if value then "yes" else "no"))))
@@ -29,11 +36,23 @@ let compile_and_run ?(observe_bool = false) ~fuel base term =
 let () =
   let identity_application = App (Lam ("x", bool_ty, Var "x"), church_bool true) in
   with_temp_base (fun base ->
-    if compile_and_run ~observe_bool:true ~fuel:100L base identity_application <> 0 then
-      failwith "compiled identity did not return Church true");
+    let actual = compile_and_run ~observe_bool:true ~fuel:100L base identity_application in
+    let expected = if reference_boolean_result identity_application 100 then 0 else 1 in
+    if actual <> expected then
+      failwith "native identity result differed from the reference evaluator");
   with_temp_base (fun base ->
-    if compile_and_run ~observe_bool:true ~fuel:100L base (church_bool false) <> 1 then
-      failwith "compiled Boolean did not return Church false");
+    let actual = compile_and_run ~observe_bool:true ~fuel:100L base (church_bool false) in
+    let expected = if reference_boolean_result (church_bool false) 100 then 0 else 1 in
+    if actual <> expected then
+      failwith "native false result differed from the reference evaluator");
+  let captured_boolean = App (
+    App (Lam ("x", bool_ty, Lam ("y", bool_ty, Var "x")),
+      church_bool false), church_bool true) in
+  with_temp_base (fun base ->
+    let actual = compile_and_run ~observe_bool:true ~fuel:200L base captured_boolean in
+    let expected = if reference_boolean_result captured_boolean 200 then 0 else 1 in
+    if actual <> expected then
+      failwith "native captured closure differed from the reference evaluator");
   let recursive_operator = TLam ("R", KArrow (Star, Star),
     TLam ("A", Star, Arrow (TApp (TVar "R", TVar "A"), TVar "A"))) in
   let recursive_type = TMu (recursive_operator, bool_ty) in
@@ -56,4 +75,7 @@ let () =
     if compile_and_run ~observe_bool:true ~fuel:200L base
       unused_divergent_argument <> 70 then
       failwith "native backend did not evaluate an unused argument");
+  (match Runtime_evaluator.eval_with_fuel 200 unused_divergent_argument with
+   | _ -> failwith "reference evaluator unexpectedly accepted unused divergence"
+   | exception Runtime_evaluator.Fuel_exhausted _ -> ());
   print_endline "Native C backend generated and ran machine-code programs."
