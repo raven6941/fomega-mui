@@ -1,0 +1,8 @@
+(module
+  (import "args-lib.fw")
+
+  (type ProcessResult * (tapp (tapp Result Error) Unit))
+
+  (import "builtin:process/v1")
+
+  (main emptyString))
