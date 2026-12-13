@@ -1,0 +1,67 @@
+(module
+  (type Unit * (forall (A *) (-> A A)))
+  (type Bool * (forall (C *) (-> C (-> C C))))
+  (type IO (* -> *)
+    (tlam (A *)
+      (forall (R *)
+        (-> (-> A R) R))))
+
+  (def unit Unit
+    (tlam (A *)
+      (lam (value A) value)))
+
+  (def true Bool
+    (tlam (C *)
+      (lam (yes C)
+        (lam (no C) yes))))
+  (def false Bool
+    (tlam (C *)
+      (lam (yes C)
+        (lam (no C) no))))
+
+  (def return
+    (forall (A *) (-> A (tapp IO A)))
+    (tlam (A *)
+      (lam (value A)
+        (tlam (R *)
+          (lam (continuation (-> A R))
+            (app continuation value))))))
+
+  (def bind
+    (forall (A *)
+      (forall (B *)
+        (-> (tapp IO A)
+          (-> (-> A (tapp IO B)) (tapp IO B)))))
+    (tlam (A *)
+      (tlam (B *)
+        (lam (action (tapp IO A))
+          (lam (next (-> A (tapp IO B)))
+            (tlam (R *)
+              (lam (continuation (-> B R))
+                (app (tapp action R)
+                  (lam (value A)
+                    (app (tapp (app next value) R) continuation))))))))))
+
+  (def runPure
+    (forall (A *) (-> (tapp IO A) A))
+    (tlam (A *)
+      (lam (action (tapp IO A))
+        (app (tapp action A)
+          (lam (value A) value)))))
+
+  (def not (-> Bool Bool)
+    (lam (value Bool)
+      (tlam (C *)
+        (lam (yes C)
+          (lam (no C)
+            (app (app (tapp value C) no) yes))))))
+
+  (def pure-bind-demo Bool
+    (app (tapp runPure Bool)
+      (app
+        (app (tapp (tapp bind Bool) Bool)
+          (app (tapp return Bool) false))
+        (lam (value Bool)
+          (app (tapp return Bool) (app not value))))))
+
+  (main pure-bind-demo))

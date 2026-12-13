@@ -194,6 +194,14 @@ echo program, a file-copy program, and a compiler-driver program that reads a
 source file and writes generated C/executable output. Include error paths and
 resource limits for file sizes and process output.
 
+**Progress:** `src/lib/io-lib.fw` now defines `IO A` as the Church continuation
+type `forall R. (A -> R) -> R`, with `return` and `bind` expressed as ordinary
+object-language functions. `examples/native-io-bind-demo.fw` composes them and
+then observes the result as native Church `Bool`. This validates the pure
+library encoding only; no effect primitive or `IO` entrypoint runner exists
+yet. The runtime ABI decision and first deferred stdout action are tracked in
+[issue #144](https://github.com/raven6941/fomega-mui/issues/144).
+
 **Exit:** a clean checkout builds and runs the examples without OCaml-specific
 library access from object-language code; runtime symbols and types are
 versioned and documented.

@@ -1,0 +1,3 @@
+(module
+  (import "../src/lib/io-lib.fw")
+  (main pure-bind-demo))
