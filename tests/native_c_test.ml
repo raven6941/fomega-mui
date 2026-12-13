@@ -49,4 +49,11 @@ let () =
   with_temp_base (fun base ->
     if compile_and_run ~fuel:30L base divergent <> 70 then
       failwith "compiled divergent term did not stop at the fuel limit");
+  let bottom_type = Forall ("A", Star, TVar "A") in
+  let unused_divergent_argument = App (
+    Lam ("ignored", bottom_type, church_bool true), divergent) in
+  with_temp_base (fun base ->
+    if compile_and_run ~observe_bool:true ~fuel:200L base
+      unused_divergent_argument <> 70 then
+      failwith "native backend did not evaluate an unused argument");
   print_endline "Native C backend generated and ran machine-code programs."
