@@ -392,7 +392,7 @@ static Value *false_type_code(Env *environment, Value *argument) {
 static Value *make_false(void) { return make_closure(false_type_code, NULL, 1); }
 static Value *make_boolean(int value) { return value ? make_true() : make_false(); }
 static Value *exit_continuation_code(Env *environment, Value *argument) {
-  (void)environment; (void)argument; return make_true();
+  (void)environment; return argument;
 }
 static Value *runtime_io_action_code(Env *environment, Value *continuation) {
   int value = decode_bool(env_at(environment, 0));
@@ -1107,7 +1107,8 @@ let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
         Printf.sprintf "  Value *action_continuation = apply(%s, unit_value, 1);\n\
   Value *result_value = apply(action_continuation,\n\
     make_closure(exit_continuation_code, NULL, 0), 0);\n\
-  return decode_bool(result_value) ? 0 : 1;\n" result
+  (void)result_value;\n\
+  return 0;\n" result
     | Termination -> "  (void)" ^ result ^ ";\n  return 0;\n"
   in
   c_prelude fuel ^ "\n" ^ prototypes ^ "\n" ^ functions ^
