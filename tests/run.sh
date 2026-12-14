@@ -66,6 +66,10 @@ PY
   "$root/examples/sexp-token-span-order.fw" \
   >"$tmp/sexp-token-span-order-build.out"
 "$tmp/sexp-token-span-order"
+"$root/bootstrap" --exe "$tmp/sexp-nesting-balanced" \
+  "$root/examples/sexp-nesting-balanced.fw" \
+  >"$tmp/sexp-nesting-balanced-build.out"
+"$tmp/sexp-nesting-balanced"
 
 # Native Boolean entrypoints are emitted as C and linked to machine code.
 "$root/bootstrap" --exe "$tmp/native-true" "$root/examples/if-true.fw" \

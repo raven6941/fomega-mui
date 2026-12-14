@@ -1,0 +1,14 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/sexp-nesting-lib.fw")
+
+  (main
+    (app
+      (app nestingAnd
+        (app sourceParenthesesAreBalanced "(alpha (beta) \"(gamma)\")"))
+      (app
+        (app nestingAnd
+          (app nestingNot
+            (app sourceParenthesesAreBalanced "alpha)")))
+        (app nestingNot
+          (app sourceParenthesesAreBalanced "(alpha"))))))

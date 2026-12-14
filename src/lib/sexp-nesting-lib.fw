@@ -1,0 +1,134 @@
+(module
+  (import "sexp-lexer-lib.fw")
+
+  (type SExpNestingState *
+    (forall (R *)
+      (-> (-> Bool (-> Bool
+        (-> (tapp SExpList Index) (-> Bool R)))) R)))
+  (def makeSExpNestingState
+    (-> Bool (-> Bool (-> (tapp SExpList Index)
+      (-> Bool SExpNestingState))))
+    (lam (inString Bool)
+      (lam (escaped Bool)
+        (lam (opens (tapp SExpList Index))
+          (lam (valid Bool)
+            (tlam (R *)
+              (lam (select
+                (-> Bool (-> Bool
+                  (-> (tapp SExpList Index) (-> Bool R)))))
+                (app (app (app (app select inString) escaped) opens) valid))))))))
+  (def chooseSExpNestingState
+    (-> Bool (-> SExpNestingState (-> SExpNestingState SExpNestingState)))
+    (lam (condition Bool)
+      (lam (whenTrue SExpNestingState)
+        (lam (whenFalse SExpNestingState)
+          (app (app (app (tapp lexicalIf SExpNestingState) condition)
+            whenTrue) whenFalse)))))
+  (def nestingNot (-> Bool Bool)
+    (lam (value Bool)
+      (app (app (app (tapp lexicalIf Bool) value) false) true)))
+  (def nestingAnd (-> Bool (-> Bool Bool))
+    (lam (left Bool)
+      (lam (right Bool)
+        (app (app (tapp left Bool) right) false))))
+  (def nestingListEmpty (-> (tapp SExpList Index) Bool)
+    (lam (values (tapp SExpList Index))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList Index) Bool) values)
+          (lam (head Index)
+            (lam (tail (tapp SExpList Index)) false)))
+        true)))
+  (def nestingListTail (-> (tapp SExpList Index) (tapp SExpList Index))
+    (lam (values (tapp SExpList Index))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList Index) (tapp SExpList Index)) values)
+          (lam (head Index)
+            (lam (tail (tapp SExpList Index)) tail)))
+        (tapp sexpNil Index))))
+  (def initialSExpNestingState SExpNestingState
+    (app (app (app (app makeSExpNestingState false) false)
+      (tapp sexpNil Index)) true))
+
+  (def advanceInsideSExpNesting
+    (-> Bool (-> (tapp SExpList Index) (-> Bool (-> Byte SExpNestingState))))
+    (lam (escaped Bool)
+      (lam (opens (tapp SExpList Index))
+        (lam (valid Bool)
+          (lam (byte Byte)
+            (app
+              (app (app chooseSExpNestingState escaped)
+                (app (app (app (app makeSExpNestingState true) false)
+                  opens) valid))
+              (app
+                (app (app chooseSExpNestingState (app isLexicalBackslash byte))
+                  (app (app (app (app makeSExpNestingState true) true)
+                    opens) valid))
+                (app
+                  (app (app chooseSExpNestingState (app isLexicalQuote byte))
+                    (app (app (app (app makeSExpNestingState false) false)
+                      opens) valid))
+                  (app (app (app (app makeSExpNestingState true) false)
+                    opens) valid)))))))))
+  (def advanceOutsideSExpNesting
+    (-> (tapp SExpList Index) (-> Bool (-> Byte SExpNestingState)))
+    (lam (opens (tapp SExpList Index))
+      (lam (valid Bool)
+        (lam (byte Byte)
+          (app
+            (app (app chooseSExpNestingState (app isLexicalQuote byte))
+              (app (app (app (app makeSExpNestingState true) false)
+                opens) valid))
+            (app
+              (app (app chooseSExpNestingState
+                (app (app byteMatches byte) byteLeftParen))
+                (app (app (app (app makeSExpNestingState false) false)
+                  (app (app (tapp sexpCons Index) indexZero) opens)) valid))
+              (app
+                (app (app chooseSExpNestingState
+                  (app (app byteMatches byte) byteRightParen))
+                  (app
+                    (app (app chooseSExpNestingState (app nestingListEmpty opens))
+                      (app (app (app (app makeSExpNestingState false) false)
+                        opens) false))
+                    (app (app (app (app makeSExpNestingState false) false)
+                      (app nestingListTail opens)) valid)))
+                (app (app (app (app makeSExpNestingState false) false)
+                  opens) valid))))))))
+  (def advanceSExpNestingState
+    (-> SExpNestingState (-> Byte SExpNestingState))
+    (lam (state SExpNestingState)
+      (lam (byte Byte)
+        (app (tapp state SExpNestingState)
+          (lam (inString Bool)
+            (lam (escaped Bool)
+              (lam (opens (tapp SExpList Index))
+                (lam (valid Bool)
+                  (app
+                    (app (app chooseSExpNestingState inString)
+                      (app (app (app (app advanceInsideSExpNesting
+                        escaped) opens) valid) byte))
+                    (app (app (app advanceOutsideSExpNesting
+                      opens) valid) byte))))))))))
+  (def finishSExpNestingState (-> SExpNestingState Bool)
+    (lam (state SExpNestingState)
+      (app (tapp state Bool)
+        (lam (inString Bool)
+          (lam (escaped Bool)
+            (lam (opens (tapp SExpList Index))
+              (lam (valid Bool)
+                (app (app nestingAnd valid)
+                  (app
+                    (app nestingAnd (app nestingNot inString))
+                    (app nestingListEmpty opens))))))))))
+  (def sourceParenthesesAreBalanced (-> String Bool)
+    (lam (source String)
+      (app finishSExpNestingState
+        (app
+          (app
+            (app (tapp foldBytesLeft SExpNestingState) source)
+            advanceSExpNestingState)
+          initialSExpNestingState))))
+
+  (main emptyString))
