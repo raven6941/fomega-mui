@@ -22,17 +22,26 @@ let with_temp_base callback =
     List.iter (fun path -> try Sys.remove path with _ -> ())
       [base ^ ".c"; base ^ ".out"]) (fun () -> callback base)
 
-let compile_and_run ?(observe_bool = false) ~fuel base term =
+let compile_and_run ?(observe_bool = false) ?entrypoint ~fuel base term =
   Calculus.check [] [] term (Calculus.type_of [] [] term);
   let c_path = base ^ ".c" and executable = base ^ ".out" in
   let output = open_out_bin c_path in
-  output_string output (Native_c.emit_c ~fuel ~observe_bool term);
+  output_string output (Native_c.emit_c ~fuel ~observe_bool ?entrypoint term);
   close_out output;
   let compile_command = Printf.sprintf
     "cc -std=c11 -Wall -Wextra -Werror -Wno-unused-function %s -o %s"
     (Filename.quote c_path) (Filename.quote executable) in
   if Sys.command compile_command <> 0 then failwith "generated C did not compile";
   Sys.command (Filename.quote executable ^ " 2>/dev/null")
+
+let contains text snippet =
+  let text_length = String.length text and snippet_length = String.length snippet in
+  let rec search index =
+    if index + snippet_length > text_length then false
+    else if String.sub text index snippet_length = snippet then true
+    else search (index + 1)
+  in
+  search 0
 
 let () =
   let identity_application = App (Lam ("x", bool_ty, Var "x"), church_bool true) in
@@ -81,6 +90,21 @@ let () =
   with_temp_base (fun base ->
     if compile_and_run ~fuel:100L base unfold_fold <> 0 then
       failwith "compiled fold/unfold did not exit successfully");
+  let unit_type = Forall ("A", Star, Arrow (TVar "A", TVar "A")) in
+  let unit_term = TyLam ("A", Star, Lam ("value", TVar "A", Var "value")) in
+  let io_unit_action = TyLam ("R", Star,
+    Lam ("continuation", Arrow (unit_type, TVar "R"),
+      App (Var "continuation", unit_term))) in
+  let io_unit_c = Native_c.emit_c ~entrypoint:Native_c.IO_unit io_unit_action in
+  if not (contains io_unit_c
+      "static Value *exit_continuation_code(Env *environment, Value *argument) {\n  (void)environment; return argument;\n}") then
+    failwith "native IO Unit entrypoint did not use the Unit identity continuation";
+  if contains io_unit_c "return decode_bool(result_value)" then
+    failwith "native IO Unit entrypoint decoded its Unit result as Church Bool";
+  with_temp_base (fun base ->
+    if compile_and_run ~entrypoint:Native_c.IO_unit ~fuel:100L base
+        io_unit_action <> 0 then
+      failwith "native IO Unit identity action did not exit successfully");
   let divergent_fix = Parser.parse
     "(fix (forall (A *) A) (lam (x (forall (A *) A)) x))"
     |> Parser.term in

@@ -180,9 +180,11 @@ and checks observations; then make normal builds produce executables.
 seven term constructors to C with left-to-right call-by-value order, and uses
 `CC` (one executable name, default `cc`) to build the executable. The executable
 observes Church true as exit status 0 and Church false as status 1. It also
-accepts `IO Unit` and runs that action once. It uses process-lifetime
-allocation, a 1,024-call stack limit, and the configured term fuel limit. Open
-terms and generated-only `typed-exp` artifacts are rejected in this stage.
+accepts `IO Unit`, instantiates it at `R = Unit`, and runs it once with the Unit
+identity continuation. The returned Unit is discarded and successful actions
+exit zero. It uses process-lifetime allocation, a 1,024-call stack limit, and
+the configured term fuel limit. Open terms and generated-only `typed-exp`
+artifacts are rejected in this stage.
 
 **Exit:** CI compiles and runs positive programs with the host C toolchain,
 rejects ill-typed input before code generation, exercises bounded recursion,

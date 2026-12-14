@@ -63,7 +63,10 @@ The C implementation must obey that signature and the documented deferred
 `IO` action semantics. The checked signature alone cannot prove the foreign
 implementation correct. Runtime globals require native execution, and
 `--emit-core` rejects them because a standalone core term would otherwise have
-an unbound variable.
+an unbound variable. An `IO Unit` entrypoint is instantiated at result type
+`Unit`, receives the identity continuation `Unit -> Unit`, discards the
+returned Unit, and exits zero after successful completion; it must not decode
+that result using the Church `Bool` representation.
 
 UTF-8 string literals are also compiler-owned constants. The reader decodes a
 small explicit escape set and rejects malformed or invalid UTF-8 literals; the

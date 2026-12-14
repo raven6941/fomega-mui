@@ -142,8 +142,9 @@ type. That output can be saved as a `.fw` term and passed back to `--check`.
 `--emit-c PATH` writes the initial native C artifact; `--exe PATH` compiles and
 links it through the executable named by `CC` (default `cc`). Entrypoints may
 return Church `Bool` or `IO Unit`. Native Bool true exits 0 and false exits 1;
-an `IO Unit` action runs once and exits 0 on success. Runtime fuel and the
-1,024-call stack limit bound execution.
+an `IO Unit` action runs once and exits 0 on success. The runner instantiates
+the action at `R = Unit`, supplies the Unit identity continuation, and discards
+the Unit result. Runtime fuel and the 1,024-call stack limit bound execution.
 [`src/lib/io-lib.fw`](src/lib/io-lib.fw) defines `Unit`, `Bool`, a CPS-encoded
 `IO A`, and ordinary object-language `return`/`bind` functions. Its `run`
 applies the action to the identity continuation. Import `string-lib.fw` after
