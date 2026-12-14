@@ -1130,6 +1130,29 @@ let rec load_internal stack path source_origins expansion_session =
       runtime_literal = None;
     }
   in
+  let import_bytes_v1 () =
+    let runtime_source_path = "<builtin:bytes/v1>" in
+    if not !runtime_v1_imported then
+      fail path "builtin:bytes/v1 requires `builtin:runtime/v1` to be imported first";
+    let state_type = TVar "ByteFoldState" in
+    let fold_type = Forall ("ByteFoldState", Star,
+      Arrow (TVar "String",
+        Arrow (Arrow (state_type, Arrow (TVar "Byte", state_type)),
+          Arrow (state_type, state_type))))
+      |> expand_type !type_definitions in
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "foldBytesLeft"; runtime_type = fold_type;
+      runtime_symbol = "bytes.string-fold-left/v1"; runtime_source_path;
+      runtime_literal = None;
+    };
+    let byte_equal_type = Arrow (TVar "Byte", Arrow (TVar "Byte", TVar "Bool"))
+      |> expand_type !type_definitions in
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "byteEqualNative"; runtime_type = byte_equal_type;
+      runtime_symbol = "bytes.byte-equal/v1"; runtime_source_path;
+      runtime_literal = None;
+    }
+  in
   let next_runtime_string = ref 0 in
   let max_string_literal_bytes = 1_048_576 in
   let literal_failure expression message =
@@ -1229,6 +1252,7 @@ let rec load_internal stack path source_origins expansion_session =
         else if strip_quotes child = "builtin:filesystem/v1" then import_filesystem_v1 ()
         else if strip_quotes child = "builtin:args/v1" then import_args_v1 ()
         else if strip_quotes child = "builtin:process/v1" then import_process_v1 ()
+        else if strip_quotes child = "builtin:bytes/v1" then import_bytes_v1 ()
         else (
           let imported = load_internal (path :: stack) (imported_path path child)
               source_origins expansion_session in

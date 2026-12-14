@@ -1,0 +1,5 @@
+(module
+  (import "../src/lib/io-lib.fw")
+  (import "../src/lib/string-lib.fw")
+  (import "builtin:bytes/v1")
+  (main false))

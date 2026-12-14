@@ -1,0 +1,12 @@
+(module
+  (import "../src/lib/bytes-lib.fw")
+
+  (def invalidFold (-> String String)
+    (lam (source String)
+      (app
+        (app (app (tapp foldBytesLeft String) source)
+          (lam (state String)
+            (lam (wrongByte String) state)))
+        emptyString)))
+
+  (main emptyString))

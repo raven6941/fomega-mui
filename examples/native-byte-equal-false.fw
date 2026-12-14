@@ -1,0 +1,16 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/bytes-lib.fw")
+
+  (def firstByte (-> String Byte)
+    (lam (source String)
+      (app
+        (app (tapp source Byte)
+          (lam (byte Byte) (lam (rest Byte) byte)))
+        byteZero)))
+
+  (main
+    (app writeBool
+      (app (app byteEqualNative (app firstByte "a"))
+        (app firstByte "b"))))
+)
