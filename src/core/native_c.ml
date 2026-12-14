@@ -1001,6 +1001,49 @@ static Value *runtime_index_equal_first_code(Env *environment, Value *left) {
 static Value *runtime_index_equal(void) {
   return make_closure(runtime_index_equal_first_code, NULL, 0);
 }
+static int utf8_boundary(const unsigned char *bytes, size_t length, size_t offset) {
+  return offset == 0 || offset == length || (bytes[offset] & 0xc0) != 0x80;
+}
+static Value *runtime_slice_string_end_code(Env *environment, Value *end_value) {
+  Value *source = env_at(environment, 1);
+  int start = decode_index(env_at(environment, 0));
+  int end = decode_index(end_value);
+  if (start > end) fail("String slice start exceeds end");
+  size_t byte_count = 0;
+  int too_large = 0;
+  unsigned char *bytes = collect_string_bytes(source, &byte_count, &too_large);
+  if (too_large) fail("String value exceeds 1 MiB limit");
+  if ((size_t)end > byte_count) {
+    free(bytes);
+    fail("String slice end exceeds byte length");
+  }
+  for (size_t index = 0; index < byte_count; ++index) tick();
+  if (!valid_utf8_bytes(bytes, byte_count)) {
+    free(bytes);
+    fail("String contains invalid UTF-8");
+  }
+  if (!utf8_boundary(bytes, byte_count, (size_t)start) ||
+      !utf8_boundary(bytes, byte_count, (size_t)end)) {
+    free(bytes);
+    fail("String slice splits a UTF-8 code point");
+  }
+  size_t slice_length = (size_t)(end - start);
+  for (size_t index = 0; index < slice_length; ++index) tick();
+  Value *slice = make_string(bytes + start, slice_length);
+  free(bytes);
+  return slice;
+}
+static Value *runtime_slice_string_start_code(Env *environment, Value *start) {
+  return make_closure(runtime_slice_string_end_code,
+    env_cons(start, env_cons(env_at(environment, 0), NULL)), 0);
+}
+static Value *runtime_slice_string_code(Env *environment, Value *source) {
+  (void)environment;
+  return make_closure(runtime_slice_string_start_code, env_cons(source, NULL), 0);
+}
+static Value *runtime_slice_string(void) {
+  return make_closure(runtime_slice_string_code, NULL, 0);
+}
 |} fuel
 
 let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
@@ -1050,6 +1093,8 @@ let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
                        Printf.sprintf "  Value *%s = runtime_index_succ();\n" value
                    | Some "index.equal/v1" ->
                        Printf.sprintf "  Value *%s = runtime_index_equal();\n" value
+                   | Some "text.utf8-slice/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_slice_string();\n" value
                    | Some symbol -> raise (Unsupported ("unknown runtime symbol " ^ symbol))
                    | None -> raise (Unsupported ("free variable " ^ name))))), value
     | App (function_term, argument_term) ->

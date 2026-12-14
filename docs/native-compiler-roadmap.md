@@ -237,6 +237,13 @@ Values are limited to 1,048,577; successor at the limit fails. The ABI
 validates the declared `Index` and `Bool` encodings; parser behavior and
 position state remain ordinary object-language code. A one-megabyte scan uses
 an explicit 10,000,000-step runtime fuel budget rather than the lower default.
+Issue #165 adds the generic `sliceString : String -> Index -> Index -> String`
+operation from `builtin:text/v1`. It uses half-open byte spans, validates
+UTF-8 boundaries, supports native and Church-constructed strings, and charges
+fuel in proportion to source bytes scanned and result bytes copied. It
+contains no lexer or parser logic; the Fωμi reader uses it to extract token
+spans. Native examples and CI cover multibyte boundaries, invalid ranges,
+wrong import order, native-only behavior, and a one-megabyte slice.
 
 Issue #151 adds `args-lib.fw` and `builtin:args/v1`. Its deferred
 `getArgs : IO (Result Error Args)` action excludes argv[0] and returns a

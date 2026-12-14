@@ -723,6 +723,7 @@ let rec load_internal stack path source_origins expansion_session =
   let type_definitions = ref [] in
   let runtime_symbols = ref [] in
   let runtime_v1_imported = ref false in
+  let index_v1_imported = ref false in
   let args_v1_imported = ref false in
   let syntax_definitions = ref [] in
   let object_syntax_definitions = ref [] in
@@ -1191,6 +1192,36 @@ let rec load_internal stack path source_origins expansion_session =
       runtime_type = Arrow (index_type, Arrow (index_type, bool_type));
       runtime_symbol = "index.equal/v1"; runtime_source_path;
       runtime_literal = None;
+    };
+    index_v1_imported := true
+  in
+  let import_text_v1 () =
+    let runtime_source_path = "<builtin:text/v1>" in
+    if not !runtime_v1_imported then
+      fail path "builtin:text/v1 requires `builtin:runtime/v1` to be imported first";
+    if not !index_v1_imported then
+      fail path "builtin:text/v1 requires `builtin:index/v1` to be imported first";
+    let string_type = expand_type !type_definitions (TVar "String") in
+    let byte_type = expand_type !type_definitions (TVar "Byte") in
+    let expected_string_type = Forall ("TextR", Star,
+      Arrow (Arrow (byte_type, Arrow (TVar "TextR", TVar "TextR")),
+        Arrow (TVar "TextR", TVar "TextR"))) in
+    if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
+        string_type expected_string_type) then
+      fail path "builtin:text/v1 requires `String` to use the Church list-of-Byte encoding";
+    let index_type = expand_type !type_definitions (TVar "Index") in
+    let expected_index_type = Forall ("TextN", Star,
+      Arrow (Arrow (TVar "TextN", TVar "TextN"),
+        Arrow (TVar "TextN", TVar "TextN"))) in
+    if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
+        index_type expected_index_type) then
+      fail path "builtin:text/v1 requires `Index` to use the Church natural encoding";
+    let slice_type = Arrow (string_type,
+      Arrow (index_type, Arrow (index_type, string_type))) in
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "sliceString"; runtime_type = slice_type;
+      runtime_symbol = "text.utf8-slice/v1"; runtime_source_path;
+      runtime_literal = None;
     }
   in
   let next_runtime_string = ref 0 in
@@ -1294,6 +1325,7 @@ let rec load_internal stack path source_origins expansion_session =
         else if strip_quotes child = "builtin:process/v1" then import_process_v1 ()
         else if strip_quotes child = "builtin:bytes/v1" then import_bytes_v1 ()
         else if strip_quotes child = "builtin:index/v1" then import_index_v1 ()
+        else if strip_quotes child = "builtin:text/v1" then import_text_v1 ()
         else (
           let imported = load_internal (path :: stack) (imported_path path child)
               source_origins expansion_session in
@@ -1303,6 +1335,8 @@ let rec load_internal stack path source_origins expansion_session =
               imported.runtime_symbols then runtime_v1_imported := true;
           if List.exists (fun symbol -> symbol.runtime_symbol = "args.utf8-list/v1")
               imported.runtime_symbols then args_v1_imported := true;
+          if List.exists (fun symbol -> symbol.runtime_symbol = "index.zero/v1")
+              imported.runtime_symbols then index_v1_imported := true;
           List.iter (add_definition ~deduplicate_import:true) imported.definitions;
           import_syntax_definitions imported.syntax_definitions;
           import_object_syntax_definitions imported.object_syntax_definitions)

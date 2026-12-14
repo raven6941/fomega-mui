@@ -1,0 +1,8 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/index-lib.fw")
+  (import "../src/lib/text-lib.fw")
+  (main
+    (app writeLine
+      (app (app (app sliceString "abc")
+        (app indexSucc indexZero)) indexZero))))

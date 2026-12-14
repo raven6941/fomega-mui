@@ -4,9 +4,11 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 tmp=$(mktemp -d)
 generated_index_source=$(mktemp "$root/examples/.native-index-limit-ci.XXXXXX.fw")
+generated_text_source=$(mktemp "$root/examples/.native-text-slice-ci.XXXXXX.fw")
 cleanup() {
   rm -rf "$tmp"
   rm -f "$generated_index_source"
+  rm -f "$generated_text_source"
 }
 trap cleanup EXIT HUP INT TERM
 
@@ -354,6 +356,92 @@ if "$root/bootstrap" --emit-core "$root/examples/native-index-basic.fw" \
 fi
 grep -Fq 'cannot emit an open core term with runtime primitives' \
   "$tmp/native-index-core.err"
+
+# Generic text slicing retains byte spans while validating UTF-8 boundaries.
+"$root/bootstrap" --exe "$tmp/native-text-slice" \
+  "$root/examples/native-text-slice.fw" >"$tmp/native-text-slice-build.out"
+"$tmp/native-text-slice" >"$tmp/native-text-slice.out"
+printf '\né\naéz\nB\n' >"$tmp/native-text-slice-expected.out"
+cmp "$tmp/native-text-slice-expected.out" "$tmp/native-text-slice.out"
+for slice_case in range-error split-codepoint out-of-bounds; do
+  "$root/bootstrap" --exe "$tmp/native-text-slice-$slice_case" \
+    "$root/examples/native-text-slice-$slice_case.fw" \
+    >"$tmp/native-text-slice-$slice_case-build.out"
+  if "$tmp/native-text-slice-$slice_case" \
+      >"$tmp/native-text-slice-$slice_case.out" \
+      2>"$tmp/native-text-slice-$slice_case.err"; then
+    echo "invalid string slice $slice_case unexpectedly ran" >&2
+    exit 1
+  fi
+done
+grep -Fq 'runtime error: String slice start exceeds end' \
+  "$tmp/native-text-slice-range-error.err"
+grep -Fq 'runtime error: String slice splits a UTF-8 code point' \
+  "$tmp/native-text-slice-split-codepoint.err"
+grep -Fq 'runtime error: String slice end exceeds byte length' \
+  "$tmp/native-text-slice-out-of-bounds.err"
+if "$root/bootstrap" --check "$root/examples/bad-native-text-order.fw" \
+    >"$tmp/native-text-order.out" 2>"$tmp/native-text-order.err"; then
+  echo 'text runtime unexpectedly accepted invalid import order' >&2
+  exit 1
+fi
+grep -Fq 'builtin:text/v1 requires `builtin:runtime/v1` to be imported first' \
+  "$tmp/native-text-order.err"
+if "$root/bootstrap" --run "$root/examples/native-text-slice.fw" \
+    >"$tmp/native-text-run.out" 2>"$tmp/native-text-run.err"; then
+  echo 'native text runtime unexpectedly ran in the interpreter' >&2
+  exit 1
+fi
+grep -Fq 'runtime primitives require native execution' "$tmp/native-text-run.err"
+if "$root/bootstrap" --emit-core "$root/examples/native-text-slice.fw" \
+    >"$tmp/native-text-core.out" 2>"$tmp/native-text-core.err"; then
+  echo 'native text runtime unexpectedly emitted as a closed core term' >&2
+  exit 1
+fi
+grep -Fq 'cannot emit an open core term with runtime primitives' \
+  "$tmp/native-text-core.err"
+
+# The generic span operation handles the full documented source-size bound.
+python3 - "$tmp/text-slice-input.txt" "$tmp/text-slice-expected.txt" <<'PY'
+from pathlib import Path
+import sys
+
+payload = b"x" * 1_048_576
+Path(sys.argv[1]).write_bytes(payload)
+Path(sys.argv[2]).write_bytes(payload + b"\n")
+PY
+cat >"$generated_text_source" <<EOF
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/file-lib.fw")
+  (import "../src/lib/bytes-lib.fw")
+  (import "../src/lib/index-lib.fw")
+  (import "../src/lib/text-lib.fw")
+  (type FileContentsResult * (tapp (tapp Result Error) String))
+  (def countBytes (-> String Index)
+    (lam (source String)
+      (app
+        (app
+          (app (tapp foldBytesLeft Index) source)
+          (lam (count Index)
+            (lam (ignoredByte Byte) (app indexSucc count))))
+        indexZero)))
+  (def printFile (-> FileContentsResult (tapp IO Unit))
+    (lam (result FileContentsResult)
+      (app (app (tapp result (tapp IO Unit))
+        (lam (error Error) (app writeBool false)))
+        (lam (source String)
+          (app writeLine
+            (app (app (app sliceString source) indexZero)
+              (app countBytes source)))))))
+  (main
+    (app (app (tapp (tapp bind FileContentsResult) Unit)
+      (app readFile "$tmp/text-slice-input.txt")) printFile)))
+EOF
+"$root/bootstrap" --fuel 10000000 --exe "$tmp/native-text-slice-limit" \
+  "$generated_text_source" >"$tmp/native-text-slice-limit-build.out"
+"$tmp/native-text-slice-limit" >"$tmp/native-text-slice-limit.out"
+cmp "$tmp/text-slice-expected.txt" "$tmp/native-text-slice-limit.out"
 
 # Pure library operations exercise Church bytes, strings, and the
 # call-by-value-safe Church sequence without runtime-specific list operations.

@@ -1,0 +1,31 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/string-ops-lib.fw")
+  (import "../src/lib/index-lib.fw")
+  (import "../src/lib/text-lib.fw")
+
+  (def indexOne Index (app indexSucc indexZero))
+  (def indexTwo Index (app indexSucc indexOne))
+  (def indexThree Index (app indexSucc indexTwo))
+  (def indexFour Index (app indexSucc indexThree))
+  (def emptySlice String
+    (app (app (app sliceString "aéz") indexOne) indexOne))
+  (def constructedString String (app stringReverse "CBA"))
+  (def middleSlice String
+    (app (app (app sliceString "aéz") indexOne) indexThree))
+  (def fullSlice String
+    (app (app (app sliceString "aéz") indexZero) indexFour))
+  (def constructedSlice String
+    (app (app (app sliceString constructedString) indexOne) indexTwo))
+  (def mainAction (tapp IO Unit)
+    (app
+      (app (tapp (tapp bind Unit) Unit) (app writeLine emptySlice))
+      (lam (ignoredOne Unit)
+        (app
+          (app (tapp (tapp bind Unit) Unit) (app writeLine middleSlice))
+          (lam (ignoredTwo Unit)
+            (app
+              (app (tapp (tapp bind Unit) Unit) (app writeLine fullSlice))
+              (lam (ignoredThree Unit)
+                (app writeLine constructedSlice))))))))
+  (main mainAction))
