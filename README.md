@@ -253,7 +253,8 @@ decoding, and rejects an unsupported escape. Its typed
 `readSExpSourceOutcome` API preserves the first error category and byte offset
 for unexpected closing parentheses, unclosed lists, unterminated strings,
 newlines in strings, and invalid escapes. The native demo checks these five
-diagnostics at byte offset zero as well as a successful read. The composed
+diagnostics at their expected byte offsets (including a nonzero offset for an
+unexpected close) as well as a successful read. The composed
 reader typechecks under the default lexical-resolution limit. CI builds and
 runs it natively with bounded `--fuel 100000000`. Line/column formatting and
 parity checks against the bootstrap parser remain future work.

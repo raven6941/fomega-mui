@@ -33,7 +33,12 @@
   (def readerValidOutcome SExpReaderOutcome
     (app readSExpSourceOutcome "(item)"))
   (def readerUnexpectedRightOutcome SExpReaderOutcome
-    (app readSExpSourceOutcome ")"))
+    (app readSExpSourceOutcome "item )"))
+  (def readerIndexFive Index
+    (app indexSucc
+      (app indexSucc
+        (app indexSucc
+          (app indexSucc (app indexSucc indexZero))))))
   (def readerUnclosedParenOutcome SExpReaderOutcome
     (app readSExpSourceOutcome "(item"))
   (def readerInvalidEscapeOutcome SExpReaderOutcome
@@ -62,7 +67,7 @@
     (lam (kind ErrorKind)
       (app (app (app (app (app (app (app (app (tapp caseErrorKind Bool) kind)
         false) false) false) true) false) false) false)))
-  (def readerUnexpectedAtZero (-> SExpReaderOutcome Bool)
+  (def readerUnexpectedAtFive (-> SExpReaderOutcome Bool)
     (lam (outcome SExpReaderOutcome)
       (app
         (app (app (tapp caseSExpReaderOutcome Bool) outcome)
@@ -70,7 +75,7 @@
         (lam (kind ErrorKind)
           (lam (offset Index)
             (app (app readerAnd (app readerIsUnexpectedKind kind))
-              (app (app indexEqual offset) indexZero)))))))
+              (app (app indexEqual offset) readerIndexFive)))))))
   (def readerUnclosedAtZero (-> SExpReaderOutcome Bool)
     (lam (outcome SExpReaderOutcome)
       (app
@@ -138,7 +143,7 @@
     (app (app readerAnd (app readerParsedStateValid nestedState))
       (app (app readerAnd (app readerParsedStateValid quotedState))
         (app (app readerAnd (app readerOutcomeSucceeded readerValidOutcome))
-          (app (app readerAnd (app readerUnexpectedAtZero readerUnexpectedRightOutcome))
+          (app (app readerAnd (app readerUnexpectedAtFive readerUnexpectedRightOutcome))
             (app (app readerAnd (app readerUnclosedAtZero readerUnclosedParenOutcome))
               (app (app readerAnd (app readerInvalidEscapeAtZero readerInvalidEscapeOutcome))
                 (app (app readerAnd (app readerUnterminatedAtZero readerUnterminatedStringOutcome))
