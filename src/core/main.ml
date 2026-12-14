@@ -102,6 +102,20 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
         else failwith (Printf.sprintf "%s: %s fuel exhausted after %d/%d units"
           label phase consumed limit)
   in
+  let bind_module_main loaded ty term =
+    let term = Module_system.bind_definitions loaded.Module_system.definitions term in
+    let runtime_context = List.map (fun symbol ->
+      symbol.Module_system.runtime_name, symbol.runtime_type)
+        loaded.Module_system.runtime_symbols in
+    Calculus.check ~meter:(Surface_expansion.calculus_meter expansion_session)
+      ~origin_map:loaded.Module_system.source_origins [] runtime_context term ty;
+    term
+  in
+  let rec needs_contextual_main = function
+    | EList (EAtom ("let" | "if" | "when") :: _) -> true
+    | EList forms -> List.exists needs_contextual_main forms
+    | _ -> false
+  in
   let t, ty, expansion_form, object_expansion =
     Surface_expansion.with_expansion_budget
       ~template_fuel:(Option.value expansion_fuel ~default:10_000)
@@ -120,7 +134,9 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
               ~source:extension.Module_system.object_syntax_source_path
               definition.Module_system.name
               definition.Module_system.value expression)
-              reference loaded.Module_system.definitions)
+              reference (Module_system.close_definitions
+                ~origin_map:loaded.Module_system.source_origins
+                loaded.Module_system.definitions))
               extension.Module_system.object_syntax_reference in
           Surface_expansion.register_object_syntax expansion_session
             ~name:extension.Module_system.object_syntax_name
@@ -136,13 +152,26 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
         ) loaded.Module_system.object_syntax_definitions;
         (match loaded.Module_system.main, ty, loaded.Module_system.main_syntax with
          | Some main, Some ty, Some _ when loaded.Module_system.runtime_symbols <> [] ->
-             main, ty, None, None
+             bind_module_main loaded ty main, ty, None, None
+         | Some main, Some ty, Some main_syntax
+           when not (needs_contextual_main main_syntax ||
+             Surface_expansion.contains_surface_extension expansion_session main_syntax) ->
+             bind_module_main loaded ty main, ty, None, None
          | _, _, Some main_syntax ->
              let label = match loaded.Module_system.main_origin with
                | Some (path, span) -> Printf.sprintf "%s:%d:%d" path
                    span.Parser.start_pos.Parser.line span.Parser.start_pos.Parser.column
                | None -> filename
              in
+             let main_syntax = List.fold_left (fun expression definition ->
+               Module_system.substitute_surface_term
+                 ~source_origins:loaded.Module_system.source_origins
+                 ~session:expansion_session ~source:filename
+                 definition.Module_system.name definition.value expression)
+                 main_syntax
+                 (Module_system.close_definitions
+                   ~origin_map:loaded.Module_system.source_origins
+                   loaded.Module_system.definitions) in
              let result = Surface_expansion.compile_contextual expansion_session
                  ~fuel:(Option.value expansion_fuel ~default:1_000_000)
                  ~term_context:(List.map (fun symbol ->
@@ -150,13 +179,15 @@ let run ?fuel ?expansion_fuel ?(weak_head = false) ?(trace_expansion = false)
                    loaded.Module_system.runtime_symbols)
                  ~resolve_type:(Module_system.expand_type loaded.Module_system.type_definitions)
                  label main_syntax in
-             result.Surface_expansion.core_program,
+             bind_module_main loaded result.Surface_expansion.result_type
+               result.Surface_expansion.core_program,
              result.Surface_expansion.result_type,
              (if result.Surface_expansion.used_surface_extension
               then Some result.Surface_expansion.form else None),
              (if result.Surface_expansion.used_surface_extension
               then result.Surface_expansion.object_expansion else None)
-         | Some main, Some ty, None -> main, ty, None, None
+         | Some main, Some ty, None ->
+             bind_module_main loaded ty main, ty, None, None
          | _ -> failwith "module has no compilable main expression")
     | _ ->
       compile_at root_label syntax)

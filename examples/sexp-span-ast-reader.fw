@@ -1,0 +1,65 @@
+(module
+  (import "../src/lib/sexp-span-reader-lib.fw")
+
+  (def readerAnd (-> Bool (-> Bool Bool))
+    (lam (left Bool)
+      (lam (right Bool)
+        (app (app (tapp left Bool) right) false))))
+  (def readerNot (-> Bool Bool)
+    (lam (value Bool)
+      (app (app (tapp value Bool) false) true)))
+  (def readerListEmpty (-> (tapp SExpList SExp) Bool)
+    (lam (values (tapp SExpList SExp))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList SExp) Bool) values)
+          (lam (head SExp)
+            (lam (tail (tapp SExpList SExp)) false)))
+        true)))
+  (def readerParentStackEmpty
+    (-> (tapp SExpList (tapp SExpList SExp)) Bool)
+    (lam (values (tapp SExpList (tapp SExpList SExp)))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList (tapp SExpList SExp)) Bool) values)
+          (lam (head (tapp SExpList SExp))
+            (lam (tail (tapp SExpList (tapp SExpList SExp))) false)))
+        true)))
+
+  (def readerIndexOne Index (app indexSucc indexZero))
+  (def readerIndexTwo Index (app indexSucc readerIndexOne))
+  (def readerIndexThree Index (app indexSucc readerIndexTwo))
+  (def readerIndexFour Index (app indexSucc readerIndexThree))
+  (def readerIndexFive Index (app indexSucc readerIndexFour))
+  (def readerIndexSix Index (app indexSucc readerIndexFive))
+  (def readerSpans (tapp SExpList SExpSpan)
+    (app (app (tapp sexpCons SExpSpan)
+      (app (app makeSExpSpan indexZero) readerIndexOne))
+      (app (app (tapp sexpCons SExpSpan)
+        (app (app makeSExpSpan readerIndexOne) readerIndexFive))
+        (app (app (tapp sexpCons SExpSpan)
+          (app (app makeSExpSpan readerIndexFive) readerIndexSix))
+          (tapp sexpNil SExpSpan)))))
+  (def nestedState SExpBuildState
+    (app (app (app consumeSExpTokenSpans "(item)") readerSpans)
+      emptySExpBuildState))
+  (def quotedState SExpBuildState
+    (app (app (app consumeSExpTokenSpans "\"item\"")
+      (app (app (tapp sexpCons SExpSpan)
+        (app (app makeSExpSpan indexZero) readerIndexSix))
+        (tapp sexpNil SExpSpan)))
+      emptySExpBuildState))
+  (def readerParsedStateValid (-> SExpBuildState Bool)
+    (lam (state SExpBuildState)
+      (app
+        (app readerAnd
+          (app readerNot (app readerListEmpty
+            (app currentSExpBuildForms state))))
+        (app (app readerAnd
+          (app readerParentStackEmpty (app parentSExpBuildForms state)))
+          (app readerNot (app failedSExpBuildState state))))))
+  (def mainResult Bool
+    (app (app readerAnd (app readerParsedStateValid nestedState))
+      (app failedSExpBuildState quotedState))
+  )
+  (main mainResult))

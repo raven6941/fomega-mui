@@ -42,13 +42,13 @@ on scoped forms, including capture-sensitive names, and runs bounded generated
 beta steps through the type checker to check preservation.
 
 Module term aliases are checked in their original declaration context, then
-substituted with previously accepted values. The loader now requires each
-expanded definition to be closed and rechecks it at its declared type. This
-ensures the current module substitution use site inserts closed terms, so a
-source binder cannot capture free term names from an imported definition.
-Type aliases expand through the capture-avoiding `Calculus.subst_ty` routine.
-The surface substitution helper used in `main` still walks names in source
-syntax; issue #64 will replace that representation with resolved lexical
+Earlier module definitions are represented as shared call-by-name references
+for core-only module mains, avoiding repeated copying during composition.
+Contextual surface paths still close definitions and use capture-avoiding
+substitution, with lexical resolution protecting local binders from imported
+names. Type aliases expand through the capture-avoiding `Calculus.subst_ty`
+routine. The surface substitution helper used in `main` still walks names in
+source syntax; issue #64 will replace that representation with resolved lexical
 identities and expansion scopes.
 
 ## Limits

@@ -89,7 +89,14 @@ let () =
       expect (List.exists (fun definition -> definition.Module_system.name = "selected")
           loaded.Module_system.definitions)
         (context.name ^ ": generated definition was not loaded");
-      let main_syntax = Option.get loaded.Module_system.main_syntax in
+      let main_syntax = Option.get loaded.Module_system.main_syntax
+        |> fun syntax -> List.fold_left (fun syntax definition ->
+             Module_system.substitute_surface_term
+               ~source_origins:loaded.Module_system.source_origins
+               definition.Module_system.name definition.value syntax)
+             syntax (Module_system.close_definitions
+               ~origin_map:loaded.Module_system.source_origins
+               loaded.Module_system.definitions) in
       let resolve_type = Module_system.expand_type loaded.Module_system.type_definitions in
       let main = Surface_expansion.compile_contextual session ~resolve_type
           (context.name ^ ":main") main_syntax in

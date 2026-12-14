@@ -1,0 +1,88 @@
+(module
+  (import "sexp-builder-lib.fw")
+  (import "sexp-lexer-lib.fw")
+
+  (def spanReaderBoolFromStringBool (-> StringBool Bool)
+    (lam (value StringBool)
+      (app (app (tapp value Bool) true) false)))
+  (def spanReaderStringEquals (-> String (-> String Bool))
+    (lam (expected String)
+      (lam (actual String)
+        (app spanReaderBoolFromStringBool
+          (app (app stringEqual actual) expected)))))
+
+  (def failSExpBuildState (-> SExpBuildState SExpBuildState)
+    (lam (state SExpBuildState)
+      (app
+        (app (app makeSExpBuildState
+          (app currentSExpBuildForms state))
+          (app parentSExpBuildForms state))
+        true)))
+
+  (def classifySExpTokenText
+    (-> SExpBuildState (-> String SExpBuildState))
+    (lam (state SExpBuildState)
+      (lam (text String)
+        (app
+          (app
+            (app (tapp lexicalIf SExpBuildState)
+              (app (app spanReaderStringEquals "(") text))
+            (app beginSExpBuildList state))
+          (app
+            (app
+              (app (tapp lexicalIf SExpBuildState)
+                (app (app spanReaderStringEquals ")") text))
+              (app finishSExpBuildList state))
+            (app
+              (app
+                (app (tapp lexicalIf SExpBuildState)
+                  (app (app spanReaderStringEquals "\"")
+                    (app (app stringTake byteOne) text)))
+                (app failSExpBuildState state))
+              (app (app addSExpBuildNode state)
+                (app sexpAtom (app sexpBytesOfString text)))))))))
+
+  (def classifySExpSpan
+    (-> String (-> SExpBuildState (-> SExpSpan SExpBuildState)))
+    (lam (source String)
+      (lam (state SExpBuildState)
+        (lam (span SExpSpan)
+          (app (tapp span SExpBuildState)
+            (lam (start Index)
+              (lam (stop Index)
+                (app (app classifySExpTokenText state)
+                  (app (app (app sliceString source) start) stop)))))))))
+
+  (def consumeSExpTokenSpans
+    (-> String (-> (tapp SExpList SExpSpan)
+      (-> SExpBuildState SExpBuildState)))
+    (lam (source String)
+      (lam (spans (tapp SExpList SExpSpan))
+        (lam (initial SExpBuildState)
+          (app
+            (app
+              (fix
+                (-> (tapp SExpList SExpSpan)
+                  (-> SExpBuildState SExpBuildState))
+                (lam (recur
+                  (-> (tapp SExpList SExpSpan)
+                    (-> SExpBuildState SExpBuildState)))
+                  (lam (remaining (tapp SExpList SExpSpan))
+                    (lam (state SExpBuildState)
+                      (app
+                        (app
+                          (app
+                            (tapp (tapp caseSExpList SExpSpan)
+                              SExpBuildState)
+                            remaining)
+                          (lam (head SExpSpan)
+                            (lam (tail (tapp SExpList SExpSpan))
+                              (app (app recur tail)
+                                (app
+                                  (app (app classifySExpSpan source) state)
+                                  head)))))
+                        state)))))
+              spans)
+            initial)))))
+
+  (main emptyString))

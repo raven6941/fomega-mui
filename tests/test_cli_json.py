@@ -210,7 +210,8 @@ with tempfile.TemporaryDirectory() as directory:
     dependency.write_text(
         "(module (def id (forall (A *) (-> A A)) "
         "(tlam (A *) (lam (x A) x))))\n", encoding="utf-8")
-    root_text = '(module (import "dependency.fw") (main id))\n'
+    root_text = ('(module (import "dependency.fw") '
+                 '(main (let (f (forall (A *) (-> A A)) id) f)))\n')
     root_module.write_text(root_text, encoding="utf-8")
     combined_bytes = len(root_text.encode("utf-8")) + len(dependency.read_bytes())
     exact_module_limits = invoke("--json", "--check", "--module-visits", "2",

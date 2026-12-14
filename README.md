@@ -56,6 +56,15 @@ without a reference template for Church `Bool` results. See
 [`docs/library-data-syntax.md`](docs/library-data-syntax.md) and
 `examples/modules/main.fw`. Recursive/indexed type declarations and syntax
 declarations beyond these restricted forms are not implemented. The module
+term definitions are nonrecursive and remain as call-by-name references in
+runtime code instead of being expanded at each use. A referenced definition is
+evaluated when its value is needed; repeated references recompute it, and
+unused definitions are not evaluated. This keeps ordinary library composition
+within the lexical-resolution budget while preserving the prior substitution
+semantics. Core-only module mains keep those references shared; contextual
+surface elaboration still closes/substitutes definitions when required, and
+that work remains charged to `--substitution-fuel`. Compile-time syntax
+templates still receive closed definition values. The module
 libraries also include an ordinary `List` query pipeline composed from
 filtering and mapping; see
 [docs/library-query.md](docs/library-query.md). A client composes the query
@@ -230,7 +239,17 @@ adds an object-language construction state with a current form list and a stack
 of parent lists. Its begin/finish operations build nested list nodes using the
 existing `SExp` constructors; `examples/sexp-ast-builder.fw` constructs and
 inspects a nested list with one atom, and CI builds and runs it as a native
-executable. Token spans are not connected to this builder yet.
+executable. The span consumer is currently exercised with explicit spans; the
+lexer scan is not yet wired into it.
+[`src/lib/sexp-span-reader-lib.fw`](src/lib/sexp-span-reader-lib.fw) consumes
+source-ordered `SExpSpan` values, slices the original string, and feeds atom and
+parenthesis tokens into the builder. Quoted strings deliberately set the
+builder failure flag until string decoding and escape validation are added.
+`examples/sexp-span-ast-reader.fw` supplies three spans for `(item)`, checks the
+nested forms and final stack, and verifies that a quoted token is rejected.
+CI runs this small native demo with bounded `--fuel 100000000`; the current
+Church-list traversal exceeds the default runtime fuel. Scanner-to-AST wiring
+and located reader errors remain future work.
 [`src/lib/sexp-diagnostic-lib.fw`](src/lib/sexp-diagnostic-lib.fw)
 defines source positions and typed error categories for unmatched parentheses,
 unterminated or newline-containing strings, invalid escapes, unexpected EOF,
