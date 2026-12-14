@@ -184,7 +184,11 @@ cases entirely in Fωμi. This is the data model for the self-hosted reader; it
 does not parse source text yet. It uses its own `SExpList` representation so it
 can be composed with the IO and file libraries despite their current separate
 Boolean definitions; `examples/sexp-file-composition.fw` keeps that integration
-check in CI.
+check in CI. [`src/lib/sexp-diagnostic-lib.fw`](src/lib/sexp-diagnostic-lib.fw)
+defines source positions and typed error categories for unmatched parentheses,
+unterminated or newline-containing strings, invalid escapes, unexpected EOF,
+and trailing input. The diagnostic example checks category and line/column
+fields through ordinary eliminators; the reader will populate these values.
 [`src/lib/list-lib.fw`](src/lib/list-lib.fw) imports and re-exports the
 Church-encoded sequence in [`src/lib/seq-lib.fw`](src/lib/seq-lib.fw), with
 `seqNil`, `seqCons`, `seqAppend`, `seqReverse`, `seqFirst`, `seqLast`, and
