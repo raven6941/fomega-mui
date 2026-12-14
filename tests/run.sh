@@ -347,6 +347,13 @@ if "$root/bootstrap" --run "$root/examples/native-index-basic.fw" \
 fi
 grep -Fq 'runtime primitives require native execution' \
   "$tmp/native-index-run.err"
+if "$root/bootstrap" --emit-core "$root/examples/native-index-basic.fw" \
+    >"$tmp/native-index-core.out" 2>"$tmp/native-index-core.err"; then
+  echo 'native Index runtime unexpectedly emitted as a closed core term' >&2
+  exit 1
+fi
+grep -Fq 'cannot emit an open core term with runtime primitives' \
+  "$tmp/native-index-core.err"
 
 # Pure library operations exercise Church bytes, strings, and the
 # call-by-value-safe Church sequence without runtime-specific list operations.
