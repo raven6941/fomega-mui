@@ -25,6 +25,9 @@ binding-reference-tests: src/core/syntax.ml src/core/source_origin.ml src/core/p
 parser-spans-tests: src/core/syntax.ml src/core/source_origin.ml src/core/parser.ml tests/parser_spans_test.ml
 	$(OCAMLC) -I src/core -w +a-4-70 -o $@ $^
 
+sexp-reader-corpus-tests: src/core/syntax.ml src/core/source_origin.ml src/core/parser.ml tests/sexp_reader_corpus_test.ml
+	$(OCAMLC) -I src/core -w +a-4-70 -o $@ $^
+
 lexical-identity-tests: src/core/syntax.ml src/core/source_origin.ml src/core/parser.ml src/core/calculus.ml tests/lexical_identity_test.ml
 	$(OCAMLC) -I src/core -w +a-4-70 -o $@ $^
 
@@ -43,7 +46,7 @@ runtime-semantics-tests: src/core/syntax.ml src/core/source_origin.ml src/core/p
 native-c-tests: src/core/syntax.ml src/core/source_origin.ml src/core/parser.ml src/core/calculus.ml src/core/runtime_evaluator.ml src/core/native_c.ml tests/native_c_test.ml
 	$(OCAMLC) -I src/core -w +a-4-70 -o $@ $^
 
-test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests lexical-identity-tests contextual-tests module-contextual-tests generated-context-tests runtime-semantics-tests native-c-tests
+test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests sexp-reader-corpus-tests lexical-identity-tests contextual-tests module-contextual-tests generated-context-tests runtime-semantics-tests native-c-tests
 	sh tests/run.sh
 	./quotation-tests
 	./typed-exp-tests
@@ -51,6 +54,7 @@ test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests 
 	./binding-tests
 	./binding-reference-tests
 	./parser-spans-tests
+	./sexp-reader-corpus-tests
 	./lexical-identity-tests
 	./contextual-tests
 	./module-contextual-tests
@@ -59,4 +63,4 @@ test: bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests 
 	./native-c-tests
 
 clean:
-	rm -f bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests lexical-identity-tests contextual-tests module-contextual-tests generated-context-tests runtime-semantics-tests native-c-tests *.cmi *.cmo src/core/*.cmi src/core/*.cmo tests/*.cmi tests/*.cmo
+	rm -f bootstrap quotation-tests typed-exp-tests elaboration-tests binding-tests binding-reference-tests parser-spans-tests sexp-reader-corpus-tests lexical-identity-tests contextual-tests module-contextual-tests generated-context-tests runtime-semantics-tests native-c-tests *.cmi *.cmo src/core/*.cmi src/core/*.cmo tests/*.cmi tests/*.cmo

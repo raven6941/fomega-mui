@@ -1,0 +1,17 @@
+(module
+  (import "../src/lib/io-lib.fw")
+  (import "../src/lib/string-lib.fw")
+  (import "builtin:runtime/v1")
+
+  (def sexpFixtureItem String "(item)")
+  (def sexpFixtureNested String "((item))")
+  (def sexpFixtureStringItem String "\"item\"")
+  (def sexpFixtureEscapedString String "\"a\\nb\"")
+  (def sexpFixtureUnexpectedClose String " \n )")
+  (def sexpFixtureUnclosedList String "(item")
+  (def sexpFixtureUnterminatedString String "\"unfinished")
+  (def sexpFixtureNewlineString String "\"first\nsecond\"")
+  (def sexpFixtureCarriageReturnString String "\"first\rsecond\"")
+  (def sexpFixtureInvalidEscape String "\"bad\\q\"")
+
+  (main emptyString))
