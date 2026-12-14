@@ -30,6 +30,18 @@
     (app readSExpSource "(item)"))
   (def quotedState SExpBuildState
     (app readSExpSource "\"item\""))
+  (def decodedNewlineState SExpStringDecodeState
+    (app decodeSExpStringToken "\"a\\nb\""))
+  (def invalidEscapeState SExpStringDecodeState
+    (app decodeSExpStringToken "\"bad\\q\""))
+  (def allEscapesDecodeState SExpStringDecodeState
+    (app decodeSExpStringToken "\"\\\\\\\"\\n\\r\\t\\0\""))
+  (def decodedNewlineCorrect Bool
+    (app (app spanReaderStringEquals "a\nb")
+      (app decodedSExpString decodedNewlineState)))
+  (def allEscapesDecodeCorrect Bool
+    (app (app spanReaderStringEquals "\\\"\n\r\t\0")
+      (app decodedSExpString allEscapesDecodeState)))
   (def readerParsedStateValid (-> SExpBuildState Bool)
     (lam (state SExpBuildState)
       (app
@@ -41,6 +53,13 @@
           (app readerNot (app failedSExpBuildState state))))))
   (def mainResult Bool
     (app (app readerAnd (app readerParsedStateValid nestedState))
-      (app failedSExpBuildState quotedState))
+      (app (app readerAnd (app readerParsedStateValid quotedState))
+        (app (app readerAnd
+          (app successfulSExpStringDecode decodedNewlineState))
+          (app (app readerAnd decodedNewlineCorrect)
+            (app (app readerAnd allEscapesDecodeCorrect)
+              (app (app readerAnd
+                (app successfulSExpStringDecode allEscapesDecodeState))
+                (app readerNot (app successfulSExpStringDecode invalidEscapeState))))))))
   )
   (main mainResult))

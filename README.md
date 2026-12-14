@@ -245,15 +245,14 @@ consumer.
 source-ordered `SExpSpan` values, slices the original string, and feeds atom and
 parenthesis tokens into the builder. Its `readSExpSource` function composes the
 object-language byte scanner, span slicing, and AST builder without a
-parser-specific runtime primitive. Quoted strings deliberately set the builder
-failure flag until string decoding and escape validation are added.
-`examples/sexp-span-ast-reader.fw` now scans `(item)` from source and checks the
-nested forms and final stack; it also verifies that a quoted token is rejected.
-The composed reader typechecks under the default lexical-resolution limit
-(75,782 nodes in the current demo). CI builds and runs it natively with bounded
-`--fuel 100000000`; the current Church-list traversal exceeds the default
-runtime fuel. Escape decoding, located reader errors, and parity checks against
-the bootstrap parser remain future work.
+parser-specific runtime primitive. The object-language string decoder now
+handles `\\`, `\"`, `\n`, `\r`, `\t`, and `\0`; unknown escapes fail the
+reader state. `examples/sexp-span-ast-reader.fw` scans `(item)` and a quoted
+string from source, checks nested forms and final stack state, verifies newline
+decoding, and rejects an unsupported escape. The composed reader typechecks
+under the default lexical-resolution limit. CI builds and runs it natively with
+bounded `--fuel 100000000`. Located reader errors and parity checks against the
+bootstrap parser remain future work.
 [`src/lib/sexp-diagnostic-lib.fw`](src/lib/sexp-diagnostic-lib.fw)
 defines source positions and typed error categories for unmatched parentheses,
 unterminated or newline-containing strings, invalid escapes, unexpected EOF,
