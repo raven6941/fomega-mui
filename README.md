@@ -212,8 +212,12 @@ and parenthesis tokens in object-language code. Quoted strings shield
 whitespace and parentheses, and escaped quotes do not close them. A companion
 span scan retains start/stop byte indices, and `scanSExpTokenSpans` reverses
 the accumulator to return source order. Native demos check an escaped-string
-span and the order of adjacent atom spans. Escape validity, nesting
-validation, and AST construction remain later reader steps. It uses its own
+span and the order of adjacent atom spans. Escape validity and AST construction
+remain later reader steps. The object-language nesting validator makes one
+ordered byte pass, ignores parentheses inside quoted strings, and rejects
+unmatched closes or unclosed lists; its native demo checks nested input and an
+unmatched close. It is a Boolean building block, not yet the full reader. The
+lexer uses its own
 `SExpList` representation so it
 can be composed with the IO and file libraries despite their current separate
 Boolean definitions; `examples/sexp-file-composition.fw` keeps that integration
