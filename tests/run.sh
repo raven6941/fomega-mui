@@ -70,6 +70,12 @@ PY
   "$root/examples/sexp-nesting-balanced.fw" \
   >"$tmp/sexp-nesting-balanced-build.out"
 "$tmp/sexp-nesting-balanced"
+"$root/bootstrap" --check "$root/src/lib/sexp-builder-lib.fw" \
+  >"$tmp/sexp-builder-lib-check.out"
+"$root/bootstrap" --exe "$tmp/sexp-ast-builder" \
+  "$root/examples/sexp-ast-builder.fw" \
+  >"$tmp/sexp-ast-builder-build.out"
+"$tmp/sexp-ast-builder"
 
 # Native Boolean entrypoints are emitted as C and linked to machine code.
 "$root/bootstrap" --exe "$tmp/native-true" "$root/examples/if-true.fw" \

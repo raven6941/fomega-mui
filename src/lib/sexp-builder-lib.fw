@@ -1,0 +1,116 @@
+(module
+  (import "io-lib.fw")
+  (import "sexp-reader-lib.fw")
+
+  (type SExpBuildState *
+    (forall (R *)
+      (-> (-> (tapp SExpList SExp)
+        (-> (tapp SExpList (tapp SExpList SExp))
+          (-> Bool R))) R)))
+  (def makeSExpBuildState
+    (-> (tapp SExpList SExp)
+      (-> (tapp SExpList (tapp SExpList SExp))
+        (-> Bool SExpBuildState)))
+    (lam (current (tapp SExpList SExp))
+      (lam (parents (tapp SExpList (tapp SExpList SExp)))
+        (lam (failed Bool)
+          (tlam (R *)
+            (lam (select
+              (-> (tapp SExpList SExp)
+                (-> (tapp SExpList (tapp SExpList SExp))
+                  (-> Bool R))))
+              (app (app (app select current) parents) failed)))))))
+
+  (def emptySExpBuildState SExpBuildState
+    (app (app (app makeSExpBuildState (tapp sexpNil SExp))
+      (tapp sexpNil (tapp SExpList SExp))) false))
+  (def currentSExpBuildForms
+    (-> SExpBuildState (tapp SExpList SExp))
+    (lam (state SExpBuildState)
+      (app (tapp state (tapp SExpList SExp))
+        (lam (current (tapp SExpList SExp))
+          (lam (parents (tapp SExpList (tapp SExpList SExp)))
+            (lam (failed Bool) current))))))
+  (def parentSExpBuildForms
+    (-> SExpBuildState (tapp SExpList (tapp SExpList SExp)))
+    (lam (state SExpBuildState)
+      (app (tapp state (tapp SExpList (tapp SExpList SExp)))
+        (lam (current (tapp SExpList SExp))
+          (lam (parents (tapp SExpList (tapp SExpList SExp)))
+            (lam (failed Bool) parents))))))
+  (def failedSExpBuildState (-> SExpBuildState Bool)
+    (lam (state SExpBuildState)
+      (app (tapp state Bool)
+        (lam (current (tapp SExpList SExp))
+          (lam (parents (tapp SExpList (tapp SExpList SExp)))
+            (lam (failed Bool) failed))))))
+
+  (def addSExpBuildNode
+    (-> SExpBuildState (-> SExp SExpBuildState))
+    (lam (state SExpBuildState)
+      (lam (node SExp)
+        (app (app (app makeSExpBuildState
+          (app (app (tapp sexpCons SExp) node)
+            (app currentSExpBuildForms state)))
+          (app parentSExpBuildForms state))
+        (app failedSExpBuildState state)))))
+
+  (def beginSExpBuildList (-> SExpBuildState SExpBuildState)
+    (lam (state SExpBuildState)
+      (app (app (app makeSExpBuildState (tapp sexpNil SExp))
+        (app (app (tapp sexpCons (tapp SExpList SExp))
+          (app currentSExpBuildForms state))
+          (app parentSExpBuildForms state)))
+        (app failedSExpBuildState state))))
+
+  (def reverseSExpBuildForms
+    (-> (tapp SExpList SExp) (tapp SExpList SExp))
+    (lam (values (tapp SExpList SExp))
+      (app
+        (app
+          (fix
+            (-> (tapp SExpList SExp)
+              (-> (tapp SExpList SExp) (tapp SExpList SExp)))
+            (lam (recur
+              (-> (tapp SExpList SExp)
+                (-> (tapp SExpList SExp) (tapp SExpList SExp))))
+              (lam (remaining (tapp SExpList SExp))
+                (lam (accumulator (tapp SExpList SExp))
+                  (app
+                    (app
+                      (app
+                        (tapp (tapp caseSExpList SExp)
+                          (tapp SExpList SExp))
+                        remaining)
+                      (lam (head SExp)
+                        (lam (tail (tapp SExpList SExp))
+                          (app
+                            (app recur tail)
+                            (app (app (tapp sexpCons SExp) head)
+                              accumulator)))))
+                    accumulator)))))
+          values)
+        (tapp sexpNil SExp))))
+
+  (def finishSExpBuildList (-> SExpBuildState SExpBuildState)
+    (lam (state SExpBuildState)
+      (app
+        (app
+          (app (tapp (tapp caseSExpList (tapp SExpList SExp))
+            SExpBuildState)
+            (app parentSExpBuildForms state))
+          (lam (parent (tapp SExpList SExp))
+            (lam (rest (tapp SExpList (tapp SExpList SExp)))
+              (app (app (app makeSExpBuildState
+                (app (app (tapp sexpCons SExp)
+                  (app sexpList
+                    (app reverseSExpBuildForms
+                      (app currentSExpBuildForms state))))
+                  parent))
+                rest)
+                (app failedSExpBuildState state)))))
+        (app (app (app makeSExpBuildState
+          (app currentSExpBuildForms state))
+          (app parentSExpBuildForms state)) true))))
+
+  (main emptyString))
