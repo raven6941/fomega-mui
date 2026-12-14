@@ -35,6 +35,13 @@ The checker and evaluator implement:
 - The paper's derived `fix` combinator, accepted as source sugar and expanded
   into `fold` and `unfold` terms. `fix` is not a primitive calculus construct.
 
+For native call-by-value execution, the derived expansion delays recursive
+function calls under a lambda (and under leading universal type abstractions).
+This supports terminating function recursion such as list traversals. A
+`fix` annotation that is not function-valued can still diverge immediately
+under call-by-value; recursive data computations should put `fix` around a
+function that consumes the data.
+
 The core reader accepts one S-expression term per file. The CLI also accepts
 partial modules with relative imports, typed term definitions, and a final
 `main` expression. Modules support kind-checked type aliases, ordered

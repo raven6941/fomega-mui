@@ -23,6 +23,39 @@ if [ "$native_false_status" -ne 1 ]; then
   echo "native Church false exited $native_false_status instead of 1" >&2
   exit 1
 fi
+
+# Derived fixpoint expansion delays recursive function calls under the
+# function lambda, so a terminating recursive call works with native CBV.
+"$root/bootstrap" --exe "$tmp/fix-function-recursion" \
+  "$root/examples/fix-function-recursion.fw" \
+  >"$tmp/fix-function-recursion-build.out"
+"$tmp/fix-function-recursion"
+"$root/bootstrap" --exe "$tmp/list-length-one" \
+  "$root/examples/modules/list-length-one.fw" \
+  >"$tmp/list-length-one-build.out"
+"$tmp/list-length-one"
+"$root/bootstrap" --exe "$tmp/list-length-two" \
+  "$root/examples/modules/list-length.fw" \
+  >"$tmp/list-length-two-build.out"
+set +e
+"$tmp/list-length-two"
+native_list_length_two_status=$?
+set -e
+if [ "$native_list_length_two_status" -ne 1 ]; then
+  echo "native two-element list check exited $native_list_length_two_status instead of 1" >&2
+  exit 1
+fi
+"$root/bootstrap" --fuel 100 --exe "$tmp/fix-function-diverges" \
+  "$root/examples/fix-function-diverges.fw" \
+  >"$tmp/fix-function-diverges-build.out"
+if "$tmp/fix-function-diverges" >"$tmp/fix-function-diverges.out" \
+    2>"$tmp/fix-function-diverges.err"; then
+  echo 'divergent recursive function unexpectedly terminated' >&2
+  exit 1
+fi
+grep -Fq 'runtime error: evaluation fuel exhausted' \
+  "$tmp/fix-function-diverges.err"
+
 "$root/bootstrap" --exe "$tmp/native-io-bind" \
   "$root/examples/native-io-bind-demo.fw" >"$tmp/native-io-bind-build.out"
 "$tmp/native-io-bind"
@@ -615,7 +648,7 @@ grep -Fq 'evaluation fuel exhausted' "$tmp/fuel-fix.err"
 
 "$root/bootstrap" --weak-head --fuel 1000 "$root/examples/identity.fw" >"$tmp/weak-head-identity.out"
 grep -Fq '=> (lambda (x : (forall X:*. X)) x)' "$tmp/weak-head-identity.out"
-if "$root/bootstrap" --weak-head --fuel 50 "$root/examples/fixpoint.fw" >"$tmp/weak-head-fix.out" 2>"$tmp/weak-head-fix.err"; then
+if "$root/bootstrap" --weak-head --fuel 50 "$root/examples/fix-function-diverges.fw" >"$tmp/weak-head-fix.out" 2>"$tmp/weak-head-fix.err"; then
   echo 'weak-head fuel-bounded fixpoint unexpectedly terminated' >&2
   exit 1
 fi

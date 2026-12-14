@@ -65,6 +65,10 @@ Keep the backend boundary small and versioned. Initial lowering rules:
 - Term lambdas become C functions plus environments; applications call through
   a uniform closure ABI.
 - Derived `fix` is lowered to its checked core form before code generation.
+  Its fold/unfold expansion eta-delays recursive self-calls under leading
+  `forall` and function arrows so terminating function-valued recursion works
+  with native call-by-value. A non-function-valued `fix` can still diverge
+  immediately; recursive algorithms should expose a function boundary.
 
 For the first working slice, use a uniform tagged `Value` ABI for closures and
 runtime primitives. Emit deterministic C and run it through the same C compiler
