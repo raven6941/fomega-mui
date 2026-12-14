@@ -1,0 +1,67 @@
+(module
+  (import "sexp-nesting-lib.fw")
+
+  (type SExpNestingOutcome *
+    (forall (R *) (-> R (-> R (-> R (-> R R))))))
+  (def nestingSucceeded SExpNestingOutcome
+    (tlam (R *)
+      (lam (onSuccess R)
+        (lam (onUnexpected R)
+          (lam (onUnterminated R)
+            (lam (onUnclosed R) onSuccess))))))
+  (def nestingUnexpected SExpNestingOutcome
+    (tlam (R *)
+      (lam (onSuccess R)
+        (lam (onUnexpected R)
+          (lam (onUnterminated R)
+            (lam (onUnclosed R) onUnexpected))))))
+  (def nestingUnterminated SExpNestingOutcome
+    (tlam (R *)
+      (lam (onSuccess R)
+        (lam (onUnexpected R)
+          (lam (onUnterminated R)
+            (lam (onUnclosed R) onUnterminated))))))
+  (def nestingUnclosed SExpNestingOutcome
+    (tlam (R *)
+      (lam (onSuccess R)
+        (lam (onUnexpected R)
+          (lam (onUnterminated R)
+            (lam (onUnclosed R) onUnclosed))))))
+  (def chooseSExpNestingOutcome
+    (-> Bool (-> SExpNestingOutcome
+      (-> SExpNestingOutcome SExpNestingOutcome)))
+    (lam (condition Bool)
+      (lam (whenTrue SExpNestingOutcome)
+        (lam (whenFalse SExpNestingOutcome)
+          (app (app (app (tapp lexicalIf SExpNestingOutcome) condition)
+            whenTrue) whenFalse)))))
+  (def finishSExpNestingOutcome
+    (-> SExpNestingState SExpNestingOutcome)
+    (lam (state SExpNestingState)
+      (app (tapp state SExpNestingOutcome)
+        (lam (inString Bool)
+          (lam (escaped Bool)
+            (lam (opens (tapp SExpList Index))
+              (lam (valid Bool)
+                (app
+                  (app (app chooseSExpNestingOutcome valid)
+                    (app
+                      (app (app chooseSExpNestingOutcome inString)
+                        nestingUnterminated)
+                      (app
+                        (app (app chooseSExpNestingOutcome
+                          (app nestingListEmpty opens))
+                          nestingSucceeded)
+                        nestingUnclosed)))
+                  nestingUnexpected))))))))
+  (def sourceNestingOutcome
+    (-> String SExpNestingOutcome)
+    (lam (source String)
+      (app finishSExpNestingOutcome
+        (app
+          (app
+            (app (tapp foldBytesLeft SExpNestingState) source)
+            advanceSExpNestingState)
+          initialSExpNestingState))))
+
+  (main emptyString))

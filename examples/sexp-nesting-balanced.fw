@@ -1,14 +1,39 @@
 (module
-  (import "../src/lib/console-lib.fw")
-  (import "../src/lib/sexp-nesting-lib.fw")
+  (import "../src/lib/sexp-nesting-outcome-lib.fw")
+
+  (def outcomeSucceeded (-> SExpNestingOutcome Bool)
+    (lam (outcome SExpNestingOutcome)
+      (app (app (app (app (tapp outcome Bool) true) false) false) false)))
+  (def outcomeUnexpected (-> SExpNestingOutcome Bool)
+    (lam (outcome SExpNestingOutcome)
+      (app (app (app (app (tapp outcome Bool) false) true) false) false)))
+  (def outcomeUnterminated (-> SExpNestingOutcome Bool)
+    (lam (outcome SExpNestingOutcome)
+      (app (app (app (app (tapp outcome Bool) false) false) true) false)))
+  (def outcomeUnclosed (-> SExpNestingOutcome Bool)
+    (lam (outcome SExpNestingOutcome)
+      (app (app (app (app (tapp outcome Bool) false) false) false) true)))
+  (def unclosedListState SExpNestingState
+    (app (app (app (app makeSExpNestingState false) false)
+      (app (app (tapp sexpCons Index) indexZero) (tapp sexpNil Index))) true))
+  (def unterminatedStringState SExpNestingState
+    (app (app (app (app makeSExpNestingState true) false)
+      (tapp sexpNil Index)) true))
+  (def balancedListState SExpNestingState
+    (app (app (app (app makeSExpNestingState false) false)
+      (tapp sexpNil Index)) true))
 
   (main
     (app
       (app nestingAnd
-        (app sourceParenthesesAreBalanced "(alpha (beta) \"(gamma)\")"))
+        (app outcomeUnexpected (app sourceNestingOutcome "alpha)")))
       (app
         (app nestingAnd
-          (app nestingNot
-            (app sourceParenthesesAreBalanced "alpha)")))
-        (app nestingNot
-          (app sourceParenthesesAreBalanced "(alpha"))))))
+          (app outcomeUnclosed
+            (app finishSExpNestingOutcome unclosedListState)))
+        (app
+          (app nestingAnd
+            (app outcomeUnterminated
+              (app finishSExpNestingOutcome unterminatedStringState)))
+          (app outcomeSucceeded
+            (app finishSExpNestingOutcome balancedListState)))))))
