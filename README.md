@@ -203,7 +203,10 @@ constructors and eliminators. `examples/sexp-constructors.fw` exercises those
 cases entirely in Fωμi. This is the data model for the self-hosted reader; it
 does not parse source text yet. `sexpBytesOfString` converts a generic String
 to the reader's byte-list representation through the ordinary String
-eliminator; the native demo checks the atom payload length. It uses its own
+eliminator; the native demo checks the atom payload length. The separate
+native-only `sexp-reader-native-lib.fw` adds `sexpBytesOfSpan`, composing
+generic UTF-8 slicing with that byte-list representation; its demo checks the
+resulting span length. It uses its own
 `SExpList` representation so it
 can be composed with the IO and file libraries despite their current separate
 Boolean definitions; `examples/sexp-file-composition.fw` keeps that integration
