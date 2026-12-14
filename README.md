@@ -177,6 +177,11 @@ values directly; the pure `byteEqual` remains available for compile-time and
 interpreted object-language use. The fold itself is pure: an IO action stored
 in its state remains deferred until the program runs that action.
 Native runtime primitives are available to `--exe`, not `--run`.
+[`src/lib/sexp-reader-lib.fw`](src/lib/sexp-reader-lib.fw) defines an ordinary
+iso-recursive `SExp` data type with atom, string, and list cases, plus typed
+constructors and eliminators. `examples/sexp-constructors.fw` exercises those
+cases entirely in Fωμi. This is the data model for the self-hosted reader; it
+does not parse source text yet.
 [`src/lib/list-lib.fw`](src/lib/list-lib.fw) imports and re-exports the
 Church-encoded sequence in [`src/lib/seq-lib.fw`](src/lib/seq-lib.fw), with
 `seqNil`, `seqCons`, `seqAppend`, `seqReverse`, `seqFirst`, `seqLast`, and

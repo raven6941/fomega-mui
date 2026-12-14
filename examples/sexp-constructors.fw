@@ -1,0 +1,30 @@
+(module
+  (import "../src/lib/sexp-reader-lib.fw")
+  (def atom SExp (app sexpAtom (app (app (tapp cons Byte) byteZero) (tapp nil Byte))))
+  (def string-value SExp (app sexpString (app (app (tapp cons Byte) byteZero) (tapp nil Byte))))
+  (def list-value SExp (app sexpList (app (app (tapp cons SExp) atom) (tapp nil SExp))))
+  (def bool-and (-> Bool (-> Bool Bool))
+    (lam (left Bool)
+      (lam (right Bool)
+        (tlam (C *)
+          (lam (yes C)
+            (lam (no C)
+              (app
+                (app (tapp left C) (app (app (tapp right C) yes) no))
+                no)))))))
+  (def bool-not (-> Bool Bool)
+    (lam (value Bool)
+      (tlam (C *)
+        (lam (yes C)
+          (lam (no C)
+            (app (app (tapp value C) no) yes))))))
+  (main
+    (app
+      (app bool-and (app sexpIsAtom atom))
+      (app
+        (app bool-and (app sexpIsString string-value))
+        (app
+          (app bool-and (app sexpIsList list-value))
+          (app
+            (app bool-and (app bool-not (app sexpIsList atom)))
+            (app bool-not (app sexpIsAtom list-value))))))))
