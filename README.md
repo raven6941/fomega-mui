@@ -177,6 +177,16 @@ values directly; the pure `byteEqual` remains available for compile-time and
 interpreted object-language use. The fold itself is pure: an IO action stored
 in its state remains deferred until the program runs that action.
 Native runtime primitives are available to `--exe`, not `--run`.
+[`src/lib/index-lib.fw`](src/lib/index-lib.fw) defines a Church-natural
+`Index` type and imports `builtin:index/v1` for compact native zero,
+successor, equality, and limit operations. Values range from 0 through
+1,048,577, enough for one-based positions in a 1 MiB source. Successor at the
+limit fails with a bounded runtime error. The tagged native values preserve
+the Church eliminator behavior, but the optimized operations are native-only;
+the ABI import validates the `Index` and `Bool` encodings. The byte-boundary
+example counts 255 and 256 input bytes through `foldBytesLeft` using an
+ordinary Fωμi callback. The one-megabyte counting check uses
+`--fuel 10000000`; the default fuel is intentionally lower.
 [`src/lib/sexp-reader-lib.fw`](src/lib/sexp-reader-lib.fw) defines an ordinary
 iso-recursive `SExp` data type with atom, string, and list cases, plus typed
 constructors and eliminators. `examples/sexp-constructors.fw` exercises those

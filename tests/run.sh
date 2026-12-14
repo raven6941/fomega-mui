@@ -3,7 +3,12 @@ set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+generated_index_source=$(mktemp "$root/examples/.native-index-limit-ci.XXXXXX.fw")
+cleanup() {
+  rm -rf "$tmp"
+  rm -f "$generated_index_source"
+}
+trap cleanup EXIT HUP INT TERM
 
 python3 "$root/tests/test_cli_json.py" "$root/bootstrap"
 
@@ -252,6 +257,103 @@ if "$root/bootstrap" --check "$root/examples/bad-native-fold-byte-type.fw" \
   exit 1
 fi
 grep -Fq 'function argument type mismatch' "$tmp/bytes-fold-type.err"
+
+# Index is a bounded generic Church-natural runtime value. The library API
+# exposes the same eliminator shape as an ordinary Church natural, while the
+# native backend stores it compactly for source-position updates.
+"$root/bootstrap" --check "$root/examples/native-index-basic.fw" \
+  >"$tmp/native-index-basic-check.out"
+"$root/bootstrap" --exe "$tmp/native-index-basic" \
+  "$root/examples/native-index-basic.fw" >"$tmp/native-index-basic-build.out"
+"$tmp/native-index-basic" >"$tmp/native-index-basic.out"
+printf 'true\ntrue\ntrue\nfalse\ntrue\n' \
+  >"$tmp/native-index-basic-expected.out"
+cmp "$tmp/native-index-basic-expected.out" "$tmp/native-index-basic.out"
+"$root/bootstrap" --exe "$tmp/native-index-boundary" \
+  "$root/examples/native-index-boundary.fw" \
+  >"$tmp/native-index-boundary-build.out"
+"$tmp/native-index-boundary" >"$tmp/native-index-boundary.out"
+printf 'true\nfalse\n' >"$tmp/native-index-boundary-expected.out"
+cmp "$tmp/native-index-boundary-expected.out" "$tmp/native-index-boundary.out"
+python3 - "$tmp/index-limit.txt" <<'PY'
+from pathlib import Path
+import sys
+
+Path(sys.argv[1]).write_bytes(b"x" * 1_048_576)
+PY
+cat >"$generated_index_source" <<EOF
+(module
+  (import "../src/lib/index-lib.fw")
+  (import "../src/lib/file-lib.fw")
+  (import "../src/lib/bytes-lib.fw")
+
+  (type FileContentsResult * (tapp (tapp Result Error) String))
+  (def countBytes (-> String Index)
+    (lam (source String)
+      (app
+        (app
+          (app (tapp foldBytesLeft Index) source)
+          (lam (count Index)
+            (lam (ignoredByte Byte) (app indexSucc count))))
+        indexZero)))
+  (def handleFile (-> FileContentsResult (tapp IO Unit))
+    (lam (result FileContentsResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error) (app writeBool false)))
+          (lam (source String)
+            (app writeBool
+              (app (app indexEqual (app indexSucc (app countBytes source)))
+                indexLimit))))))
+  (def fileCountAction (tapp IO Unit)
+    (app
+      (app (tapp (tapp bind FileContentsResult) Unit)
+        (app readFile "$tmp/index-limit.txt"))
+      handleFile))
+  (main fileCountAction))
+EOF
+"$root/bootstrap" --fuel 10000000 --exe "$tmp/native-index-limit" \
+  "$generated_index_source" >"$tmp/native-index-limit-build.out"
+"$tmp/native-index-limit" >"$tmp/native-index-limit.out"
+grep -Fxq true "$tmp/native-index-limit.out"
+"$root/bootstrap" --exe "$tmp/native-index-overflow" \
+  "$root/examples/native-index-overflow.fw" \
+  >"$tmp/native-index-overflow-build.out"
+if "$tmp/native-index-overflow" >"$tmp/native-index-overflow.out" \
+    2>"$tmp/native-index-overflow.err"; then
+  echo 'Index successor unexpectedly exceeded its documented bound' >&2
+  exit 1
+fi
+grep -Fq 'runtime error: Index limit exceeded' \
+  "$tmp/native-index-overflow.err"
+if "$root/bootstrap" --check "$root/examples/bad-native-index-order.fw" \
+    >"$tmp/native-index-order.out" 2>"$tmp/native-index-order.err"; then
+  echo 'Index runtime unexpectedly accepted the wrong import order' >&2
+  exit 1
+fi
+grep -Fq 'builtin:index/v1 requires `builtin:runtime/v1` to be imported first' \
+  "$tmp/native-index-order.err"
+if "$root/bootstrap" --check "$root/examples/bad-native-index-encoding.fw" \
+    >"$tmp/native-index-encoding.out" 2>"$tmp/native-index-encoding.err"; then
+  echo 'Index runtime unexpectedly accepted a mismatched encoding' >&2
+  exit 1
+fi
+grep -Fq 'builtin:index/v1 requires `Index` to use the Church natural encoding' \
+  "$tmp/native-index-encoding.err"
+if "$root/bootstrap" --run "$root/examples/native-index-basic.fw" \
+    >"$tmp/native-index-run.out" 2>"$tmp/native-index-run.err"; then
+  echo 'native Index runtime unexpectedly ran in the interpreter' >&2
+  exit 1
+fi
+grep -Fq 'runtime primitives require native execution' \
+  "$tmp/native-index-run.err"
+if "$root/bootstrap" --emit-core "$root/examples/native-index-basic.fw" \
+    >"$tmp/native-index-core.out" 2>"$tmp/native-index-core.err"; then
+  echo 'native Index runtime unexpectedly emitted as a closed core term' >&2
+  exit 1
+fi
+grep -Fq 'cannot emit an open core term with runtime primitives' \
+  "$tmp/native-index-core.err"
 
 # Pure library operations exercise Church bytes, strings, and the
 # call-by-value-safe Church sequence without runtime-specific list operations.

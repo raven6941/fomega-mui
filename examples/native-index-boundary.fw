@@ -1,0 +1,24 @@
+(module
+  (import "../src/lib/index-lib.fw")
+  (import "../src/lib/bytes-lib.fw")
+
+  (def countBytes (-> String Index)
+    (lam (source String)
+      (app
+        (app
+          (app (tapp foldBytesLeft Index) source)
+          (lam (count Index)
+            (lam (ignoredByte Byte) (app indexSucc count))))
+        indexZero)))
+  (def count255 Index (app countBytes "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"))
+  (def count256 Index (app countBytes "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"))
+  (def boundarySuccessorCheck Bool
+    (app (app indexEqual count256) (app indexSucc count255)))
+  (def boundaryDistinctCheck Bool
+    (app (app indexEqual count255) count256))
+
+  (main
+    (app (app (tapp (tapp bind Unit) Unit)
+      (app writeBool boundarySuccessorCheck))
+      (lam (ignored Unit)
+        (app writeBool boundaryDistinctCheck)))))

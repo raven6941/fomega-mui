@@ -1,0 +1,7 @@
+(module
+  (import "../src/lib/io-lib.fw")
+  (import "../src/lib/string-lib.fw")
+  (import "builtin:runtime/v1")
+  (type Index * Bool)
+  (import "builtin:index/v1")
+  (main true))

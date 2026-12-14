@@ -1153,6 +1153,46 @@ let rec load_internal stack path source_origins expansion_session =
       runtime_literal = None;
     }
   in
+  let import_index_v1 () =
+    let runtime_source_path = "<builtin:index/v1>" in
+    if not !runtime_v1_imported then
+      fail path "builtin:index/v1 requires `builtin:runtime/v1` to be imported first";
+    let index_type = expand_type !type_definitions (TVar "Index") in
+    let expected_index_type = Forall ("IndexN", Star,
+      Arrow (Arrow (TVar "IndexN", TVar "IndexN"),
+        Arrow (TVar "IndexN", TVar "IndexN"))) in
+    if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
+        index_type expected_index_type) then
+      fail path "builtin:index/v1 requires `Index` to use the Church natural encoding";
+    let bool_type = expand_type !type_definitions (TVar "Bool") in
+    let expected_bool_type = Forall ("IndexBoolC", Star,
+      Arrow (TVar "IndexBoolC",
+        Arrow (TVar "IndexBoolC", TVar "IndexBoolC"))) in
+    if not (Calculus.type_equal ~meter:(Surface_expansion.calculus_meter expansion_session)
+        bool_type expected_bool_type) then
+      fail path "builtin:index/v1 requires `Bool` to use the Church boolean encoding";
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "indexZero"; runtime_type = index_type;
+      runtime_symbol = "index.zero/v1"; runtime_source_path;
+      runtime_literal = None;
+    };
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "indexLimit"; runtime_type = index_type;
+      runtime_symbol = "index.limit/v1"; runtime_source_path;
+      runtime_literal = None;
+    };
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "indexSucc"; runtime_type = Arrow (index_type, index_type);
+      runtime_symbol = "index.succ/v1"; runtime_source_path;
+      runtime_literal = None;
+    };
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "indexEqual";
+      runtime_type = Arrow (index_type, Arrow (index_type, bool_type));
+      runtime_symbol = "index.equal/v1"; runtime_source_path;
+      runtime_literal = None;
+    }
+  in
   let next_runtime_string = ref 0 in
   let max_string_literal_bytes = 1_048_576 in
   let literal_failure expression message =
@@ -1253,6 +1293,7 @@ let rec load_internal stack path source_origins expansion_session =
         else if strip_quotes child = "builtin:args/v1" then import_args_v1 ()
         else if strip_quotes child = "builtin:process/v1" then import_process_v1 ()
         else if strip_quotes child = "builtin:bytes/v1" then import_bytes_v1 ()
+        else if strip_quotes child = "builtin:index/v1" then import_index_v1 ()
         else (
           let imported = load_internal (path :: stack) (imported_path path child)
               source_origins expansion_session in
