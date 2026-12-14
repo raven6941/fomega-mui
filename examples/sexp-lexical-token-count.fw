@@ -1,0 +1,12 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/sexp-lexer-lib.fw")
+
+  (def indexFive Index
+    (app indexSucc
+      (app indexSucc
+        (app indexSucc
+          (app indexSucc (app indexSucc indexZero))))))
+  (def basicSourceTokenCount Index
+    (app countSExpTokens " (alpha beta) gamma "))
+  (main (app (app indexEqual basicSourceTokenCount) indexFive)))

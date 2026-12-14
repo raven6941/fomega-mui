@@ -206,7 +206,11 @@ to the reader's byte-list representation through the ordinary String
 eliminator; the native demo checks the atom payload length. The separate
 native-only `sexp-reader-native-lib.fw` adds `sexpBytesOfSpan`, composing
 generic UTF-8 slicing with that byte-list representation; its demo checks the
-resulting span length. It uses its own
+resulting span length. The first `sexp-lexer-lib.fw` slice scans bytes with the
+generic ordered fold and counts whitespace-delimited atoms and parenthesis
+tokens in object-language code. Its executable demo covers a mixed nested
+token stream. Quoted-string handling, token spans, nesting validation, and AST
+construction remain later reader steps. It uses its own
 `SExpList` representation so it
 can be composed with the IO and file libraries despite their current separate
 Boolean definitions; `examples/sexp-file-composition.fw` keeps that integration

@@ -1,0 +1,97 @@
+(module
+  (import "sexp-reader-native-lib.fw")
+  (import "bytes-lib.fw")
+  (import "string-ops-lib.fw")
+
+  (type SExpLexState *
+    (forall (R *) (-> (-> Index (-> Bool R)) R)))
+  (def makeSExpLexState (-> Index (-> Bool SExpLexState))
+    (lam (count Index)
+      (lam (inAtom Bool)
+        (tlam (R *)
+          (lam (select (-> Index (-> Bool R)))
+            (app (app select count) inAtom))))))
+
+  (def lexicalOr (-> Bool (-> Bool Bool))
+    (lam (left Bool)
+      (lam (right Bool)
+        (app (app (tapp left Bool) true) right))))
+  (def lexicalIf (forall (A *) (-> Bool (-> A (-> A A))))
+    (tlam (A *)
+      (lam (condition Bool)
+        (lam (whenTrue A)
+          (lam (whenFalse A)
+            (app (app (tapp condition A) whenTrue) whenFalse))))))
+
+  (def byteOne Byte (app byteSucc byteZero))
+  (def byteTwo Byte (app byteSucc byteOne))
+  (def byteFour Byte (app (app byteAdd byteTwo) byteTwo))
+  (def byteEight Byte (app (app byteAdd byteFour) byteFour))
+  (def byteSixteen Byte (app (app byteAdd byteEight) byteEight))
+  (def byteThirtyTwo Byte (app (app byteAdd byteSixteen) byteSixteen))
+  (def byteNine Byte (app (app byteAdd byteEight) byteOne))
+  (def byteTen Byte (app (app byteAdd byteEight) byteTwo))
+  (def byteThirteen Byte
+    (app (app byteAdd byteEight) (app (app byteAdd byteFour) byteOne)))
+  (def byteSpace Byte (app (app byteAdd byteThirtyTwo) byteZero))
+  (def byteLeftParen Byte (app (app byteAdd byteThirtyTwo) byteEight))
+  (def byteRightParen Byte (app (app byteAdd byteLeftParen) byteOne))
+
+  (def byteMatches (-> Byte (-> Byte Bool))
+    (lam (value Byte)
+      (lam (expected Byte)
+        (app (app byteEqualNative value) expected))))
+  (def isLexicalWhitespace (-> Byte Bool)
+    (lam (value Byte)
+      (app
+        (app lexicalOr (app (app byteMatches value) byteSpace))
+        (app
+          (app lexicalOr (app (app byteMatches value) byteNine))
+          (app
+            (app lexicalOr (app (app byteMatches value) byteTen))
+            (app (app byteMatches value) byteThirteen))))))
+  (def isLexicalParen (-> Byte Bool)
+    (lam (value Byte)
+      (app
+        (app lexicalOr (app (app byteMatches value) byteLeftParen))
+        (app (app byteMatches value) byteRightParen))))
+
+  (def initialSExpLexState SExpLexState
+    (app (app makeSExpLexState indexZero) false))
+  (def advanceSExpLexState
+    (-> SExpLexState (-> Byte SExpLexState))
+    (lam (state SExpLexState)
+      (lam (byte Byte)
+        (app (tapp state SExpLexState)
+          (lam (count Index)
+            (lam (inAtom Bool)
+              (app
+                (app
+                  (app (tapp lexicalIf SExpLexState)
+                    (app isLexicalWhitespace byte))
+                  (app (app makeSExpLexState count) false))
+                (app
+                  (app
+                    (app (tapp lexicalIf SExpLexState)
+                      (app isLexicalParen byte))
+                    (app (app makeSExpLexState (app indexSucc count)) false))
+                  (app
+                    (app
+                      (app (tapp lexicalIf SExpLexState) inAtom)
+                      (app (app makeSExpLexState count) true))
+                    (app (app makeSExpLexState (app indexSucc count)) true))))))))))
+
+  (def countSExpTokens (-> String Index)
+    (lam (source String)
+      (app
+        (tapp
+          (app
+            (app
+              (app (tapp foldBytesLeft SExpLexState) source)
+              advanceSExpLexState)
+            initialSExpLexState)
+          Index)
+        (lam (count Index)
+          (lam (inAtom Bool) count)))))
+
+  (main emptyString))
