@@ -1,30 +1,60 @@
 (module
   (import "../src/lib/sexp-reader-lib.fw")
-  (def atom SExp (app sexpAtom (app (app (tapp cons Byte) byteZero) (tapp nil Byte))))
-  (def string-value SExp (app sexpString (app (app (tapp cons Byte) byteZero) (tapp nil Byte))))
-  (def list-value SExp (app sexpList (app (app (tapp cons SExp) atom) (tapp nil SExp))))
-  (def bool-and (-> Bool (-> Bool Bool))
-    (lam (left Bool)
-      (lam (right Bool)
+  (def atom SExp (app sexpAtom (app (app (tapp sexpCons Byte) byteZero) (tapp sexpNil Byte))))
+  (def string-value SExp (app sexpString (app (app (tapp sexpCons Byte) byteZero) (tapp sexpNil Byte))))
+  (def list-value SExp (app sexpList (app (app (tapp sexpCons SExp) atom) (tapp sexpNil SExp))))
+  (type ProbeBool * (forall (C *) (-> C (-> C C))))
+  (def probe-true ProbeBool (tlam (C *) (lam (yes C) (lam (no C) yes))))
+  (def probe-false ProbeBool (tlam (C *) (lam (yes C) (lam (no C) no))))
+  (def probe-is-atom (-> SExp ProbeBool)
+    (lam (value SExp)
+      (app
+        (app
+          (app
+            (app (tapp caseSExp ProbeBool) value)
+            (lam (bytes (tapp SExpList Byte)) probe-true))
+          (lam (bytes (tapp SExpList Byte)) probe-false))
+        (lam (forms (tapp SExpList SExp)) probe-false))))
+  (def probe-is-string (-> SExp ProbeBool)
+    (lam (value SExp)
+      (app
+        (app
+          (app
+            (app (tapp caseSExp ProbeBool) value)
+            (lam (bytes (tapp SExpList Byte)) probe-false))
+          (lam (bytes (tapp SExpList Byte)) probe-true))
+        (lam (forms (tapp SExpList SExp)) probe-false))))
+  (def probe-is-list (-> SExp ProbeBool)
+    (lam (value SExp)
+      (app
+        (app
+          (app
+            (app (tapp caseSExp ProbeBool) value)
+            (lam (bytes (tapp SExpList Byte)) probe-false))
+          (lam (bytes (tapp SExpList Byte)) probe-false))
+        (lam (forms (tapp SExpList SExp)) probe-true))))
+  (def bool-and (-> ProbeBool (-> ProbeBool ProbeBool))
+    (lam (left ProbeBool)
+      (lam (right ProbeBool)
         (tlam (C *)
           (lam (yes C)
             (lam (no C)
               (app
                 (app (tapp left C) (app (app (tapp right C) yes) no))
                 no)))))))
-  (def bool-not (-> Bool Bool)
-    (lam (value Bool)
+  (def bool-not (-> ProbeBool ProbeBool)
+    (lam (value ProbeBool)
       (tlam (C *)
         (lam (yes C)
           (lam (no C)
             (app (app (tapp value C) no) yes))))))
   (main
     (app
-      (app bool-and (app sexpIsAtom atom))
+      (app bool-and (app probe-is-atom atom))
       (app
-        (app bool-and (app sexpIsString string-value))
+        (app bool-and (app probe-is-string string-value))
         (app
-          (app bool-and (app sexpIsList list-value))
+          (app bool-and (app probe-is-list list-value))
           (app
-            (app bool-and (app bool-not (app sexpIsList atom)))
-            (app bool-not (app sexpIsAtom list-value))))))))
+            (app bool-and (app bool-not (app probe-is-list atom)))
+            (app bool-not (app probe-is-atom list-value))))))))

@@ -23,6 +23,8 @@ expected = "(Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))"
 if result != expected:
     raise SystemExit(f"S-expression constructor checks returned {result!r}")
 PY
+"$root/bootstrap" --check "$root/examples/sexp-file-composition.fw" \
+  >"$tmp/sexp-file-composition-check.out"
 
 # Native Boolean entrypoints are emitted as C and linked to machine code.
 "$root/bootstrap" --exe "$tmp/native-true" "$root/examples/if-true.fw" \

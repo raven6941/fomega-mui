@@ -1,0 +1,4 @@
+(module
+  (import "../src/lib/sexp-reader-lib.fw")
+  (import "../src/lib/file-lib.fw")
+  (main true))
