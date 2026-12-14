@@ -47,6 +47,8 @@
     (app readSExpSourceOutcome "\"unfinished"))
   (def readerNewlineInStringOutcome SExpReaderOutcome
     (app readSExpSourceOutcome "\"first\nsecond\""))
+  (def readerCarriageReturnInStringOutcome SExpReaderOutcome
+    (app readSExpSourceOutcome "\"first\rsecond\""))
   (def readerIsUnexpectedKind (-> ErrorKind Bool)
     (lam (kind ErrorKind)
       (app (app (app (app (app (app (app (app (tapp caseErrorKind Bool) kind)
@@ -148,12 +150,13 @@
               (app (app readerAnd (app readerInvalidEscapeAtZero readerInvalidEscapeOutcome))
                 (app (app readerAnd (app readerUnterminatedAtZero readerUnterminatedStringOutcome))
                   (app (app readerAnd (app readerNewlineAtZero readerNewlineInStringOutcome))
-                    (app (app readerAnd
-                      (app successfulSExpStringDecode decodedNewlineState))
-                      (app (app readerAnd decodedNewlineCorrect)
-                        (app (app readerAnd allEscapesDecodeCorrect)
-                          (app (app readerAnd
-                            (app successfulSExpStringDecode allEscapesDecodeState))
-                            (app readerNot (app successfulSExpStringDecode invalidEscapeState)))))))))))))
+                    (app (app readerAnd (app readerNewlineAtZero readerCarriageReturnInStringOutcome))
+                      (app (app readerAnd
+                        (app successfulSExpStringDecode decodedNewlineState))
+                        (app (app readerAnd decodedNewlineCorrect)
+                          (app (app readerAnd allEscapesDecodeCorrect)
+                            (app (app readerAnd
+                              (app successfulSExpStringDecode allEscapesDecodeState))
+                              (app readerNot (app successfulSExpStringDecode invalidEscapeState))))))))))))))
   ))
   (main mainResult))

@@ -162,7 +162,10 @@
   (def typedReaderNewlineStep (-> Bool (-> Byte Bool))
     (lam (found Bool)
       (lam (byte Byte)
-        (app (app lexicalOr found) (app (app byteMatches byte) byteTen)))))
+        (app (app lexicalOr found)
+          (app
+            (app lexicalOr (app (app byteMatches byte) byteTen))
+            (app (app byteMatches byte) byteThirteen))))))
   (def typedReaderStringHasNewline (-> String Bool)
     (lam (text String)
       (app

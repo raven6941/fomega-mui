@@ -252,7 +252,7 @@ string from source, checks nested forms and final stack state, verifies newline
 decoding, and rejects an unsupported escape. Its typed
 `readSExpSourceOutcome` API preserves the first error category and byte offset
 for unexpected closing parentheses, unclosed lists, unterminated strings,
-newlines in strings, and invalid escapes. The native demo checks these five
+CR/LF newlines in strings, and invalid escapes. The native demo checks these five
 diagnostics at their expected byte offsets (including a nonzero offset for an
 unexpected close) as well as a successful read. The composed
 reader typechecks under the default lexical-resolution limit. CI builds and
