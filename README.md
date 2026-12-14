@@ -239,17 +239,21 @@ adds an object-language construction state with a current form list and a stack
 of parent lists. Its begin/finish operations build nested list nodes using the
 existing `SExp` constructors; `examples/sexp-ast-builder.fw` constructs and
 inspects a nested list with one atom, and CI builds and runs it as a native
-executable. The span consumer is currently exercised with explicit spans; the
-lexer scan is not yet wired into it.
+executable. A first source-scanning path now wires the lexer into the span
+consumer.
 [`src/lib/sexp-span-reader-lib.fw`](src/lib/sexp-span-reader-lib.fw) consumes
 source-ordered `SExpSpan` values, slices the original string, and feeds atom and
-parenthesis tokens into the builder. Quoted strings deliberately set the
-builder failure flag until string decoding and escape validation are added.
-`examples/sexp-span-ast-reader.fw` supplies three spans for `(item)`, checks the
-nested forms and final stack, and verifies that a quoted token is rejected.
-CI runs this small native demo with bounded `--fuel 100000000`; the current
-Church-list traversal exceeds the default runtime fuel. Scanner-to-AST wiring
-and located reader errors remain future work.
+parenthesis tokens into the builder. Its `readSExpSource` function composes the
+object-language byte scanner, span slicing, and AST builder without a
+parser-specific runtime primitive. Quoted strings deliberately set the builder
+failure flag until string decoding and escape validation are added.
+`examples/sexp-span-ast-reader.fw` now scans `(item)` from source and checks the
+nested forms and final stack; it also verifies that a quoted token is rejected.
+The composed reader typechecks under the default lexical-resolution limit
+(75,782 nodes in the current demo). CI builds and runs it natively with bounded
+`--fuel 100000000`; the current Church-list traversal exceeds the default
+runtime fuel. Escape decoding, located reader errors, and parity checks against
+the bootstrap parser remain future work.
 [`src/lib/sexp-diagnostic-lib.fw`](src/lib/sexp-diagnostic-lib.fw)
 defines source positions and typed error categories for unmatched parentheses,
 unterminated or newline-containing strings, invalid escapes, unexpected EOF,

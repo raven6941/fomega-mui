@@ -85,4 +85,12 @@
               spans)
             initial)))))
 
+  (def readSExpSource (-> String SExpBuildState)
+    (lam (source String)
+      (app
+        (app
+          (app consumeSExpTokenSpans source)
+          (app scanSExpTokenSpans source))
+        emptySExpBuildState)))
+
   (main emptyString))
