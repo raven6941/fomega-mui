@@ -188,6 +188,15 @@ the ABI import validates the `Index` and `Bool` encodings. The byte-boundary
 example counts 255 and 256 input bytes through `foldBytesLeft` using an
 ordinary Fωμi callback. The one-megabyte counting check uses
 `--fuel 10000000`; the default fuel is intentionally lower.
+[`src/lib/text-lib.fw`](src/lib/text-lib.fw) exposes the generic native
+`sliceString : String -> Index -> Index -> String` operation. It uses half-open
+byte ranges, accepts only UTF-8 code-point boundaries, and preserves the exact
+source bytes. It works with native literals and Church-constructed strings,
+with a 1 MiB limit and fuel proportional to the bytes scanned and copied.
+`examples/native-text-slice.fw` exercises empty, multibyte middle, and full
+spans plus a constructed string; negative examples cover reversed ranges and
+splitting a code point. The ABI has no parser-specific behavior: the object-language
+reader decides which spans to extract.
 [`src/lib/sexp-reader-lib.fw`](src/lib/sexp-reader-lib.fw) defines an ordinary
 iso-recursive `SExp` data type with atom, string, and list cases, plus typed
 constructors and eliminators. `examples/sexp-constructors.fw` exercises those

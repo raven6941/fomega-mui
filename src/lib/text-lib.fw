@@ -1,0 +1,6 @@
+(module
+  (import "string-lib.fw")
+  (import "index-lib.fw")
+  (import "builtin:text/v1")
+
+  (main emptyString))
