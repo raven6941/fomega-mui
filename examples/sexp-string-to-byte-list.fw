@@ -4,9 +4,17 @@
   (import "../src/lib/sexp-reader-lib.fw")
 
   (type SExpBytes * (tapp SExpList Byte))
-  (def sample SExp (app sexpAtom (app sexpBytesOfString "abc")))
   (def byteThree Byte
     (app byteSucc (app byteSucc (app byteSucc byteZero))))
+  (def nativeSample SExp (app sexpAtom (app sexpBytesOfString "abc")))
+  (def byteOne Byte (app byteSucc byteZero))
+  (def byteTwo Byte (app byteSucc byteOne))
+  (def constructedString String
+    (app (app appendString (app singletonString byteOne))
+      (app (app appendString (app singletonString byteTwo))
+        (app singletonString byteThree))))
+  (def constructedSample SExp
+    (app sexpAtom (app sexpBytesOfString constructedString)))
   (def lengthBytes (-> SExpBytes Byte)
     (fix (-> SExpBytes Byte)
       (lam (recur (-> SExpBytes Byte))
@@ -18,13 +26,21 @@
                 (lam (tail SExpBytes)
                   (app byteSucc (app recur tail)))))
             byteZero)))))
-  (def sampleIsAtomWithThreeBytes Bool
-    (app
+  (def atomHasThreeBytes (-> SExp Bool)
+    (lam (value SExp)
       (app
         (app
-          (app (tapp caseSExp Bool) sample)
-          (lam (bytes SExpBytes)
-            (app (app byteEqual (app lengthBytes bytes)) byteThree)))
-        (lam (bytes SExpBytes) false))
-      (lam (forms (tapp SExpList SExp)) false)))
+          (app
+            (app (tapp caseSExp Bool) value)
+            (lam (bytes SExpBytes)
+              (app (app byteEqual (app lengthBytes bytes)) byteThree)))
+          (lam (bytes SExpBytes) false))
+      (lam (forms (tapp SExpList SExp)) false))))
+  (def boolAnd (-> Bool (-> Bool Bool))
+    (lam (left Bool)
+      (lam (right Bool)
+        (app (app (tapp left Bool) right) false))))
+  (def sampleIsAtomWithThreeBytes Bool
+    (app (app boolAnd (app atomHasThreeBytes nativeSample))
+      (app atomHasThreeBytes constructedSample)))
   (main sampleIsAtomWithThreeBytes))
