@@ -217,7 +217,11 @@ remain later reader steps. The object-language nesting validator makes one
 ordered byte pass, ignores parentheses inside quoted strings, and rejects
 unmatched closes or unclosed lists; its native demo checks nested input and an
 unmatched close. It is a Boolean building block, not yet the full reader. The
-lexer uses its own
+follow-up outcome API classifies final states as success, unexpected close,
+unterminated string, or unclosed list. Its demo checks the unexpected-close
+scan result and each final-state category. These results do not yet include
+source locations; invalid-escape validation and AST construction also remain
+later reader steps. The lexer uses its own
 `SExpList` representation so it
 can be composed with the IO and file libraries despite their current separate
 Boolean definitions; `examples/sexp-file-composition.fw` keeps that integration
