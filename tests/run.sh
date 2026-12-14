@@ -46,6 +46,10 @@ expected = "(Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))"
 if result != expected:
     raise SystemExit(f"S-expression diagnostic checks returned {result!r}")
 PY
+"$root/bootstrap" --exe "$tmp/sexp-string-to-byte-list" \
+  "$root/examples/sexp-string-to-byte-list.fw" \
+  >"$tmp/sexp-string-to-byte-list-build.out"
+"$tmp/sexp-string-to-byte-list"
 
 # Native Boolean entrypoints are emitted as C and linked to machine code.
 "$root/bootstrap" --exe "$tmp/native-true" "$root/examples/if-true.fw" \

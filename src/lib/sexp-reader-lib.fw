@@ -23,6 +23,13 @@
             (tlam (Result *)
               (lam (on-cons (-> A (-> (tapp SExpList A) Result)))
                 (lam (on-nil Result) (app (app on-cons head) tail)))))))))
+
+  (def sexpBytesOfString (-> String (tapp SExpList Byte))
+    (lam (text String)
+      (app
+        (app (tapp text (tapp SExpList Byte))
+          (tapp sexpCons Byte))
+        (tapp sexpNil Byte))))
   (def caseSExpList
     (forall (A *) (forall (Result *)
       (-> (tapp SExpList A)
