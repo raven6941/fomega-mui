@@ -210,10 +210,10 @@ resulting span length. The first `sexp-lexer-lib.fw` slice scans bytes with the
 generic ordered fold and counts whitespace-delimited atoms, quoted strings,
 and parenthesis tokens in object-language code. Quoted strings shield
 whitespace and parentheses, and escaped quotes do not close them. A companion
-span scan retains start/stop byte indices in reverse token order; its native
-demo checks the span of a quoted string containing an escaped quote. Escape
-validity, nesting validation, ordered token output, and AST construction
-remain later reader steps. It uses its own
+span scan retains start/stop byte indices, and `scanSExpTokenSpans` reverses
+the accumulator to return source order. Native demos check an escaped-string
+span and the order of adjacent atom spans. Escape validity, nesting
+validation, and AST construction remain later reader steps. It uses its own
 `SExpList` representation so it
 can be composed with the IO and file libraries despite their current separate
 Boolean definitions; `examples/sexp-file-composition.fw` keeps that integration

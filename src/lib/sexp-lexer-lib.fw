@@ -377,5 +377,37 @@
             (app (tapp foldBytesLeft SExpSpanState) source)
             advanceSExpSpanState)
           initialSExpSpanState))))
+  (def reverseSExpSpans
+    (-> (tapp SExpList SExpSpan) (tapp SExpList SExpSpan))
+    (lam (source (tapp SExpList SExpSpan))
+      (app
+        (app
+          (fix
+            (-> (tapp SExpList SExpSpan)
+              (-> (tapp SExpList SExpSpan) (tapp SExpList SExpSpan)))
+            (lam (recur
+              (-> (tapp SExpList SExpSpan)
+                (-> (tapp SExpList SExpSpan) (tapp SExpList SExpSpan))))
+              (lam (remaining (tapp SExpList SExpSpan))
+                (lam (accumulator (tapp SExpList SExpSpan))
+                  (app
+                    (app
+                      (app
+                        (tapp (tapp caseSExpList SExpSpan)
+                          (tapp SExpList SExpSpan))
+                        remaining)
+                      (lam (head SExpSpan)
+                        (lam (tail (tapp SExpList SExpSpan))
+                          (app
+                            (app recur tail)
+                            (app (app (tapp sexpCons SExpSpan) head)
+                              accumulator)))))
+                    accumulator)))))
+          source)
+        (tapp sexpNil SExpSpan))))
+  (def scanSExpTokenSpans
+    (-> String (tapp SExpList SExpSpan))
+    (lam (source String)
+      (app reverseSExpSpans (app scanSExpTokenSpansReverse source))))
 
   (main emptyString))

@@ -1,0 +1,45 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/sexp-lexer-lib.fw")
+
+  (def indexOne Index (app indexSucc indexZero))
+  (def indexTwo Index (app indexSucc indexOne))
+  (def indexThree Index (app indexSucc indexTwo))
+  (def spanAnd (-> Bool (-> Bool Bool))
+    (lam (left Bool)
+      (lam (right Bool)
+        (app (app (tapp left Bool) right) false))))
+  (def spanMatches (-> SExpSpan (-> Index (-> Index Bool)))
+    (lam (span SExpSpan)
+      (lam (expectedStart Index)
+        (lam (expectedStop Index)
+          (app
+            (app (tapp caseSExpSpan Bool) span)
+            (lam (start Index)
+              (lam (stop Index)
+                (app
+                  (app spanAnd (app (app indexEqual start) expectedStart))
+                  (app (app indexEqual stop) expectedStop)))))))))
+  (def secondTokenCorrect (-> (tapp SExpList SExpSpan) Bool)
+    (lam (spans (tapp SExpList SExpSpan))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList SExpSpan) Bool) spans)
+          (lam (second SExpSpan)
+            (lam (remaining (tapp SExpList SExpSpan))
+              (app (app (app spanMatches second) indexTwo) indexThree))))
+        false)))
+  (def spansAreInSourceOrder Bool
+    (app
+      (app
+        (app (tapp (tapp caseSExpList SExpSpan) Bool)
+          (app scanSExpTokenSpans "a b"))
+        (lam (first SExpSpan)
+          (lam (rest (tapp SExpList SExpSpan))
+            (app
+              (app spanAnd
+                (app (app (app spanMatches first) indexZero) indexOne))
+              (app secondTokenCorrect rest)))))
+      false))
+
+  (main spansAreInSourceOrder))
