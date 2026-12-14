@@ -1,0 +1,34 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/sexp-lexer-lib.fw")
+
+  (def indexFive Index
+    (app indexSucc
+      (app indexSucc
+        (app indexSucc
+          (app indexSucc (app indexSucc indexZero))))))
+  (def indexSix Index (app indexSucc indexFive))
+  (def spanAnd (-> Bool (-> Bool Bool))
+    (lam (left Bool)
+      (lam (right Bool)
+        (app (app (tapp left Bool) right) false))))
+  (def expectedSpan (-> SExpSpan Bool)
+    (lam (span SExpSpan)
+      (app
+        (app (tapp caseSExpSpan Bool) span)
+        (lam (start Index)
+          (lam (stop Index)
+            (app
+              (app spanAnd (app (app indexEqual start) indexZero))
+              (app (app indexEqual stop) indexSix)))))))
+  (def oneEscapedStringHasExpectedByteSpan Bool
+    (app
+      (app
+        (app (tapp (tapp caseSExpList SExpSpan) Bool)
+          (app scanSExpTokenSpansReverse "\"a\\\"b\""))
+        (lam (head SExpSpan)
+          (lam (tail (tapp SExpList SExpSpan))
+            (app expectedSpan head))))
+      false))
+
+  (main oneEscapedStringHasExpectedByteSpan))
