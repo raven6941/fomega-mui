@@ -7,6 +7,39 @@ trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 
 python3 "$root/tests/test_cli_json.py" "$root/bootstrap"
 
+# S-expression constructors and their eliminator are ordinary object-language
+# definitions; the demo checks all three cases and rejects mismatched cases.
+"$root/bootstrap" --check "$root/examples/sexp-constructors.fw" \
+  >"$tmp/sexp-constructors-check.out"
+"$root/bootstrap" --json --run "$root/examples/sexp-constructors.fw" \
+  >"$tmp/sexp-constructors.json"
+python3 - "$tmp/sexp-constructors.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)["result"]
+expected = "(Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))"
+if result != expected:
+    raise SystemExit(f"S-expression constructor checks returned {result!r}")
+PY
+"$root/bootstrap" --check "$root/examples/sexp-file-composition.fw" \
+  >"$tmp/sexp-file-composition-check.out"
+"$root/bootstrap" --check "$root/examples/sexp-diagnostic-values.fw" \
+  >"$tmp/sexp-diagnostic-values-check.out"
+"$root/bootstrap" --json --run "$root/examples/sexp-diagnostic-values.fw" \
+  >"$tmp/sexp-diagnostic-values.json"
+python3 - "$tmp/sexp-diagnostic-values.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as stream:
+    result = json.load(stream)["result"]
+expected = "(Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))"
+if result != expected:
+    raise SystemExit(f"S-expression diagnostic checks returned {result!r}")
+PY
+
 # Native Boolean entrypoints are emitted as C and linked to machine code.
 "$root/bootstrap" --exe "$tmp/native-true" "$root/examples/if-true.fw" \
   >"$tmp/native-true-build.out"
