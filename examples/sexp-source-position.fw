@@ -36,7 +36,7 @@
               (app (app indexEqual line) sourceOne))
               (app (app indexEqual column) sourceSeven)))))))
   (def locatedUnexpectedOutcome SExpLocatedReaderOutcome
-    (app readSExpSourceLocatedOutcome "item\n )"))
+    (app readSExpSourceLocatedOutcome " \n )"))
   (def readerIsUnexpectedKind (-> ErrorKind Bool)
     (lam (kind ErrorKind)
       (app (app (app (app (app (app (app (app (tapp caseErrorKind Bool) kind)
@@ -64,7 +64,8 @@
   (def result Bool
     (app (app sourcePositionAnd
       (app isLineTwoColumnTwo
-        (app (app sourcePositionAtOffset "item\n )") sourceOffsetSix)))
+        (app (app sourcePositionAtOffset " \n )")
+          (app indexSucc (app indexSucc (app indexSucc indexZero))))))
       (app (app sourcePositionAnd locatedUnexpectedAtLineTwoColumnTwo)
         locatedUnexpectedCRAtLineOneColumnSeven)))
 

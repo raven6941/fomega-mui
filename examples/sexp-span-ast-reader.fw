@@ -1,5 +1,6 @@
 (module
   (import "../src/lib/sexp-span-reader-lib.fw")
+  (import "sexp-reader-corpus-lib.fw")
 
   (def readerAnd (-> Bool (-> Bool Bool))
     (lam (left Bool)
@@ -27,28 +28,27 @@
         true)))
 
   (def nestedState SExpBuildState
-    (app readSExpSource "(item)"))
+    (app readSExpSource sexpFixtureNested))
   (def quotedState SExpBuildState
-    (app readSExpSource "\"item\""))
+    (app readSExpSource sexpFixtureEscapedString))
   (def readerValidOutcome SExpReaderOutcome
-    (app readSExpSourceOutcome "(item)"))
+    (app readSExpSourceOutcome sexpFixtureItem))
   (def readerUnexpectedRightOutcome SExpReaderOutcome
-    (app readSExpSourceOutcome "item ) ("))
-  (def readerIndexFive Index
+    (app readSExpSourceOutcome sexpFixtureUnexpectedClose))
+  (def readerIndexThree Index
     (app indexSucc
       (app indexSucc
-        (app indexSucc
-          (app indexSucc (app indexSucc indexZero))))))
+        (app indexSucc indexZero))))
   (def readerUnclosedParenOutcome SExpReaderOutcome
-    (app readSExpSourceOutcome "(item"))
+    (app readSExpSourceOutcome sexpFixtureUnclosedList))
   (def readerInvalidEscapeOutcome SExpReaderOutcome
-    (app readSExpSourceOutcome "\"bad\\q\""))
+    (app readSExpSourceOutcome sexpFixtureInvalidEscape))
   (def readerUnterminatedStringOutcome SExpReaderOutcome
-    (app readSExpSourceOutcome "\"unfinished"))
+    (app readSExpSourceOutcome sexpFixtureUnterminatedString))
   (def readerNewlineInStringOutcome SExpReaderOutcome
-    (app readSExpSourceOutcome "\"first\nsecond\""))
+    (app readSExpSourceOutcome sexpFixtureNewlineString))
   (def readerCarriageReturnInStringOutcome SExpReaderOutcome
-    (app readSExpSourceOutcome "\"first\rsecond\""))
+    (app readSExpSourceOutcome sexpFixtureCarriageReturnString))
   (def readerIsUnexpectedKind (-> ErrorKind Bool)
     (lam (kind ErrorKind)
       (app (app (app (app (app (app (app (app (tapp caseErrorKind Bool) kind)
@@ -69,7 +69,7 @@
     (lam (kind ErrorKind)
       (app (app (app (app (app (app (app (app (tapp caseErrorKind Bool) kind)
         false) false) false) true) false) false) false)))
-  (def readerUnexpectedAtFive (-> SExpReaderOutcome Bool)
+  (def readerUnexpectedAtThree (-> SExpReaderOutcome Bool)
     (lam (outcome SExpReaderOutcome)
       (app
         (app (app (tapp caseSExpReaderOutcome Bool) outcome)
@@ -77,7 +77,7 @@
         (lam (kind ErrorKind)
           (lam (offset Index)
             (app (app readerAnd (app readerIsUnexpectedKind kind))
-              (app (app indexEqual offset) readerIndexFive)))))))
+              (app (app indexEqual offset) readerIndexThree)))))))
   (def readerUnclosedAtZero (-> SExpReaderOutcome Bool)
     (lam (outcome SExpReaderOutcome)
       (app
@@ -121,7 +121,7 @@
           (lam (forms (tapp SExpList SExp)) true))
         (lam (kind ErrorKind) (lam (offset Index) false)))))
   (def decodedNewlineState SExpStringDecodeState
-    (app decodeSExpStringToken "\"a\\nb\""))
+    (app decodeSExpStringToken sexpFixtureEscapedString))
   (def invalidEscapeState SExpStringDecodeState
     (app decodeSExpStringToken "\"bad\\q\""))
   (def allEscapesDecodeState SExpStringDecodeState
@@ -145,7 +145,7 @@
     (app (app readerAnd (app readerParsedStateValid nestedState))
       (app (app readerAnd (app readerParsedStateValid quotedState))
         (app (app readerAnd (app readerOutcomeSucceeded readerValidOutcome))
-          (app (app readerAnd (app readerUnexpectedAtFive readerUnexpectedRightOutcome))
+          (app (app readerAnd (app readerUnexpectedAtThree readerUnexpectedRightOutcome))
             (app (app readerAnd (app readerUnclosedAtZero readerUnclosedParenOutcome))
               (app (app readerAnd (app readerInvalidEscapeAtZero readerInvalidEscapeOutcome))
                 (app (app readerAnd (app readerUnterminatedAtZero readerUnterminatedStringOutcome))
