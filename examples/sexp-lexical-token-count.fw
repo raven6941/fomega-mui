@@ -7,6 +7,20 @@
       (app indexSucc
         (app indexSucc
           (app indexSucc (app indexSucc indexZero))))))
+  (def indexThree Index (app indexSucc (app indexSucc (app indexSucc indexZero))))
+  (def boolAnd (-> Bool (-> Bool Bool))
+    (lam (left Bool)
+      (lam (right Bool)
+        (app (app (tapp left Bool) right) false))))
   (def basicSourceTokenCount Index
     (app countSExpTokens " (alpha beta) gamma "))
-  (main (app (app indexEqual basicSourceTokenCount) indexFive)))
+  (def quotedTokenCount Index
+    (app countSExpTokens " (alpha \"two words )\") gamma "))
+  (def escapedQuoteTokenCount Index
+    (app countSExpTokens "alpha \"a\\\"b\" gamma"))
+  (main
+    (app
+      (app boolAnd (app (app indexEqual basicSourceTokenCount) indexFive))
+      (app
+        (app boolAnd (app (app indexEqual quotedTokenCount) indexFive))
+        (app (app indexEqual escapedQuoteTokenCount) indexThree)))))
