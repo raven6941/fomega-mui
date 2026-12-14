@@ -200,7 +200,10 @@ reader decides which spans to extract.
 iso-recursive `SExp` data type with atom, string, and list cases, plus typed
 constructors and eliminators. `examples/sexp-constructors.fw` exercises those
 cases entirely in Fωμi. This is the data model for the self-hosted reader; it
-does not parse source text yet. It uses its own `SExpList` representation so it
+does not parse source text yet. `sexpBytesOfString` converts a generic String
+to the reader's byte-list representation through the ordinary String
+eliminator; the native demo checks the atom payload length. It uses its own
+`SExpList` representation so it
 can be composed with the IO and file libraries despite their current separate
 Boolean definitions; `examples/sexp-file-composition.fw` keeps that integration
 check in CI. [`src/lib/sexp-diagnostic-lib.fw`](src/lib/sexp-diagnostic-lib.fw)

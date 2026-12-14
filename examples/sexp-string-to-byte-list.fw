@@ -1,0 +1,30 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/string-ops-lib.fw")
+  (import "../src/lib/sexp-reader-lib.fw")
+
+  (type SExpBytes * (tapp SExpList Byte))
+  (def sample SExp (app sexpAtom (app sexpBytesOfString "abc")))
+  (def byteThree Byte
+    (app byteSucc (app byteSucc (app byteSucc byteZero))))
+  (def lengthBytes (-> SExpBytes Byte)
+    (fix (-> SExpBytes Byte)
+      (lam (recur (-> SExpBytes Byte))
+        (lam (bytes SExpBytes)
+          (app
+            (app
+              (app (tapp (tapp caseSExpList Byte) Byte) bytes)
+              (lam (head Byte)
+                (lam (tail SExpBytes)
+                  (app byteSucc (app recur tail)))))
+            byteZero)))))
+  (def sampleIsAtomWithThreeBytes Bool
+    (app
+      (app
+        (app
+          (app (tapp caseSExp Bool) sample)
+          (lam (bytes SExpBytes)
+            (app (app byteEqual (app lengthBytes bytes)) byteThree)))
+        (lam (bytes SExpBytes) false))
+      (lam (forms (tapp SExpList SExp)) false)))
+  (main sampleIsAtomWithThreeBytes))
