@@ -40,6 +40,98 @@ type loaded = {
   source_origins : Source_origin.t;
 }
 
+let close_definitions ?origin_map definitions =
+  List.fold_left (fun closed definition ->
+    let value = List.fold_left (fun term prior ->
+      Calculus.subst_term ?origin_map prior.name prior.value term)
+        definition.value closed in
+    closed @ [{ definition with value }]) [] definitions
+
+let bind_definitions definitions term =
+  let by_name = List.map (fun definition -> definition.name, definition) definitions in
+  let rec reachable seen = function
+    | [] -> seen
+    | name :: pending when List.mem name seen -> reachable seen pending
+    | name :: pending ->
+        (match List.assoc_opt name by_name with
+         | None -> reachable seen pending
+         | Some definition ->
+             reachable (seen @ [name])
+               (Calculus.free_term_vars definition.value @ pending))
+  in
+  let needed = reachable [] (Calculus.free_term_vars term) in
+  let definitions = List.filter (fun definition -> List.mem definition.name needed)
+      definitions in
+  let term_names = ref [] and type_names = ref [] in
+  let rec collect_ty = function
+    | TVar name -> type_names := name :: !type_names
+    | Arrow (domain, codomain) -> collect_ty domain; collect_ty codomain
+    | Forall (name, _, body) | TLam (name, _, body) ->
+        type_names := name :: !type_names; collect_ty body
+    | TApp (function_ty, argument) -> collect_ty function_ty; collect_ty argument
+    | TMu (family, index) -> collect_ty family; collect_ty index
+    | Typecase (array, output, inside, recursive, target) ->
+        List.iter collect_ty [array; output; inside; recursive; target]
+    | TMuOp | TTypecase -> ()
+  in
+  let rec collect_term = function
+    | Var name -> term_names := name :: !term_names
+    | Lam (name, ty, body) -> term_names := name :: !term_names; collect_ty ty; collect_term body
+    | App (function_term, argument) -> collect_term function_term; collect_term argument
+    | TyLam (name, _, body) -> type_names := name :: !type_names; collect_term body
+    | TyApp (function_term, argument) -> collect_term function_term; collect_ty argument
+    | Fold (family, index, body) | Unfold (family, index, body) ->
+        collect_ty family; collect_ty index; collect_term body
+  in
+  List.iter (fun definition -> collect_ty definition.ty; collect_term definition.value)
+    definitions;
+  collect_term term;
+  let fresh used prefix =
+    let rec choose index =
+      let candidate = Printf.sprintf "__fomega_%s_%d" prefix index in
+      if List.mem candidate !used then choose (index + 1)
+      else (used := candidate :: !used; candidate)
+    in choose 0
+  in
+  let thunks = List.map (fun definition ->
+    let thunk_name = fresh term_names ("module_thunk_" ^ definition.name) in
+    let type_name = fresh type_names "module_thunk_type" in
+    let argument_name = fresh term_names "module_thunk_argument" in
+    (definition, thunk_name, type_name, argument_name)) definitions in
+  let thunk_types = List.map (fun (definition, thunk_name, type_name, _) ->
+    definition.name, (thunk_name,
+      Forall (type_name, Star, Arrow (TVar type_name, definition.ty)))) thunks in
+  (* Generated identity terms use fresh binders so the applications remain
+     capture-avoiding even when source names are unusual. *)
+  let force name = match List.assoc_opt name thunk_types with
+    | None -> Var name
+    | Some (thunk_name, _) ->
+        let value_type = (List.assoc name by_name).ty in
+        let identity = fresh term_names "module_thunk_identity_value" in
+        App (TyApp (Var thunk_name, Arrow (value_type, value_type)),
+          Lam (identity, value_type, Var identity))
+  in
+  let rewrite term =
+    let rec go bound = function
+      | Var name when List.mem name bound -> Var name
+      | Var name -> force name
+      | Lam (name, ty, body) -> Lam (name, ty, go (name :: bound) body)
+      | App (function_term, argument) -> App (go bound function_term, go bound argument)
+      | TyLam (name, kind, body) -> TyLam (name, kind, go bound body)
+      | TyApp (function_term, ty) -> TyApp (go bound function_term, ty)
+      | Fold (family, index, body) -> Fold (family, index, go bound body)
+      | Unfold (family, index, body) -> Unfold (family, index, go bound body)
+    in go [] term
+  in
+  let body = rewrite term in
+  let result = List.fold_right (fun (definition, thunk_name, type_name, argument_name) body ->
+    let value = rewrite definition.value in
+    let thunk_type = Forall (type_name, Star, Arrow (TVar type_name, definition.ty)) in
+    let thunk_value = TyLam (type_name, Star,
+      Lam (argument_name, TVar type_name, value)) in
+    App (Lam (thunk_name, thunk_type, body), thunk_value)) thunks body in
+  result
+
 exception Module_error of string
 
 let fail path message = raise (Module_error (path ^ ": " ^ message))
@@ -747,7 +839,10 @@ let rec load_internal stack path source_origins expansion_session =
       !object_syntax_definitions
   in
   let context = ref [] in
-  let runtime_values = ref [] in
+  let closed_runtime_values () =
+    close_definitions ~origin_map:source_origins !definitions
+    |> List.map (fun definition -> definition.name, definition.value)
+  in
   let main = ref None in
   let main_syntax = ref None in
   let main_origin = ref None in
@@ -800,28 +895,8 @@ let rec load_internal stack path source_origins expansion_session =
                ": declaration " ^ definition.name ^ ": " ^ message))
          | Calculus.Error message ->
              fail path ("declaration " ^ definition.name ^ ": " ^ message));
-        let expanded_value = if already_closed then definition.value
-          else List.fold_left
-            (fun term (name, value) -> Calculus.subst_term
-              ~origin_map:source_origins name value term)
-            definition.value !runtime_values in
-        let runtime_names = List.map (fun symbol -> symbol.runtime_name) !runtime_symbols in
-        let free_vars = Calculus.free_term_vars expanded_value in
-        if not (List.for_all (fun name -> List.mem name runtime_names) free_vars) then
-          fail path ("module substitution left free term variables in " ^ definition.name);
-        let runtime_context = List.map (fun symbol -> symbol.runtime_name, symbol.runtime_type)
-            !runtime_symbols in
-        (try Calculus.check ~meter:(Surface_expansion.calculus_meter expansion_session) ~origin_map:source_origins [] runtime_context expanded_value definition.ty with
-         | Calculus.Located_error (origin, message) ->
-             raise (Module_error (Source_origin.string_of_origin origin ^
-               ": module substitution changed the type of " ^ definition.name ^
-               ": " ^ message))
-         | Calculus.Error message ->
-             fail path ("module substitution changed the type of " ^ definition.name ^ ": " ^ message));
-        let expanded = { definition with value = expanded_value } in
-        definitions := !definitions @ [expanded];
-        context := (definition.name, definition.ty) :: !context;
-        runtime_values := !runtime_values @ [definition.name, expanded_value]
+        definitions := !definitions @ [definition];
+        context := (definition.name, definition.ty) :: !context
   in
   let add_runtime_symbol ?(deduplicate_import = false) (symbol : runtime_symbol) =
     match List.find_opt (fun existing -> existing.runtime_name = symbol.runtime_name)
@@ -1358,11 +1433,6 @@ let rec load_internal stack path source_origins expansion_session =
         in
         let expression = lower_runtime_string_literals expression in
         let expression = expand_surface_term_types !type_definitions expression in
-        let expression = List.fold_left
-            (fun expression (term_name, value) ->
-              substitute_surface_term ~source_origins ~session:expansion_session
-                ~source:path term_name value expression)
-            expression !runtime_values in
         let rec needs_typed_surface_representation = function
           | EList (EAtom ("let" | "if" | "when") :: _) -> true
           | EList forms -> List.exists needs_typed_surface_representation forms
@@ -1370,8 +1440,15 @@ let rec load_internal stack path source_origins expansion_session =
         in
         let representation = needs_typed_surface_representation expression ||
           Surface_expansion.contains_surface_extension expansion_session expression in
+        let expression = if representation then
+            List.fold_left (fun expression definition ->
+              substitute_surface_term ~source_origins ~session:expansion_session
+                ~source:path definition.name definition.value expression)
+              expression (close_definitions ~origin_map:source_origins !definitions)
+          else expression in
         let expression = Parser.resolve_lexical_ids ~origin_map:source_origins
             ~binding_forms:(lexical_binding_forms ())
+            ~global_terms:(List.map fst !context)
             ~charge_node:(fun () -> Surface_expansion.charge_lexical_resolution_node
               expansion_session ~source:path) expression in
         let label = match !current_form_span with
@@ -1417,7 +1494,7 @@ let rec load_internal stack path source_origins expansion_session =
              syntax_definitions := !syntax_definitions @
                [{ syntax_name = name; syntax_pattern = pattern;
                   syntax_template = template;
-                  syntax_term_environment = !runtime_values;
+                  syntax_term_environment = closed_runtime_values ();
                   syntax_type_environment = !type_definitions;
                   syntax_source_path = path;
                   syntax_source_span = Option.value !current_form_span ~default:located.Parser.span;
@@ -1446,7 +1523,8 @@ let rec load_internal stack path source_origins expansion_session =
         if List.mem name ["let"; "if"; "when"] then
           fail path ("object syntax cannot replace reserved form " ^ name);
         let handler = match List.find_opt (fun definition ->
-            definition.name = handler_name) !definitions with
+            definition.name = handler_name)
+            (close_definitions ~origin_map:source_origins !definitions) with
           | Some definition -> definition
           | None -> fail path ("unknown object syntax handler " ^ handler_name)
         in
@@ -1560,7 +1638,8 @@ let rec load_internal stack path source_origins expansion_session =
            fail path ("object syntax result type is not of kind *")
          with Calculus.Error message -> fail path message);
         let handler = match List.find_opt (fun definition ->
-            definition.name = handler_name) !definitions with
+            definition.name = handler_name)
+            (close_definitions ~origin_map:source_origins !definitions) with
           | Some definition -> definition
           | None -> fail path ("unknown object syntax handler " ^ handler_name)
         in
@@ -1616,13 +1695,9 @@ let rec load_internal stack path source_origins expansion_session =
         in
         main_expansion_traces := expansion_traces;
         let expression = lower_runtime_string_literals expression in
-        let expression = List.fold_left
-            (fun expression (name, value) ->
-              substitute_surface_term ~source_origins ~session:expansion_session
-                ~source:path name value expression)
-            expression !runtime_values in
         let expression = Parser.resolve_lexical_ids ~origin_map:source_origins
             ~binding_forms:(lexical_binding_forms ())
+            ~global_terms:(List.map fst !context)
             ~charge_node:(fun () -> Surface_expansion.charge_lexical_resolution_node
               expansion_session ~source:path) expression in
         main_syntax := Some expression;
@@ -1631,10 +1706,6 @@ let rec load_internal stack path source_origins expansion_session =
          | None -> ()
          | Some term ->
              let term = expand_term_types ~source_origins !type_definitions term in
-             let term = List.fold_left
-                 (fun term (name, value) -> Calculus.subst_term
-                   ~origin_map:source_origins name value term)
-                 term !runtime_values in
              main := Some term);
         saw_main := true
     | EList (EAtom "data" :: EAtom name :: EList parameters :: constructors) ->
@@ -1692,8 +1763,10 @@ let load_file ?session path =
   | Some main ->
       (try
          Surface_expansion.set_resource_source expansion_session path;
-         let runtime_context = List.map (fun symbol ->
-           symbol.runtime_name, symbol.runtime_type) loaded.runtime_symbols in
+         let runtime_context = List.map (fun definition ->
+           definition.name, definition.ty) loaded.definitions @
+           List.map (fun symbol -> symbol.runtime_name, symbol.runtime_type)
+             loaded.runtime_symbols in
          let ty = Calculus.type_of ~meter:(Surface_expansion.calculus_meter expansion_session)
              ~origin_map:source_origins [] runtime_context main in
          loaded, Some ty

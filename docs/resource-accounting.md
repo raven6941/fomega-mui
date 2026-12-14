@@ -50,9 +50,11 @@ resource guarantee.
 
 ## Bounded surface substitution
 
-`--substitution-fuel N` defaults to 1,000,000 node visits. Module definition
-expansion, syntax-template substitution, object-syntax reference preparation,
-and module `main` share this counter. Each input surface node visited is charged;
+`--substitution-fuel N` defaults to 1,000,000 node visits. Contextual module
+definition expansion, syntax-template substitution, object-syntax reference
+preparation, and module `main` share this counter. Core-only module mains use
+shared call-by-name definition references and do not expand definitions at each
+use. Each input surface node visited by a substitution is charged;
 when a term definition is inserted, each core term node copied to surface form
 is charged as well. Exhaustion uses `E_SUBSTITUTION_LIMIT` and reports the
 source path, phase, attempted count, and limit. Successful JSON check/run/core

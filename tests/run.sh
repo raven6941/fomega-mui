@@ -76,6 +76,18 @@ PY
   "$root/examples/sexp-ast-builder.fw" \
   >"$tmp/sexp-ast-builder-build.out"
 "$tmp/sexp-ast-builder"
+"$root/bootstrap" --check "$root/examples/module-definition-sharing-repro.fw" \
+  >"$tmp/module-definition-sharing-check.out"
+"$root/bootstrap" --fuel 100000000 --exe "$tmp/module-definition-sharing" \
+  "$root/examples/module-definition-sharing-repro.fw" \
+  >"$tmp/module-definition-sharing-build.out"
+"$tmp/module-definition-sharing"
+"$root/bootstrap" --check "$root/examples/sexp-span-ast-reader.fw" \
+  >"$tmp/sexp-span-ast-reader-check.out"
+"$root/bootstrap" --fuel 100000000 --exe "$tmp/sexp-span-ast-reader" \
+  "$root/examples/sexp-span-ast-reader.fw" \
+  >"$tmp/sexp-span-ast-reader-build.out"
+"$tmp/sexp-span-ast-reader"
 
 # Native Boolean entrypoints are emitted as C and linked to machine code.
 "$root/bootstrap" --exe "$tmp/native-true" "$root/examples/if-true.fw" \
