@@ -33,7 +33,7 @@
   (def readerValidOutcome SExpReaderOutcome
     (app readSExpSourceOutcome "(item)"))
   (def readerUnexpectedRightOutcome SExpReaderOutcome
-    (app readSExpSourceOutcome "item )"))
+    (app readSExpSourceOutcome "item ) ("))
   (def readerIndexFive Index
     (app indexSucc
       (app indexSucc
