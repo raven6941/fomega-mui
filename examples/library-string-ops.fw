@@ -1,0 +1,66 @@
+(module
+  (import "../src/lib/io-lib.fw")
+  (import "../src/lib/string-ops-lib.fw")
+  (import "builtin:runtime/v1")
+
+  (def one Byte (app byteSucc byteZero))
+  (def two Byte (app byteSucc one))
+  (def three Byte (app byteSucc two))
+  (def five Byte (app (app byteAdd two) three))
+
+  (def addCheck StringBool
+    (app (app byteEqual (app (app byteAdd two) three)) five))
+  (def predCheck StringBool
+    (app (app byteEqual (app bytePred three)) two))
+  (def saturatingSubtractCheck StringBool
+    (app (app byteEqual (app (app byteSubtract two) three)) byteZero))
+  (def lessThanCheck StringBool
+    (app (app byteLessThan two) three))
+  (def emptyLengthCheck StringBool
+    (app (app byteEqual (app stringLength emptyString)) byteZero))
+  (def utf8LengthCheck StringBool
+    (app (app byteEqual (app stringLength "é")) two))
+  (def emptyPrefixCheck StringBool
+    (app (app stringPrefix emptyString) "abc"))
+  (def prefixCheck StringBool
+    (app (app stringPrefix "a") "abc"))
+  (def nonPrefixCheck StringBool
+    (app stringNot (app (app stringPrefix "b") "abc")))
+  (def equalStringCheck StringBool
+    (app (app stringEqual "a") "a"))
+  (def unequalStringCheck StringBool
+    (app stringNot (app (app stringEqual "a") "b")))
+  (def lengthCheck StringBool
+    (app (app byteEqual (app stringLength "abc")) three))
+  (def reverseCheck StringBool
+    (app (app stringPrefix "c") (app stringReverse "abc")))
+  (def takeCheck StringBool
+    (app (app stringPrefix "a") (app (app stringTake one) "abc")))
+  (def dropCheck StringBool
+    (app (app stringPrefix "c") (app (app stringDrop two) "abcd")))
+  (def takePastEndCheck StringBool
+    (app (app byteEqual
+      (app stringLength (app (app stringTake two) "a"))) one))
+  (def dropPastEndCheck StringBool
+    (app (app byteEqual
+      (app stringLength (app (app stringDrop two) "a"))) byteZero))
+
+  (def checks Bool
+    (app (app stringAnd addCheck)
+      (app (app stringAnd predCheck)
+        (app (app stringAnd saturatingSubtractCheck)
+          (app (app stringAnd lessThanCheck)
+            (app (app stringAnd emptyLengthCheck)
+              (app (app stringAnd utf8LengthCheck)
+                (app (app stringAnd emptyPrefixCheck)
+                  (app (app stringAnd prefixCheck)
+                    (app (app stringAnd nonPrefixCheck)
+                      (app (app stringAnd equalStringCheck)
+                        (app (app stringAnd unequalStringCheck)
+                          (app (app stringAnd lengthCheck)
+                            (app (app stringAnd reverseCheck)
+                              (app (app stringAnd takeCheck)
+                                (app (app stringAnd dropCheck)
+                                  (app (app stringAnd takePastEndCheck)
+                                    dropPastEndCheck)))))))))))))))))
+  (main checks))

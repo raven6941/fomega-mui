@@ -213,6 +213,15 @@ checks read replay, file copying, read/write errors, invalid UTF-8, and the
 1 MiB limit. Line input, binary files, and path manipulation remain future
 library work.
 
+Issue #155 adds pure byte and string helpers plus a call-by-value-safe Church
+sequence API. The sequence is separate from iso-recursive `List`: the current
+`List` fold uses derived `fix`, and native traversals exhaust the bounded stack
+even on short examples. This recursion limitation is tracked in #156. The
+string prefix/equality implementations also revisit suffixes and are currently
+only practical for small inputs; the self-hosted lexer needs a single-pass
+strategy or a more efficient object-language representation before it can
+process ordinary source files comfortably.
+
 Issue #151 adds `args-lib.fw` and `builtin:args/v1`. Its deferred
 `getArgs : IO (Result Error Args)` action excludes argv[0] and returns a
 library-defined Church list of UTF-8 strings. The runtime rejects invalid

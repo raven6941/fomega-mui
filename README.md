@@ -151,6 +151,19 @@ UTF-8 bytes, including embedded NUL, and also accepts ordinary Church-list
 values. `src/lib/console-lib.fw` defines
 `writeLine` as an ordinary library composition. Constructing either action is
 pure; an `IO Unit` entrypoint executes it, and replay repeats its output.
+[`src/lib/string-ops-lib.fw`](src/lib/string-ops-lib.fw) adds pure object-language
+byte arithmetic/comparison and string length, equality, prefix, reverse, take,
+and drop operations. Church naturals make arithmetic proportional to the
+numeric value. Reverse copies suffixes with repeated appends; prefix checks
+revisit suffixes, and equality performs two prefix checks. These costs grow
+quickly with string length, so the definitions are correctness-first library
+operations for small values, not a fast scanner for large source files.
+[`src/lib/list-lib.fw`](src/lib/list-lib.fw) imports and re-exports the
+Church-encoded sequence in [`src/lib/seq-lib.fw`](src/lib/seq-lib.fw), with
+`seqNil`, `seqCons`, `seqAppend`, `seqReverse`, `seqFirst`, `seqLast`, and
+`seqIsEmpty`. It sits alongside the existing iso-recursive `List A`; `Seq`
+operations use folds and avoid the native backend's current call-by-value
+`fix` limitation. `seqReverse` copies tails with append and is quadratic.
 Runtime primitives require native execution; `--run` and `--emit-core` reject
 modules that use them. For text files, import `file-lib.fw`, which provides
 `readFile : String -> IO (Result Error String)` and
