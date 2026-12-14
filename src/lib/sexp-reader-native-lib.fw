@@ -1,0 +1,13 @@
+(module
+  (import "sexp-reader-lib.fw")
+  (import "text-lib.fw")
+
+  (def sexpBytesOfSpan
+    (-> String (-> Index (-> Index (tapp SExpList Byte))))
+    (lam (source String)
+      (lam (start Index)
+        (lam (stop Index)
+          (app sexpBytesOfString
+            (app (app (app sliceString source) start) stop))))))
+
+  (main emptyString))

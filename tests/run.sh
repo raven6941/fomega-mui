@@ -50,6 +50,10 @@ PY
   "$root/examples/sexp-string-to-byte-list.fw" \
   >"$tmp/sexp-string-to-byte-list-build.out"
 "$tmp/sexp-string-to-byte-list"
+"$root/bootstrap" --exe "$tmp/sexp-span-to-byte-list" \
+  "$root/examples/sexp-span-to-byte-list.fw" \
+  >"$tmp/sexp-span-to-byte-list-build.out"
+"$tmp/sexp-span-to-byte-list"
 
 # Native Boolean entrypoints are emitted as C and linked to machine code.
 "$root/bootstrap" --exe "$tmp/native-true" "$root/examples/if-true.fw" \
