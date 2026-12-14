@@ -2,11 +2,14 @@
   (import "../src/lib/console-lib.fw")
   (import "../src/lib/sexp-lexer-lib.fw")
 
-  (def indexFive Index
+  (def indexSix Index
     (app indexSucc
       (app indexSucc
         (app indexSucc
-          (app indexSucc (app indexSucc indexZero))))))
-  (def basicSourceTokenCount Index
-    (app countSExpTokens " (alpha beta) gamma "))
-  (main (app (app indexEqual basicSourceTokenCount) indexFive)))
+          (app indexSucc
+            (app indexSucc (app indexSucc indexZero)))))))
+  (def combinedSourceTokenCount Index
+    (app countSExpTokens "(alpha \"two words )\" beta \"a\\\"b\")"))
+
+  (main
+    (app (app indexEqual combinedSourceTokenCount) indexSix)))
