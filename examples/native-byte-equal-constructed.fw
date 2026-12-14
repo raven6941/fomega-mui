@@ -1,0 +1,20 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/bytes-lib.fw")
+  (import "../src/lib/string-ops-lib.fw")
+
+  (def lastByte (-> String Byte)
+    (lam (source String)
+      (app
+        (app (app (tapp foldBytesLeft Byte) source)
+          (lam (ignored Byte) (lam (byte Byte) byte)))
+        byteZero)))
+
+  (def churchOne Byte (app byteSucc byteZero))
+
+  (main
+    (app writeBool
+      (app (app byteEqualNative
+        (app lastByte (app singletonString churchOne)))
+        churchOne)))
+)

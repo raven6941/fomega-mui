@@ -165,6 +165,18 @@ numeric value. Reverse copies suffixes with repeated appends; prefix checks
 revisit suffixes, and equality performs two prefix checks. These costs grow
 quickly with string length, so the definitions are correctness-first library
 operations for small values, not a fast scanner for large source files.
+[`src/lib/bytes-lib.fw`](src/lib/bytes-lib.fw) exposes the typed native
+`foldBytesLeft : forall State. String -> (State -> Byte -> State) -> State -> State`
+and `byteEqualNative : Byte -> Byte -> Bool` from `builtin:bytes/v1`. The fold
+visits UTF-8 bytes in order with a native loop and bounded per-byte call depth,
+so an ordinary object-language state transition can scan source text without
+building a recursive call chain. The runtime checks the text encoding and 1
+MiB limit, and charges fuel for each byte. It also accepts strings built with
+the Church library constructors. `byteEqualNative` compares bounded byte
+values directly; the pure `byteEqual` remains available for compile-time and
+interpreted object-language use. The fold itself is pure: an IO action stored
+in its state remains deferred until the program runs that action.
+Native runtime primitives are available to `--exe`, not `--run`.
 [`src/lib/list-lib.fw`](src/lib/list-lib.fw) imports and re-exports the
 Church-encoded sequence in [`src/lib/seq-lib.fw`](src/lib/seq-lib.fw), with
 `seqNil`, `seqCons`, `seqAppend`, `seqReverse`, `seqFirst`, `seqLast`, and

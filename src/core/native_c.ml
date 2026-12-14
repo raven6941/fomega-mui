@@ -346,6 +346,17 @@ static Value *true_type_code(Env *environment, Value *argument) {
   (void)argument; return make_closure(true_yes_code, environment, 0);
 }
 static Value *make_true(void) { return make_closure(true_type_code, NULL, 1); }
+static Value *false_no_code(Env *environment, Value *argument) {
+  (void)environment; return argument;
+}
+static Value *false_yes_code(Env *environment, Value *argument) {
+  return make_closure(false_no_code, env_cons(argument, environment), 0);
+}
+static Value *false_type_code(Env *environment, Value *argument) {
+  (void)argument; return make_closure(false_yes_code, environment, 0);
+}
+static Value *make_false(void) { return make_closure(false_type_code, NULL, 1); }
+static Value *make_boolean(int value) { return value ? make_true() : make_false(); }
 static Value *exit_continuation_code(Env *environment, Value *argument) {
   (void)environment; (void)argument; return make_true();
 }
@@ -883,6 +894,53 @@ static Value *runtime_write_file_code(Env *environment, Value *path) {
 static Value *runtime_write_file(void) {
   return make_closure(runtime_write_file_code, NULL, 0);
 }
+static Value *runtime_bytes_fold_state_code(Env *environment, Value *initial) {
+  Value *step = env_at(environment, 0);
+  Value *string = env_at(environment, 1);
+  size_t byte_count = 0;
+  int too_large = 0;
+  unsigned char *bytes = collect_string_bytes(string, &byte_count, &too_large);
+  if (too_large) fail("String value exceeds 1 MiB limit");
+  if (!valid_utf8_bytes(bytes, byte_count))
+    fail("String contains invalid UTF-8");
+  Value *state = initial;
+  for (size_t index = 0; index < byte_count; ++index) {
+    tick();
+    Value *after_state = apply(step, state, 0);
+    state = apply(after_state, make_church_natural((int)bytes[index]), 0);
+  }
+  free(bytes);
+  return state;
+}
+static Value *runtime_bytes_fold_step_code(Env *environment, Value *step) {
+  Value *string = env_at(environment, 0);
+  return make_closure(runtime_bytes_fold_state_code,
+    env_cons(step, env_cons(string, NULL)), 0);
+}
+static Value *runtime_bytes_fold_string_code(Env *environment, Value *string) {
+  (void)environment;
+  return make_closure(runtime_bytes_fold_step_code, env_cons(string, NULL), 0);
+}
+static Value *runtime_bytes_fold_type_code(Env *environment, Value *state_type) {
+  (void)environment; (void)state_type;
+  return make_closure(runtime_bytes_fold_string_code, NULL, 0);
+}
+static Value *runtime_fold_bytes_left(void) {
+  return make_closure(runtime_bytes_fold_type_code, NULL, 1);
+}
+static Value *runtime_byte_equal_second_code(Env *environment, Value *right) {
+  int left_value = decode_byte(env_at(environment, 0));
+  int right_value = decode_byte(right);
+  return make_boolean(left_value == right_value);
+}
+static Value *runtime_byte_equal_first_code(Env *environment, Value *left) {
+  (void)environment;
+  return make_closure(runtime_byte_equal_second_code,
+    env_cons(left, NULL), 0);
+}
+static Value *runtime_byte_equal_native(void) {
+  return make_closure(runtime_byte_equal_first_code, NULL, 0);
+}
 |} fuel
 
 let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
@@ -920,6 +978,10 @@ let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
                        Printf.sprintf "  Value *%s = runtime_get_args();\n" value
                    | Some "process.direct/v1" ->
                        Printf.sprintf "  Value *%s = runtime_run_process();\n" value
+                   | Some "bytes.string-fold-left/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_fold_bytes_left();\n" value
+                   | Some "bytes.byte-equal/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_byte_equal_native();\n" value
                    | Some symbol -> raise (Unsupported ("unknown runtime symbol " ^ symbol))
                    | None -> raise (Unsupported ("free variable " ^ name))))), value
     | App (function_term, argument_term) ->

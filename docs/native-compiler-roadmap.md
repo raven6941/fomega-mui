@@ -224,7 +224,12 @@ even on short examples. This recursion limitation is tracked in #156. The
 string prefix/equality implementations also revisit suffixes and are currently
 only practical for small inputs; the self-hosted lexer needs a single-pass
 strategy or a more efficient object-language representation before it can
-process ordinary source files comfortably.
+process ordinary source files comfortably. Issue #159 adds
+`src/lib/bytes-lib.fw`, exposing the generic typed `foldBytesLeft` operation
+from `builtin:bytes/v1`; it scans valid UTF-8 strings in source order with
+bounded per-byte stack depth and also provides native byte equality. This is a
+reusable text-iteration capability, not a parser primitive. Issue #160 uses it
+as the starting point for an object-language source reader.
 
 Issue #151 adds `args-lib.fw` and `builtin:args/v1`. Its deferred
 `getArgs : IO (Result Error Args)` action excludes argv[0] and returns a

@@ -163,6 +163,62 @@ if [ "$native_string_nonempty_status" -ne 1 ]; then
   echo "nonempty Church String probe exited $native_string_nonempty_status instead of 1" >&2
   exit 1
 fi
+"$root/bootstrap" --exe "$tmp/native-string-fold-left" \
+  "$root/examples/native-string-fold-left.fw" \
+  >"$tmp/native-string-fold-left-build.out"
+"$tmp/native-string-fold-left" >"$tmp/native-string-fold-left.out"
+printf 'aébc\n\n' >"$tmp/native-string-fold-left-expected.out"
+cmp "$tmp/native-string-fold-left-expected.out" \
+  "$tmp/native-string-fold-left.out"
+if "$root/bootstrap" --run "$root/examples/native-string-fold-left.fw" \
+    >"$tmp/native-string-fold-left-run.out" \
+    2>"$tmp/native-string-fold-left-run.err"; then
+  echo 'interpreted mode unexpectedly executed the native byte fold' >&2
+  exit 1
+fi
+grep -Fq 'runtime primitives require native execution' \
+  "$tmp/native-string-fold-left-run.err"
+"$root/bootstrap" --exe "$tmp/native-string-fold-left-last-byte" \
+  "$root/examples/native-string-fold-left-last-byte.fw" \
+  >"$tmp/native-string-fold-left-last-byte-build.out"
+"$tmp/native-string-fold-left-last-byte" \
+  >"$tmp/native-string-fold-left-last-byte.out"
+grep -Fxq true "$tmp/native-string-fold-left-last-byte.out"
+"$root/bootstrap" --exe "$tmp/native-byte-equal-constructed" \
+  "$root/examples/native-byte-equal-constructed.fw" \
+  >"$tmp/native-byte-equal-constructed-build.out"
+"$tmp/native-byte-equal-constructed" \
+  >"$tmp/native-byte-equal-constructed.out"
+grep -Fxq true "$tmp/native-byte-equal-constructed.out"
+"$root/bootstrap" --exe "$tmp/native-byte-equal-false" \
+  "$root/examples/native-byte-equal-false.fw" \
+  >"$tmp/native-byte-equal-false-build.out"
+"$tmp/native-byte-equal-false" >"$tmp/native-byte-equal-false.out"
+grep -Fxq false "$tmp/native-byte-equal-false.out"
+"$root/bootstrap" --fuel 20 --exe "$tmp/native-string-fold-left-fuel" \
+  "$root/examples/native-string-fold-left-last-byte.fw" \
+  >"$tmp/native-string-fold-left-fuel-build.out"
+if "$tmp/native-string-fold-left-fuel" \
+    >"$tmp/native-string-fold-left-fuel.out" \
+    2>"$tmp/native-string-fold-left-fuel.err"; then
+  echo 'large byte fold unexpectedly ignored its runtime fuel limit' >&2
+  exit 1
+fi
+grep -Fq 'runtime error: evaluation fuel exhausted' \
+  "$tmp/native-string-fold-left-fuel.err"
+if "$root/bootstrap" --check "$root/examples/bad-bytes-runtime-order.fw" \
+    >"$tmp/bytes-runtime-order.out" 2>"$tmp/bytes-runtime-order.err"; then
+  echo 'byte iteration runtime import unexpectedly skipped its ABI prerequisite' >&2
+  exit 1
+fi
+grep -Fq 'builtin:bytes/v1 requires `builtin:runtime/v1` to be imported first' \
+  "$tmp/bytes-runtime-order.err"
+if "$root/bootstrap" --check "$root/examples/bad-native-fold-byte-type.fw" \
+    >"$tmp/bytes-fold-type.out" 2>"$tmp/bytes-fold-type.err"; then
+  echo 'byte fold accepted a callback with the wrong byte type' >&2
+  exit 1
+fi
+grep -Fq 'function argument type mismatch' "$tmp/bytes-fold-type.err"
 
 # Pure library operations exercise Church bytes, strings, and the
 # call-by-value-safe Church sequence without runtime-specific list operations.

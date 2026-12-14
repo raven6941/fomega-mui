@@ -1,0 +1,22 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/bytes-lib.fw")
+
+  (def appendByte (-> String (-> Byte String))
+    (lam (prefix String)
+      (lam (byte Byte)
+        (app (app appendString prefix) (app singletonString byte)))))
+
+  (def reconstruct (-> String String)
+    (lam (source String)
+      (app
+        (app (app (tapp foldBytesLeft String) source) appendByte)
+        emptyString)))
+
+  (main
+    (app
+      (app (tapp (tapp bind Unit) Unit)
+        (app writeLine
+          (app reconstruct (app (app appendString "aé") "bc"))))
+      (lam (ignored Unit)
+        (app writeLine (app reconstruct emptyString))))))

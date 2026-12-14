@@ -1,0 +1,7 @@
+(module
+  (import "io-lib.fw")
+  (import "string-lib.fw")
+  (import "builtin:runtime/v1")
+  (import "builtin:bytes/v1")
+
+  (main emptyString))
