@@ -2,6 +2,7 @@
   (import "sexp-builder-lib.fw")
   (import "sexp-lexer-lib.fw")
   (import "sexp-string-decoder-lib.fw")
+  (import "sexp-diagnostic-lib.fw")
 
   (def spanReaderBoolFromStringBool (-> StringBool Bool)
     (lam (value StringBool)
@@ -11,6 +12,177 @@
       (lam (actual String)
         (app spanReaderBoolFromStringBool
           (app (app stringEqual actual) expected)))))
+
+  (type SExpReaderState *
+    (forall (R *)
+      (-> (-> SExpBuildState
+        (-> (tapp SExpList Index)
+          (-> Bool (-> ErrorKind (-> Index R))))) R)))
+  (def makeSExpReaderState
+    (-> SExpBuildState
+      (-> (tapp SExpList Index)
+        (-> Bool (-> ErrorKind (-> Index SExpReaderState)))))
+    (lam (build SExpBuildState)
+      (lam (opens (tapp SExpList Index))
+        (lam (hasError Bool)
+          (lam (kind ErrorKind)
+            (lam (offset Index)
+              (tlam (R *)
+                (lam (select
+                  (-> SExpBuildState
+                    (-> (tapp SExpList Index)
+                      (-> Bool (-> ErrorKind (-> Index R))))))
+                  (app (app (app (app (app select build) opens) hasError) kind) offset)))))))))
+  (def typedReaderBuild (-> SExpReaderState SExpBuildState)
+    (lam (state SExpReaderState)
+      (app (tapp state SExpBuildState)
+        (lam (build SExpBuildState)
+          (lam (opens (tapp SExpList Index))
+            (lam (hasError Bool)
+              (lam (kind ErrorKind) (lam (offset Index) build))))))))
+  (def typedReaderOpens (-> SExpReaderState (tapp SExpList Index))
+    (lam (state SExpReaderState)
+      (app (tapp state (tapp SExpList Index))
+        (lam (build SExpBuildState)
+          (lam (opens (tapp SExpList Index))
+            (lam (hasError Bool)
+              (lam (kind ErrorKind) (lam (offset Index) opens))))))))
+  (def typedReaderHasError (-> SExpReaderState Bool)
+    (lam (state SExpReaderState)
+      (app (tapp state Bool)
+        (lam (build SExpBuildState)
+          (lam (opens (tapp SExpList Index))
+            (lam (hasError Bool)
+              (lam (kind ErrorKind) (lam (offset Index) hasError))))))))
+  (def typedReaderErrorKind (-> SExpReaderState ErrorKind)
+    (lam (state SExpReaderState)
+      (app (tapp state ErrorKind)
+        (lam (build SExpBuildState)
+          (lam (opens (tapp SExpList Index))
+            (lam (hasError Bool)
+              (lam (kind ErrorKind) (lam (offset Index) kind))))))))
+  (def typedReaderErrorOffset (-> SExpReaderState Index)
+    (lam (state SExpReaderState)
+      (app (tapp state Index)
+        (lam (build SExpBuildState)
+          (lam (opens (tapp SExpList Index))
+            (lam (hasError Bool)
+              (lam (kind ErrorKind) (lam (offset Index) offset))))))))
+  (def emptySExpReaderState SExpReaderState
+    (app (app (app (app (app makeSExpReaderState emptySExpBuildState)
+      (tapp sexpNil Index)) false) unexpectedRightKind) indexZero))
+  (def typedReaderListEmpty (-> (tapp SExpList Index) Bool)
+    (lam (values (tapp SExpList Index))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList Index) Bool) values)
+          (lam (head Index) (lam (tail (tapp SExpList Index)) false)))
+        true)))
+  (def typedReaderListTail (-> (tapp SExpList Index) (tapp SExpList Index))
+    (lam (values (tapp SExpList Index))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList Index) (tapp SExpList Index)) values)
+          (lam (head Index) (lam (tail (tapp SExpList Index)) tail)))
+        (tapp sexpNil Index))))
+  (def typedReaderListHead (-> (tapp SExpList Index) Index)
+    (lam (values (tapp SExpList Index))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList Index) Index) values)
+          (lam (head Index) (lam (tail (tapp SExpList Index)) head)))
+        indexZero)))
+  (def typedReaderIfState
+    (-> Bool (-> SExpReaderState (-> SExpReaderState SExpReaderState)))
+    (lam (condition Bool)
+      (lam (yes SExpReaderState)
+        (lam (no SExpReaderState)
+          (app (app (app (tapp lexicalIf SExpReaderState) condition) yes) no)))))
+  (def recordSExpReaderError
+    (-> SExpReaderState (-> ErrorKind (-> Index SExpReaderState)))
+    (lam (state SExpReaderState)
+      (lam (kind ErrorKind)
+        (lam (offset Index)
+          (app
+            (app
+              (app typedReaderIfState
+                (app typedReaderHasError state))
+              state)
+            (app (app (app (app (app makeSExpReaderState
+              (app typedReaderBuild state))
+              (app typedReaderOpens state))
+              true) kind) offset))))))
+  (def beginTypedSExpBuildList
+    (-> SExpReaderState (-> Index SExpReaderState))
+    (lam (state SExpReaderState)
+      (lam (offset Index)
+        (app (app (app (app (app makeSExpReaderState
+          (app beginSExpBuildList (app typedReaderBuild state)))
+          (app (app (tapp sexpCons Index) offset)
+            (app typedReaderOpens state)))
+          (app typedReaderHasError state))
+          (app typedReaderErrorKind state))
+          (app typedReaderErrorOffset state)))))
+  (def finishTypedSExpBuildList
+    (-> SExpReaderState (-> Index SExpReaderState))
+    (lam (state SExpReaderState)
+      (lam (offset Index)
+        (app
+          (app
+            (app typedReaderIfState
+              (app typedReaderListEmpty (app typedReaderOpens state)))
+            (app (app (app recordSExpReaderError state) unexpectedRightKind)
+              offset))
+          (app (app (app (app (app makeSExpReaderState
+            (app finishSExpBuildList (app typedReaderBuild state)))
+            (app typedReaderListTail (app typedReaderOpens state)))
+            (app typedReaderHasError state))
+            (app typedReaderErrorKind state))
+            (app typedReaderErrorOffset state))))))
+  (def addTypedSExpBuildNode
+    (-> SExpReaderState (-> SExp SExpReaderState))
+    (lam (state SExpReaderState)
+      (lam (node SExp)
+        (app (app (app (app (app makeSExpReaderState
+          (app (app addSExpBuildNode (app typedReaderBuild state)) node))
+          (app typedReaderOpens state)) (app typedReaderHasError state))
+          (app typedReaderErrorKind state)) (app typedReaderErrorOffset state)))))
+  (def addTypedDecodedSExpString
+    (-> SExpReaderState (-> SExpStringDecodeState (-> Index SExpReaderState)))
+    (lam (state SExpReaderState)
+      (lam (decoded SExpStringDecodeState)
+        (lam (offset Index)
+          (app
+            (app (app typedReaderIfState
+              (app successfulSExpStringDecode decoded))
+              (app (app addTypedSExpBuildNode state)
+                (app sexpString
+                  (app sexpBytesOfString (app decodedSExpString decoded)))))
+            (app (app (app recordSExpReaderError state) invalidEscapeKind) offset))))))
+  (def typedReaderNewlineStep (-> Bool (-> Byte Bool))
+    (lam (found Bool)
+      (lam (byte Byte)
+        (app (app lexicalOr found) (app (app byteMatches byte) byteTen)))))
+  (def typedReaderStringHasNewline (-> String Bool)
+    (lam (text String)
+      (app
+        (app
+          (app (tapp foldBytesLeft Bool) text)
+          typedReaderNewlineStep)
+        false)))
+  (def addTypedSExpStringToken
+    (-> SExpReaderState (-> Index (-> String SExpReaderState)))
+    (lam (state SExpReaderState)
+      (lam (offset Index)
+        (lam (text String)
+          (app
+            (app
+              (app (tapp lexicalIf SExpReaderState)
+                (app typedReaderStringHasNewline text))
+              (app (app (app recordSExpReaderError state) newlineInStringKind)
+                offset))
+            (app (app (app addTypedDecodedSExpString state)
+              (app decodeSExpStringToken text)) offset))))))
 
   (def failSExpBuildState (-> SExpBuildState SExpBuildState)
     (lam (state SExpBuildState)
@@ -106,5 +278,137 @@
           (app consumeSExpTokenSpans source)
           (app scanSExpTokenSpans source))
         emptySExpBuildState)))
+
+  (def classifyTypedSExpTokenText
+    (-> SExpReaderState (-> Index (-> String SExpReaderState)))
+    (lam (state SExpReaderState)
+      (lam (offset Index)
+        (lam (text String)
+          (app
+            (app
+              (app (tapp lexicalIf SExpReaderState)
+                (app (app spanReaderStringEquals "(") text))
+              (app (app beginTypedSExpBuildList state) offset))
+            (app
+              (app
+                (app (tapp lexicalIf SExpReaderState)
+                  (app (app spanReaderStringEquals ")") text))
+                (app (app finishTypedSExpBuildList state) offset))
+              (app
+                (app
+                  (app (tapp lexicalIf SExpReaderState)
+                    (app (app spanReaderStringEquals "\"")
+                      (app (app stringTake byteOne) text)))
+                  (app (app (app addTypedSExpStringToken state) offset) text))
+                (app (app addTypedSExpBuildNode state)
+                  (app sexpAtom (app sexpBytesOfString text))))))))))
+  (def classifyTypedSExpSpan
+    (-> String (-> SExpReaderState (-> SExpSpan SExpReaderState)))
+    (lam (source String)
+      (lam (state SExpReaderState)
+        (lam (span SExpSpan)
+          (app (tapp span SExpReaderState)
+            (lam (start Index)
+              (lam (stop Index)
+                (app (app (app classifyTypedSExpTokenText state) start)
+                  (app (app (app sliceString source) start) stop)))))))))
+  (def consumeTypedSExpTokenSpans
+    (-> String (-> (tapp SExpList SExpSpan)
+      (-> SExpReaderState SExpReaderState)))
+    (lam (source String)
+      (lam (spans (tapp SExpList SExpSpan))
+        (lam (initial SExpReaderState)
+          (app
+            (app
+              (fix
+                (-> (tapp SExpList SExpSpan)
+                  (-> SExpReaderState SExpReaderState))
+                (lam (recur
+                  (-> (tapp SExpList SExpSpan)
+                    (-> SExpReaderState SExpReaderState)))
+                  (lam (remaining (tapp SExpList SExpSpan))
+                    (lam (state SExpReaderState)
+                      (app
+                        (app
+                          (app (tapp (tapp caseSExpList SExpSpan)
+                            SExpReaderState) remaining)
+                          (lam (head SExpSpan)
+                            (lam (tail (tapp SExpList SExpSpan))
+                              (app (app recur tail)
+                                (app (app (app classifyTypedSExpSpan source) state)
+                                  head)))))
+                        state)))))
+              spans)
+            initial)))))
+  (def finishTypedSExpReaderState (-> SExpReaderState SExpReaderState)
+    (lam (state SExpReaderState)
+      (app
+        (app (app typedReaderIfState
+          (app decodeNot (app typedReaderListEmpty (app typedReaderOpens state))))
+          (app (app (app recordSExpReaderError state) unclosedParenKind)
+            (app typedReaderListHead (app typedReaderOpens state))))
+        state)))
+  (def readSExpSourceState (-> String SExpReaderState)
+    (lam (source String)
+      (app
+        (lam (lexed SExpSpanState)
+          (app
+            (lam (parsed SExpReaderState)
+              (app finishTypedSExpReaderState
+                (app
+                  (app
+                    (app typedReaderIfState (app spanStateInString lexed))
+                    (app (app (app recordSExpReaderError parsed)
+                      unterminatedStringKind) (app spanStateStartOffset lexed)))
+                  parsed)))
+            (app (app (app consumeTypedSExpTokenSpans source)
+              (app scanSExpTokenSpansFromState lexed)) emptySExpReaderState)))
+        (app scanSExpSpanState source))))
+
+  (type SExpReaderOutcome *
+    (forall (R *)
+      (-> (-> (tapp SExpList SExp) R)
+        (-> (-> ErrorKind (-> Index R)) R))))
+  (def makeSExpReaderSuccess
+    (-> (tapp SExpList SExp) SExpReaderOutcome)
+    (lam (forms (tapp SExpList SExp))
+      (tlam (R *)
+        (lam (onSuccess (-> (tapp SExpList SExp) R))
+          (lam (onError (-> ErrorKind (-> Index R)))
+            (app onSuccess forms))))))
+  (def makeSExpReaderFailure
+    (-> ErrorKind (-> Index SExpReaderOutcome))
+    (lam (kind ErrorKind)
+      (lam (offset Index)
+        (tlam (R *)
+          (lam (onSuccess (-> (tapp SExpList SExp) R))
+            (lam (onError (-> ErrorKind (-> Index R)))
+              (app (app onError kind) offset)))))))
+  (def caseSExpReaderOutcome
+    (forall (R *)
+      (-> SExpReaderOutcome
+        (-> (-> (tapp SExpList SExp) R)
+          (-> (-> ErrorKind (-> Index R)) R))))
+    (tlam (R *)
+      (lam (outcome SExpReaderOutcome)
+        (lam (onSuccess (-> (tapp SExpList SExp) R))
+          (lam (onError (-> ErrorKind (-> Index R)))
+            (app (app (tapp outcome R) onSuccess) onError))))))
+  (def readSExpSourceOutcome (-> String SExpReaderOutcome)
+    (lam (source String)
+      (app
+        (lam (state SExpReaderState)
+        (app
+          (app
+            (app (tapp lexicalIf SExpReaderOutcome)
+              (app typedReaderHasError state))
+            (app (app makeSExpReaderFailure
+              (app typedReaderErrorKind state))
+              (app typedReaderErrorOffset state)))
+          (app makeSExpReaderSuccess
+            (app reverseSExpBuildForms
+              (app currentSExpBuildForms
+                (app typedReaderBuild state))))))
+        (app readSExpSourceState source))))
 
   (main emptyString))
