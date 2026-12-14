@@ -33,6 +33,8 @@
     (app readSExpSource sexpFixtureEscapedString))
   (def readerValidOutcome SExpReaderOutcome
     (app readSExpSourceOutcome sexpFixtureItem))
+  (def readerEscapedStringOutcome SExpReaderOutcome
+    (app readSExpSourceOutcome sexpFixtureEscapedString))
   (def readerUnexpectedRightOutcome SExpReaderOutcome
     (app readSExpSourceOutcome sexpFixtureUnexpectedClose))
   (def readerIndexThree Index
@@ -120,6 +122,64 @@
         (app (app (tapp caseSExpReaderOutcome Bool) outcome)
           (lam (forms (tapp SExpList SExp)) true))
         (lam (kind ErrorKind) (lam (offset Index) false)))))
+  (def readerListOneMatching
+    (-> (tapp SExpList SExp) (-> (-> SExp Bool) Bool))
+    (lam (values (tapp SExpList SExp))
+      (lam (predicate (-> SExp Bool))
+        (app
+          (app (app (tapp (tapp caseSExpList SExp) Bool) values)
+            (lam (head SExp)
+              (lam (tail (tapp SExpList SExp))
+                (app (app readerAnd (app predicate head))
+                  (app readerListEmpty tail)))))
+          false))))
+  (def readerSExpListMatching
+    (-> (-> SExp Bool) (-> SExp Bool))
+    (lam (predicate (-> SExp Bool))
+      (lam (value SExp)
+        (app
+          (app (app (app (tapp caseSExp Bool) value)
+            (lam (bytes (tapp SExpList Byte)) false))
+            (lam (bytes (tapp SExpList Byte)) false))
+          (lam (values (tapp SExpList SExp))
+            (app (app readerListOneMatching values) predicate))))))
+  (def readerSExpAtomTag (-> SExp Bool)
+    (lam (value SExp)
+      (app
+        (app
+          (app
+            (app (tapp caseSExp Bool) value)
+            (lam (bytes (tapp SExpList Byte)) true))
+          (lam (bytes (tapp SExpList Byte)) false))
+        (lam (values (tapp SExpList SExp)) false))))
+  (def readerSExpStringTag (-> SExp Bool)
+    (lam (value SExp)
+      (app
+        (app
+          (app
+            (app (tapp caseSExp Bool) value)
+            (lam (bytes (tapp SExpList Byte)) false))
+          (lam (bytes (tapp SExpList Byte)) true))
+        (lam (values (tapp SExpList SExp)) false))))
+  (def readerNestedItemMatches (-> SExp Bool)
+    (app readerSExpListMatching
+      (app readerSExpListMatching
+        readerSExpAtomTag)))
+  (def readerNestedOutcomeMatches (-> SExpReaderOutcome Bool)
+    (lam (outcome SExpReaderOutcome)
+      (app
+        (app (app (tapp caseSExpReaderOutcome Bool) outcome)
+          (lam (forms (tapp SExpList SExp))
+            (app (app readerListOneMatching forms) readerNestedItemMatches)))
+        (lam (kind ErrorKind) (lam (offset Index) false)))))
+  (def readerEscapedOutcomeMatches (-> SExpReaderOutcome Bool)
+    (lam (outcome SExpReaderOutcome)
+      (app
+        (app (app (tapp caseSExpReaderOutcome Bool) outcome)
+          (lam (forms (tapp SExpList SExp))
+            (app (app readerListOneMatching forms)
+              readerSExpStringTag)))
+        (lam (kind ErrorKind) (lam (offset Index) false)))))
   (def decodedNewlineState SExpStringDecodeState
     (app decodeSExpStringToken sexpFixtureEscapedString))
   (def invalidEscapeState SExpStringDecodeState
@@ -141,7 +201,7 @@
         (app (app readerAnd
           (app readerParentStackEmpty (app parentSExpBuildForms state)))
           (app readerNot (app failedSExpBuildState state))))))
-  (def mainResult Bool
+  (def readerExistingChecks Bool
     (app (app readerAnd (app readerParsedStateValid nestedState))
       (app (app readerAnd (app readerParsedStateValid quotedState))
         (app (app readerAnd (app readerOutcomeSucceeded readerValidOutcome))
@@ -159,4 +219,11 @@
                               (app successfulSExpStringDecode allEscapesDecodeState))
                               (app readerNot (app successfulSExpStringDecode invalidEscapeState))))))))))))))
   ))
+  (def mainResult Bool
+    (app (app readerAnd
+      (app readerNestedOutcomeMatches
+        (app readSExpSourceOutcome sexpFixtureNested)))
+      (app (app readerAnd
+        (app readerEscapedOutcomeMatches readerEscapedStringOutcome))
+        readerExistingChecks)))
   (main mainResult))
