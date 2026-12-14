@@ -256,14 +256,17 @@ CR/LF newlines in strings, and invalid escapes. The native demo checks these fiv
 diagnostics at their expected byte offsets (including a nonzero offset for an
 unexpected close) as well as a successful read. The composed
 reader typechecks under the default lexical-resolution limit. CI builds and
-runs it natively with bounded `--fuel 100000000`. Line/column formatting and
-parity checks against the bootstrap parser remain future work.
+runs it natively with bounded `--fuel 100000000`.
 [`src/lib/sexp-diagnostic-lib.fw`](src/lib/sexp-diagnostic-lib.fw)
 defines source positions and typed error categories for unmatched parentheses,
 unterminated or newline-containing strings, invalid escapes, unexpected EOF,
-and trailing input. The diagnostic example checks category and line/column
-fields through ordinary eliminators; the object-language reader currently
-returns categories with byte offsets, with line/column conversion still ahead.
+and trailing input. [`src/lib/sexp-source-position-lib.fw`](src/lib/sexp-source-position-lib.fw)
+maps byte offsets to 1-based line and column values using the generic byte fold.
+[`src/lib/sexp-located-reader-lib.fw`](src/lib/sexp-located-reader-lib.fw)
+wraps typed reader failures with those positions. The native
+`examples/sexp-source-position.fw` checks a multiline unexpected-close error at
+line 2, column 2; both the offset reader and located wrapper are exercised in
+CI. Comparison against a pinned bootstrap-parser corpus remains future work.
 [`src/lib/list-lib.fw`](src/lib/list-lib.fw) imports and re-exports the
 Church-encoded sequence in [`src/lib/seq-lib.fw`](src/lib/seq-lib.fw), with
 `seqNil`, `seqCons`, `seqAppend`, `seqReverse`, `seqFirst`, `seqLast`, and

@@ -1,0 +1,95 @@
+(module
+  (import "sexp-lexer-lib.fw")
+  (import "sexp-diagnostic-lib.fw")
+  (import "index-lib.fw")
+
+  (def sourceOne SourceCount (app sourceSucc sourceZero))
+  (def sourcePositionIf
+    (forall (A *) (-> Bool (-> A (-> A A))))
+    (tlam (A *)
+      (lam (condition Bool)
+        (lam (yes A)
+          (lam (no A)
+            (app (app (tapp condition A) yes) no))))))
+
+  (type SourcePositionScanState *
+    (forall (R *)
+      (-> (-> Index (-> SourcePos (-> Bool R))) R)))
+  (def makeSourcePositionScanState
+    (-> Index (-> SourcePos (-> Bool SourcePositionScanState)))
+    (lam (offset Index)
+      (lam (position SourcePos)
+        (lam (found Bool)
+          (tlam (R *)
+            (lam (select (-> Index (-> SourcePos (-> Bool R))))
+              (app (app (app select offset) position) found)))))))
+  (def sourcePositionScanOffset (-> SourcePositionScanState Index)
+    (lam (state SourcePositionScanState)
+      (app (tapp state Index)
+        (lam (offset Index)
+          (lam (position SourcePos)
+            (lam (found Bool) offset))))))
+  (def sourcePositionScanPos (-> SourcePositionScanState SourcePos)
+    (lam (state SourcePositionScanState)
+      (app (tapp state SourcePos)
+        (lam (offset Index)
+          (lam (position SourcePos)
+            (lam (found Bool) position))))))
+  (def sourcePositionScanFound (-> SourcePositionScanState Bool)
+    (lam (state SourcePositionScanState)
+      (app (tapp state Bool)
+        (lam (offset Index)
+          (lam (position SourcePos)
+            (lam (found Bool) found))))))
+  (def initialSourcePositionScanState SourcePositionScanState
+    (app (app (app makeSourcePositionScanState indexZero)
+      (app (app sourcePos sourceOne) sourceOne)) false))
+  (def advanceSourcePosition (-> SourcePos (-> Byte SourcePos))
+    (lam (position SourcePos)
+      (lam (byte Byte)
+        (app (app (tapp caseSourcePos SourcePos) position)
+          (lam (line SourceCount)
+            (lam (column SourceCount)
+              (app
+                (app
+                  (app (tapp sourcePositionIf SourcePos)
+                    (app (app byteEqualNative byte) byteTen))
+                  (app (app sourcePos (app sourceSucc line)) sourceOne))
+                (app (app sourcePos line) (app sourceSucc column)))))))))
+  (def advanceSourcePositionScan
+    (-> Index (-> SourcePositionScanState (-> Byte SourcePositionScanState)))
+    (lam (target Index)
+      (lam (state SourcePositionScanState)
+        (lam (byte Byte)
+          (app
+            (app
+              (app (tapp sourcePositionIf SourcePositionScanState)
+                (app sourcePositionScanFound state))
+              state)
+            (app
+              (app
+                (app (tapp sourcePositionIf SourcePositionScanState)
+                  (app (app indexEqual (app sourcePositionScanOffset state)) target))
+                (app (app (app makeSourcePositionScanState
+                  (app sourcePositionScanOffset state))
+                  (app sourcePositionScanPos state)) true))
+              (app (app (app makeSourcePositionScanState
+                (app indexSucc (app sourcePositionScanOffset state)))
+                (app (app advanceSourcePosition (app sourcePositionScanPos state)) byte))
+                false)))))))
+  (def sourcePositionAtOffset (-> String (-> Index SourcePos))
+    (lam (source String)
+      (lam (target Index)
+        (app
+          (lam (state SourcePositionScanState)
+            (app (tapp state SourcePos)
+              (lam (offset Index)
+                (lam (position SourcePos)
+                  (lam (found Bool) position)))))
+          (app
+            (app
+              (app (tapp foldBytesLeft SourcePositionScanState) source)
+              (app advanceSourcePositionScan target))
+            initialSourcePositionScanState)))))
+
+  (main (app (app sourcePos sourceOne) sourceOne)))

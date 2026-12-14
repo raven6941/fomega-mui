@@ -1,0 +1,70 @@
+(module
+  (import "../src/lib/sexp-located-reader-lib.fw")
+
+  (def sourcePositionAnd (-> Bool (-> Bool Bool))
+    (lam (left Bool)
+      (lam (right Bool)
+        (app (app (tapp left Bool) right) false))))
+  (def sourceTwo SourceCount (app sourceSucc sourceOne))
+  (def sourceSeven SourceCount
+    (app sourceSucc
+      (app sourceSucc
+        (app sourceSucc
+          (app sourceSucc
+        (app sourceSucc (app sourceSucc sourceOne)))))))
+  (def sourceOffsetSix Index
+    (app indexSucc
+      (app indexSucc
+        (app indexSucc
+          (app indexSucc
+            (app indexSucc (app indexSucc indexZero)))))))
+  (def isLineTwoColumnTwo (-> SourcePos Bool)
+    (lam (position SourcePos)
+      (app (app (tapp caseSourcePos Bool) position)
+        (lam (line SourceCount)
+          (lam (column SourceCount)
+            (app (app sourcePositionAnd
+              (app (app indexEqual line) sourceTwo))
+              (app (app indexEqual column) sourceTwo)))))))
+  (def isLineOneColumnSeven (-> SourcePos Bool)
+    (lam (position SourcePos)
+      (app (app (tapp caseSourcePos Bool) position)
+        (lam (line SourceCount)
+          (lam (column SourceCount)
+            (app (app sourcePositionAnd
+              (app (app indexEqual line) sourceOne))
+              (app (app indexEqual column) sourceSeven)))))))
+  (def locatedUnexpectedOutcome SExpLocatedReaderOutcome
+    (app readSExpSourceLocatedOutcome "item\n )"))
+  (def readerIsUnexpectedKind (-> ErrorKind Bool)
+    (lam (kind ErrorKind)
+      (app (app (app (app (app (app (app (app (tapp caseErrorKind Bool) kind)
+        true) false) false) false) false) false) false)))
+  (def locatedUnexpectedAtLineTwoColumnTwo Bool
+    (app
+      (app (app (tapp caseSExpLocatedReaderOutcome Bool)
+        locatedUnexpectedOutcome)
+        (lam (forms (tapp SExpList SExp)) false))
+      (lam (kind ErrorKind)
+        (lam (position SourcePos)
+          (app (app sourcePositionAnd (app readerIsUnexpectedKind kind))
+            (app isLineTwoColumnTwo position))))))
+  (def locatedUnexpectedCROutcome SExpLocatedReaderOutcome
+    (app readSExpSourceLocatedOutcome "item\r )"))
+  (def locatedUnexpectedCRAtLineOneColumnSeven Bool
+    (app
+      (app (app (tapp caseSExpLocatedReaderOutcome Bool)
+        locatedUnexpectedCROutcome)
+        (lam (forms (tapp SExpList SExp)) false))
+      (lam (kind ErrorKind)
+        (lam (position SourcePos)
+          (app (app sourcePositionAnd (app readerIsUnexpectedKind kind))
+            (app isLineOneColumnSeven position))))))
+  (def result Bool
+    (app (app sourcePositionAnd
+      (app isLineTwoColumnTwo
+        (app (app sourcePositionAtOffset "item\n )") sourceOffsetSix)))
+      (app (app sourcePositionAnd locatedUnexpectedAtLineTwoColumnTwo)
+        locatedUnexpectedCRAtLineOneColumnSeven)))
+
+  (main result))
