@@ -1,0 +1,81 @@
+(module
+  (import "../src/lib/io-lib.fw")
+  (import "../src/lib/string-lib.fw")
+  (import "builtin:runtime/v1")
+  (import "../src/lib/sexp-builder-lib.fw")
+
+  (def builderAnd (-> Bool (-> Bool Bool))
+    (lam (left Bool)
+      (lam (right Bool)
+        (app (app (tapp left Bool) right) false))))
+  (def builderNot (-> Bool Bool)
+    (lam (value Bool)
+      (app (app (tapp value Bool) false) true)))
+  (def builderListEmpty (-> (tapp SExpList SExp) Bool)
+    (lam (values (tapp SExpList SExp))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList SExp) Bool) values)
+          (lam (head SExp)
+            (lam (tail (tapp SExpList SExp)) false)))
+        true)))
+  (def builderParentStackEmpty
+    (-> (tapp SExpList (tapp SExpList SExp)) Bool)
+    (lam (values (tapp SExpList (tapp SExpList SExp)))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList (tapp SExpList SExp)) Bool) values)
+          (lam (head (tapp SExpList SExp))
+            (lam (tail (tapp SExpList (tapp SExpList SExp))) false)))
+        true)))
+  (def builderIsAtom (-> SExp Bool)
+    (lam (value SExp)
+      (app
+        (app
+          (app
+            (app (tapp caseSExp Bool) value)
+            (lam (bytes (tapp SExpList Byte)) true))
+          (lam (bytes (tapp SExpList Byte)) false))
+        (lam (children (tapp SExpList SExp)) false))))
+  (def builderIsSingleAtomList (-> (tapp SExpList SExp) Bool)
+    (lam (values (tapp SExpList SExp))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList SExp) Bool) values)
+          (lam (head SExp)
+            (lam (tail (tapp SExpList SExp))
+              (app (app builderAnd (app builderIsAtom head))
+                (app builderListEmpty tail)))))
+        false)))
+  (def builderHasSingleNestedAtom (-> (tapp SExpList SExp) Bool)
+    (lam (values (tapp SExpList SExp))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList SExp) Bool) values)
+          (lam (head SExp)
+            (lam (tail (tapp SExpList SExp))
+              (app (app builderAnd (app builderListEmpty tail))
+                (app
+                  (app
+                    (app
+                      (app (tapp caseSExp Bool) head)
+                      (lam (bytes (tapp SExpList Byte)) false))
+                    (lam (bytes (tapp SExpList Byte)) false))
+                  (lam (children (tapp SExpList SExp))
+                    (app builderIsSingleAtomList children)))))))
+        false)))
+
+  (def nestedAtomState SExpBuildState
+    (app finishSExpBuildList
+      (app
+        (app addSExpBuildNode
+          (app beginSExpBuildList emptySExpBuildState))
+        (app sexpAtom (app sexpBytesOfString "item")))))
+  (def mainResult Bool
+    (app
+      (app builderAnd (app builderHasSingleNestedAtom
+        (app currentSExpBuildForms nestedAtomState)))
+      (app (app builderAnd (app builderParentStackEmpty
+        (app parentSExpBuildForms nestedAtomState)))
+        (app builderNot (app failedSExpBuildState nestedAtomState)))))
+  (main mainResult))

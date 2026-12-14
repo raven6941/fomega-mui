@@ -225,7 +225,13 @@ later reader steps. The lexer uses its own
 `SExpList` representation so it
 can be composed with the IO and file libraries despite their current separate
 Boolean definitions; `examples/sexp-file-composition.fw` keeps that integration
-check in CI. [`src/lib/sexp-diagnostic-lib.fw`](src/lib/sexp-diagnostic-lib.fw)
+check in CI. [`src/lib/sexp-builder-lib.fw`](src/lib/sexp-builder-lib.fw)
+adds an object-language construction state with a current form list and a stack
+of parent lists. Its begin/finish operations build nested list nodes using the
+existing `SExp` constructors; `examples/sexp-ast-builder.fw` constructs and
+inspects a nested list with one atom, and CI builds and runs it as a native
+executable. Token spans are not connected to this builder yet.
+[`src/lib/sexp-diagnostic-lib.fw`](src/lib/sexp-diagnostic-lib.fw)
 defines source positions and typed error categories for unmatched parentheses,
 unterminated or newline-containing strings, invalid escapes, unexpected EOF,
 and trailing input. The diagnostic example checks category and line/column
