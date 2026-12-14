@@ -249,15 +249,21 @@ parser-specific runtime primitive. The object-language string decoder now
 handles `\\`, `\"`, `\n`, `\r`, `\t`, and `\0`; unknown escapes fail the
 reader state. `examples/sexp-span-ast-reader.fw` scans `(item)` and a quoted
 string from source, checks nested forms and final stack state, verifies newline
-decoding, and rejects an unsupported escape. The composed reader typechecks
-under the default lexical-resolution limit. CI builds and runs it natively with
-bounded `--fuel 100000000`. Located reader errors and parity checks against the
-bootstrap parser remain future work.
+decoding, and rejects an unsupported escape. Its typed
+`readSExpSourceOutcome` API preserves the first error category and byte offset
+for unexpected closing parentheses, unclosed lists, unterminated strings,
+CR/LF newlines in strings, and invalid escapes. The native demo checks these five
+diagnostics at their expected byte offsets (including a nonzero offset for an
+unexpected close) as well as a successful read. The composed
+reader typechecks under the default lexical-resolution limit. CI builds and
+runs it natively with bounded `--fuel 100000000`. Line/column formatting and
+parity checks against the bootstrap parser remain future work.
 [`src/lib/sexp-diagnostic-lib.fw`](src/lib/sexp-diagnostic-lib.fw)
 defines source positions and typed error categories for unmatched parentheses,
 unterminated or newline-containing strings, invalid escapes, unexpected EOF,
 and trailing input. The diagnostic example checks category and line/column
-fields through ordinary eliminators; the reader will populate these values.
+fields through ordinary eliminators; the object-language reader currently
+returns categories with byte offsets, with line/column conversion still ahead.
 [`src/lib/list-lib.fw`](src/lib/list-lib.fw) imports and re-exports the
 Church-encoded sequence in [`src/lib/seq-lib.fw`](src/lib/seq-lib.fw), with
 `seqNil`, `seqCons`, `seqAppend`, `seqReverse`, `seqFirst`, `seqLast`, and

@@ -368,15 +368,35 @@
                 (lam (escaped Bool)
                   (lam (spans (tapp SExpList SExpSpan))
                     (app (app (app (app finalizeSExpAtomSpan offset) start) inAtom) spans))))))))))
+  (def spanStateInString (-> SExpSpanState Bool)
+    (lam (state SExpSpanState)
+      (app (tapp state Bool)
+        (lam (offset Index)
+          (lam (start Index)
+            (lam (inAtom Bool)
+              (lam (inString Bool)
+                (lam (escaped Bool)
+                  (lam (spans (tapp SExpList SExpSpan)) inString)))))))))
+  (def spanStateStartOffset (-> SExpSpanState Index)
+    (lam (state SExpSpanState)
+      (app (tapp state Index)
+        (lam (offset Index)
+          (lam (start Index)
+            (lam (inAtom Bool)
+              (lam (inString Bool)
+                (lam (escaped Bool)
+                  (lam (spans (tapp SExpList SExpSpan)) start)))))))))
+  (def scanSExpSpanState (-> String SExpSpanState)
+    (lam (source String)
+      (app
+        (app
+          (app (tapp foldBytesLeft SExpSpanState) source)
+          advanceSExpSpanState)
+        initialSExpSpanState)))
   (def scanSExpTokenSpansReverse
     (-> String (tapp SExpList SExpSpan))
     (lam (source String)
-      (app finishSExpSpanState
-        (app
-          (app
-            (app (tapp foldBytesLeft SExpSpanState) source)
-            advanceSExpSpanState)
-          initialSExpSpanState))))
+      (app finishSExpSpanState (app scanSExpSpanState source))))
   (def reverseSExpSpans
     (-> (tapp SExpList SExpSpan) (tapp SExpList SExpSpan))
     (lam (source (tapp SExpList SExpSpan))
@@ -409,5 +429,9 @@
     (-> String (tapp SExpList SExpSpan))
     (lam (source String)
       (app reverseSExpSpans (app scanSExpTokenSpansReverse source))))
+  (def scanSExpTokenSpansFromState
+    (-> SExpSpanState (tapp SExpList SExpSpan))
+    (lam (state SExpSpanState)
+      (app reverseSExpSpans (app finishSExpSpanState state))))
 
   (main emptyString))
