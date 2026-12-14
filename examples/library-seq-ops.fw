@@ -1,0 +1,5 @@
+(module
+  (import "library-seq-common.fw")
+  (main
+    (app (app boolAnd emptyCheck)
+      (app (app boolAnd singletonCheck) multiCheck))))

@@ -1,0 +1,184 @@
+(module
+  (import "string-lib.fw")
+
+  (type StringBool * (forall (C *) (-> C (-> C C))))
+  (def stringTrue StringBool
+    (tlam (C *) (lam (yes C) (lam (no C) yes))))
+  (def stringFalse StringBool
+    (tlam (C *) (lam (yes C) (lam (no C) no))))
+  (def stringNot (-> StringBool StringBool)
+    (lam (value StringBool)
+      (tlam (C *)
+        (lam (yes C)
+          (lam (no C)
+            (app (app (tapp value C) no) yes))))))
+  (def stringAnd (-> StringBool (-> StringBool StringBool))
+    (lam (left StringBool)
+      (lam (right StringBool)
+        (app (app (tapp left StringBool) right) stringFalse))))
+
+  (def byteSucc (-> Byte Byte)
+    (lam (n Byte)
+      (tlam (N *)
+        (lam (step (-> N N))
+          (lam (initial N)
+            (app step (app (app (tapp n N) step) initial)))))))
+  (def byteAdd (-> Byte (-> Byte Byte))
+    (lam (left Byte)
+      (lam (right Byte)
+        (tlam (N *)
+          (lam (step (-> N N))
+            (lam (initial N)
+              (app (app (tapp left N) step)
+                (app (app (tapp right N) step) initial))))))))
+  (type BytePair * (forall (R *) (-> (-> Byte (-> Byte R)) R)))
+  (def BytePairMake (-> Byte (-> Byte BytePair))
+    (lam (first Byte)
+      (lam (second Byte)
+        (tlam (R *)
+          (lam (select (-> Byte (-> Byte R)))
+            (app (app select first) second))))))
+  (def BytePairStep (-> BytePair BytePair)
+    (lam (pair BytePair)
+      (app (tapp pair BytePair)
+        (lam (first Byte)
+          (lam (second Byte)
+            (app (app BytePairMake second) (app byteSucc second)))))))
+  (def BytePairFirst (-> BytePair Byte)
+    (lam (pair BytePair)
+      (app (tapp pair Byte)
+        (lam (first Byte) (lam (second Byte) first)))))
+  (def byteZeroPair BytePair
+    (app (app BytePairMake byteZero) byteZero))
+  (def bytePred (-> Byte Byte)
+    (lam (n Byte)
+      (app BytePairFirst
+        (app (app (tapp n BytePair) BytePairStep) byteZeroPair))))
+  (def byteSubtract (-> Byte (-> Byte Byte))
+    (lam (left Byte)
+      (lam (right Byte)
+        (app (app (tapp right Byte) bytePred) left))))
+  (def byteIsZero (-> Byte StringBool)
+    (lam (n Byte)
+      (app
+        (app (tapp n StringBool)
+          (lam (ignored StringBool) stringFalse))
+        stringTrue)))
+  (def byteEqual (-> Byte (-> Byte StringBool))
+    (lam (left Byte)
+      (lam (right Byte)
+        (app
+          (app stringAnd
+            (app byteIsZero (app (app byteSubtract left) right)))
+          (app byteIsZero (app (app byteSubtract right) left))))))
+  (def byteLessThan (-> Byte (-> Byte StringBool))
+    (lam (left Byte)
+      (lam (right Byte)
+        (app stringNot
+          (app byteIsZero (app (app byteSubtract right) left))))))
+
+  (def stringLength (-> String Byte)
+    (lam (string String)
+      (app
+        (app (tapp string Byte)
+          (lam (byte Byte)
+            (lam (length Byte) (app byteSucc length))))
+        byteZero)))
+  (def stringReverse (-> String String)
+    (lam (string String)
+      (app
+        (app (tapp string String)
+          (lam (byte Byte)
+            (lam (tail String)
+              (app (app appendString tail) (app singletonString byte)))))
+        emptyString)))
+
+  (type PrefixState *
+    (forall (R *) (-> (-> String (-> StringBool R)) R)))
+  (def prefixStateMake (-> String (-> StringBool PrefixState))
+    (lam (suffix String)
+      (lam (matches StringBool)
+        (tlam (R *)
+          (lam (select (-> String (-> StringBool R)))
+            (app (app select suffix) matches))))))
+  (def prefixStateSuffix (-> PrefixState String)
+    (lam (state PrefixState)
+      (app (tapp state String)
+        (lam (suffix String) (lam (matches StringBool) suffix)))))
+  (def prefixStateMatches (-> PrefixState StringBool)
+    (lam (state PrefixState)
+      (app (tapp state StringBool)
+        (lam (suffix String) (lam (matches StringBool) matches)))))
+
+  (def stringPrefixStep
+    (-> Byte (-> (-> String StringBool) (-> String StringBool)))
+    (lam (prefixByte Byte)
+      (lam (compareTail (-> String StringBool))
+        (lam (whole String)
+          (app prefixStateMatches
+            (app
+              (app (tapp whole PrefixState)
+                (lam (wholeByte Byte)
+                  (lam (tailState PrefixState)
+                    (app
+                      (app prefixStateMake
+                        (app (app appendString (app singletonString wholeByte))
+                          (app prefixStateSuffix tailState)))
+                      (app
+                        (app stringAnd
+                          (app (app byteEqual prefixByte) wholeByte))
+                        (app compareTail (app prefixStateSuffix tailState)))))))
+              (app (app prefixStateMake emptyString) stringFalse)))))))
+  (def emptyPrefixMatches (-> String StringBool)
+    (lam (whole String) stringTrue))
+  (def stringPrefix (-> String (-> String StringBool))
+    (lam (prefix String)
+      (lam (whole String)
+        (app
+          (app (app (tapp prefix (-> String StringBool)) stringPrefixStep)
+            emptyPrefixMatches)
+          whole))))
+  (def stringEqual (-> String (-> String StringBool))
+    (lam (left String)
+      (lam (right String)
+        (app
+          (app stringAnd (app (app stringPrefix left) right))
+          (app (app stringPrefix right) left)))))
+
+  (def stringDropStep
+    (-> Byte (-> (-> Byte String) (-> Byte String)))
+    (lam (byte Byte)
+      (lam (dropTail (-> Byte String))
+        (lam (count Byte)
+          (app
+            (app (tapp (app byteIsZero count) String)
+              (app (app appendString (app singletonString byte))
+                (app dropTail byteZero)))
+            (app dropTail (app bytePred count)))))))
+  (def stringDrop (-> Byte (-> String String))
+    (lam (count Byte)
+      (lam (string String)
+        (app
+          (app
+            (app (tapp string (-> Byte String)) stringDropStep)
+            (lam (ignored Byte) emptyString))
+          count))))
+  (def stringTakeStep
+    (-> Byte (-> (-> Byte String) (-> Byte String)))
+    (lam (byte Byte)
+      (lam (takeTail (-> Byte String))
+        (lam (count Byte)
+          (app
+            (app (tapp (app byteIsZero count) String) emptyString)
+            (app (app appendString (app singletonString byte))
+              (app takeTail (app bytePred count))))))))
+  (def stringTake (-> Byte (-> String String))
+    (lam (count Byte)
+      (lam (string String)
+        (app
+          (app
+            (app (tapp string (-> Byte String)) stringTakeStep)
+            (lam (ignored Byte) emptyString))
+          count))))
+
+  (main stringFalse))

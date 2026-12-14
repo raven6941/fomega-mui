@@ -130,6 +130,26 @@ if [ "$native_string_nonempty_status" -ne 1 ]; then
   echo "nonempty Church String probe exited $native_string_nonempty_status instead of 1" >&2
   exit 1
 fi
+
+# Pure library operations exercise Church bytes, strings, and the
+# call-by-value-safe Church sequence without runtime-specific list operations.
+"$root/bootstrap" --fuel 10000000 --exe "$tmp/library-string-ops" \
+  "$root/examples/library-string-ops.fw" \
+  >"$tmp/library-string-ops-build.out"
+"$tmp/library-string-ops"
+"$root/bootstrap" --exe "$tmp/library-seq-ops" \
+  "$root/examples/library-seq-ops.fw" \
+  >"$tmp/library-seq-ops-build.out"
+"$tmp/library-seq-ops"
+"$root/bootstrap" --exe "$tmp/library-seq-append" \
+  "$root/examples/library-seq-append.fw" \
+  >"$tmp/library-seq-append-build.out"
+"$tmp/library-seq-append"
+"$root/bootstrap" --exe "$tmp/library-seq-reverse" \
+  "$root/examples/library-seq-reverse.fw" \
+  >"$tmp/library-seq-reverse-build.out"
+"$tmp/library-seq-reverse"
+
 if "$root/bootstrap" --check "$root/examples/bad-native-string-type.fw" \
     >"$tmp/native-io-string-bad.out" 2>"$tmp/native-io-string-bad.err"; then
   echo 'writeString accepted a non-String value' >&2

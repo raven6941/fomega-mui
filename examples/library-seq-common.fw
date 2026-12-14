@@ -1,0 +1,42 @@
+(module
+  (import "../src/lib/list-lib.fw")
+
+  (def boolAnd (-> Bool (-> Bool Bool))
+    (lam (left Bool)
+      (lam (right Bool)
+        (app (app (tapp left Bool) right) false))))
+  (def boolEqual (-> Bool (-> Bool Bool))
+    (lam (left Bool)
+      (lam (right Bool)
+        (app (app (tapp left Bool) right) (app not right)))))
+
+  (def emptySequence (tapp Seq Bool) (tapp seqNil Bool))
+  (def singletonSequence (tapp Seq Bool)
+    (app (app (tapp seqCons Bool) true) (tapp seqNil Bool)))
+  (def original (tapp Seq Bool)
+    (app (app (tapp seqCons Bool) true)
+      (app (app (tapp seqCons Bool) false) (tapp seqNil Bool))))
+  (def appended (tapp Seq Bool)
+    (app (app (tapp seqAppend Bool) original) singletonSequence))
+  (def reversed (tapp Seq Bool) (app (tapp seqReverse Bool) original))
+
+  (def emptyCheck Bool (app (tapp seqIsEmpty Bool) emptySequence))
+  (def singletonCheck Bool
+    (app not (app (tapp seqIsEmpty Bool) singletonSequence)))
+  (def multiCheck Bool
+    (app not (app (tapp seqIsEmpty Bool) original)))
+  (def originalFirstCheck Bool
+    (app (app boolEqual (app (app (tapp seqFirst Bool) original) false)) true))
+  (def originalLastCheck Bool
+    (app (app boolEqual (app (app (tapp seqLast Bool) original) true)) false))
+  (def appendOrderCheck Bool
+    (app
+      (app boolAnd
+        (app (app boolEqual (app (app (tapp seqFirst Bool) appended) false)) true))
+      (app (app boolEqual (app (app (tapp seqLast Bool) appended) false)) true)))
+  (def reverseOrderCheck Bool
+    (app
+      (app boolAnd
+        (app (app boolEqual (app (app (tapp seqFirst Bool) reversed) false)) false))
+      (app (app boolEqual (app (app (tapp seqLast Bool) reversed) false)) true)))
+  (main false))

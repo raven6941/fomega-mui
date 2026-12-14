@@ -1,5 +1,6 @@
 (module
   (import "builtin:typed-exp")
+  (import "seq-lib.fw")
   (type ListF ((* -> *) -> (* -> *))
     (tlam (ListRec (* -> *))
       (tlam (ListA *)
@@ -9,6 +10,7 @@
             (-> ListResult ListResult))))))
   (type List (* -> *) (tlam (A *) (mu ListF A)))
   (type Nat * (forall (N *) (-> (-> N N) (-> N N))))
+
   (def nil (forall (A *) (tapp List A))
     (tlam (A *)
       (fold ListF A
