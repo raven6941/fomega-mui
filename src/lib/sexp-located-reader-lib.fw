@@ -1,0 +1,51 @@
+(module
+  (import "sexp-span-reader-lib.fw")
+  (import "sexp-source-position-lib.fw")
+
+  (type SExpLocatedReaderOutcome *
+    (forall (R *)
+      (-> (-> (tapp SExpList SExp) R)
+        (-> (-> ErrorKind (-> SourcePos R)) R))))
+  (def makeSExpLocatedReaderSuccess
+    (-> (tapp SExpList SExp) SExpLocatedReaderOutcome)
+    (lam (forms (tapp SExpList SExp))
+      (tlam (R *)
+        (lam (onSuccess (-> (tapp SExpList SExp) R))
+          (lam (onError (-> ErrorKind (-> SourcePos R)))
+            (app onSuccess forms))))))
+  (def makeSExpLocatedReaderFailure
+    (-> ErrorKind (-> SourcePos SExpLocatedReaderOutcome))
+    (lam (kind ErrorKind)
+      (lam (position SourcePos)
+        (tlam (R *)
+          (lam (onSuccess (-> (tapp SExpList SExp) R))
+            (lam (onError (-> ErrorKind (-> SourcePos R)))
+              (app (app onError kind) position)))))))
+  (def caseSExpLocatedReaderOutcome
+    (forall (R *)
+      (-> SExpLocatedReaderOutcome
+        (-> (-> (tapp SExpList SExp) R)
+          (-> (-> ErrorKind (-> SourcePos R)) R))))
+    (tlam (R *)
+      (lam (outcome SExpLocatedReaderOutcome)
+        (lam (onSuccess (-> (tapp SExpList SExp) R))
+          (lam (onError (-> ErrorKind (-> SourcePos R)))
+            (app (app (tapp outcome R) onSuccess) onError))))))
+  (def readSExpSourceLocatedOutcome
+    (-> String SExpLocatedReaderOutcome)
+    (lam (source String)
+      (app
+        (lam (outcome SExpReaderOutcome)
+          (app
+            (app
+              (app (tapp caseSExpReaderOutcome SExpLocatedReaderOutcome)
+                outcome)
+              (lam (forms (tapp SExpList SExp))
+                (app makeSExpLocatedReaderSuccess forms)))
+            (lam (kind ErrorKind)
+              (lam (offset Index)
+                (app (app makeSExpLocatedReaderFailure kind)
+                  (app (app sourcePositionAtOffset source) offset))))))
+        (app readSExpSourceOutcome source))))
+
+  (main (app (app sourcePos sourceOne) sourceOne)))

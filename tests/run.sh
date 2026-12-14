@@ -88,6 +88,12 @@ PY
   "$root/examples/sexp-span-ast-reader.fw" \
   >"$tmp/sexp-span-ast-reader-build.out"
 "$tmp/sexp-span-ast-reader"
+"$root/bootstrap" --check "$root/examples/sexp-source-position.fw" \
+  >"$tmp/sexp-source-position-check.out"
+"$root/bootstrap" --fuel 100000000 --exe "$tmp/sexp-source-position" \
+  "$root/examples/sexp-source-position.fw" \
+  >"$tmp/sexp-source-position-build.out"
+"$tmp/sexp-source-position"
 
 # Native Boolean entrypoints are emitted as C and linked to machine code.
 "$root/bootstrap" --exe "$tmp/native-true" "$root/examples/if-true.fw" \

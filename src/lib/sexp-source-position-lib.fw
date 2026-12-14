@@ -1,0 +1,59 @@
+(module
+  (import "sexp-lexer-lib.fw")
+  (import "sexp-diagnostic-lib.fw")
+  (import "text-lib.fw")
+  (import "index-lib.fw")
+
+  (def sourcePositionOneIndex Index (app indexSucc indexZero))
+  (def sourcePositionIf
+    (forall (A *) (-> Bool (-> A (-> A A))))
+    (tlam (A *)
+      (lam (condition Bool)
+        (lam (yes A)
+          (lam (no A)
+            (app (app (tapp condition A) yes) no))))))
+
+  (type SourcePositionScanState *
+    (forall (R *) (-> (-> Index (-> Index R)) R)))
+  (def makeSourcePositionScanState
+    (-> Index (-> Index SourcePositionScanState))
+    (lam (line Index)
+      (lam (column Index)
+        (tlam (R *)
+          (lam (select (-> Index (-> Index R)))
+            (app (app select line) column))))))
+  (def initialSourcePositionScanState SourcePositionScanState
+    (app (app makeSourcePositionScanState
+      sourcePositionOneIndex) sourcePositionOneIndex))
+  (def advanceSourcePositionScanState
+    (-> SourcePositionScanState (-> Byte SourcePositionScanState))
+    (lam (state SourcePositionScanState)
+      (lam (byte Byte)
+        (app (tapp state SourcePositionScanState)
+          (lam (line Index)
+            (lam (column Index)
+              (app
+                (app
+                  (app (tapp sourcePositionIf SourcePositionScanState)
+                    (app (app byteEqualNative byte) byteTen))
+                  (app (app makeSourcePositionScanState
+                    (app indexSucc line)) sourcePositionOneIndex))
+                (app (app makeSourcePositionScanState line)
+                  (app indexSucc column)))))))))
+  (def sourcePositionAtOffset (-> String (-> Index SourcePos))
+    (lam (source String)
+      (lam (offset Index)
+        (app
+          (lam (state SourcePositionScanState)
+            (app (tapp state SourcePos)
+              (lam (line Index)
+                (lam (column Index)
+                  (app (app sourcePos line) column)))))
+          (app
+            (app
+              (app (tapp foldBytesLeft SourcePositionScanState)
+                (app (app (app sliceString source) indexZero) offset))
+              advanceSourcePositionScanState)
+            initialSourcePositionScanState)))))
+
+  (main (app (app sourcePos sourceZero) sourceZero)))
