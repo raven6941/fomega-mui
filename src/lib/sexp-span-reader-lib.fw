@@ -1,6 +1,7 @@
 (module
   (import "sexp-builder-lib.fw")
   (import "sexp-lexer-lib.fw")
+  (import "sexp-string-decoder-lib.fw")
 
   (def spanReaderBoolFromStringBool (-> StringBool Bool)
     (lam (value StringBool)
@@ -18,6 +19,18 @@
           (app currentSExpBuildForms state))
           (app parentSExpBuildForms state))
         true)))
+
+  (def addDecodedSExpString
+    (-> SExpBuildState (-> SExpStringDecodeState SExpBuildState))
+    (lam (state SExpBuildState)
+      (lam (decoded SExpStringDecodeState)
+        (app
+          (app (app (tapp lexicalIf SExpBuildState)
+            (app successfulSExpStringDecode decoded))
+            (app (app addSExpBuildNode state)
+              (app sexpString
+                (app sexpBytesOfString (app decodedSExpString decoded)))))
+          (app failSExpBuildState state)))))
 
   (def classifySExpTokenText
     (-> SExpBuildState (-> String SExpBuildState))
@@ -38,7 +51,8 @@
                 (app (tapp lexicalIf SExpBuildState)
                   (app (app spanReaderStringEquals "\"")
                     (app (app stringTake byteOne) text)))
-                (app failSExpBuildState state))
+                (app (app addDecodedSExpString state)
+                  (app decodeSExpStringToken text)))
               (app (app addSExpBuildNode state)
                 (app sexpAtom (app sexpBytesOfString text)))))))))
 

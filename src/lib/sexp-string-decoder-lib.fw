@@ -1,0 +1,144 @@
+(module
+  (import "sexp-lexer-lib.fw")
+
+  (type SExpStringDecodeState *
+    (forall (R *)
+      (-> (-> String (-> Bool (-> Bool R))) R)))
+  (def makeSExpStringDecodeState
+    (-> String (-> Bool (-> Bool SExpStringDecodeState)))
+    (lam (value String)
+      (lam (escaped Bool)
+        (lam (valid Bool)
+          (tlam (R *)
+            (lam (select (-> String (-> Bool (-> Bool R))))
+              (app (app (app select value) escaped) valid)))))))
+  (def emptySExpStringDecodeState SExpStringDecodeState
+    (app (app (app makeSExpStringDecodeState emptyString) false) true))
+  (def decodedSExpString (-> SExpStringDecodeState String)
+    (lam (state SExpStringDecodeState)
+      (app (tapp state String)
+        (lam (value String)
+          (lam (escaped Bool)
+            (lam (valid Bool) value))))))
+  (def escapedSExpString (-> SExpStringDecodeState Bool)
+    (lam (state SExpStringDecodeState)
+      (app (tapp state Bool)
+        (lam (value String)
+          (lam (escaped Bool)
+            (lam (valid Bool) escaped))))))
+  (def validSExpString (-> SExpStringDecodeState Bool)
+    (lam (state SExpStringDecodeState)
+      (app (tapp state Bool)
+        (lam (value String)
+          (lam (escaped Bool)
+            (lam (valid Bool) valid))))))
+  (def decodeNot (-> Bool Bool)
+    (lam (value Bool) (app (app (tapp value Bool) false) true)))
+  (def decodeAnd (-> Bool (-> Bool Bool))
+    (lam (left Bool)
+      (lam (right Bool)
+        (app (app (tapp left Bool) right) false))))
+  (def chooseSExpStringDecodeState
+    (-> Bool (-> SExpStringDecodeState (-> SExpStringDecodeState SExpStringDecodeState)))
+    (lam (condition Bool)
+      (lam (whenTrue SExpStringDecodeState)
+        (lam (whenFalse SExpStringDecodeState)
+          (app
+            (app (app (tapp lexicalIf SExpStringDecodeState) condition) whenTrue)
+            whenFalse)))))
+  (def decodeAppendByte (-> String (-> Byte String))
+    (lam (prefix String)
+      (lam (byte Byte)
+        (app (app appendString prefix) (app singletonString byte)))))
+  (def byteLowerN Byte
+    (app (app byteAdd byteSixtyFour)
+      (app (app byteAdd byteThirtyTwo)
+        (app (app byteAdd byteEight) (app (app byteAdd byteFour) byteTwo)))))
+  (def byteLowerR Byte
+    (app (app byteAdd byteSixtyFour)
+      (app (app byteAdd byteThirtyTwo)
+        (app (app byteAdd byteSixteen) byteTwo))))
+  (def byteLowerT Byte
+    (app (app byteAdd byteSixtyFour)
+      (app (app byteAdd byteThirtyTwo)
+        (app (app byteAdd byteSixteen) byteFour))))
+  (def byteFortyEight Byte (app (app byteAdd byteThirtyTwo) byteSixteen))
+
+  (def decodeEscapedSExpByte (-> String (-> Byte (-> Bool (-> Bool SExpStringDecodeState))))
+    (lam (value String)
+      (lam (byte Byte)
+        (lam (escaped Bool)
+          (lam (valid Bool)
+            (app
+              (app
+                (app (tapp lexicalIf SExpStringDecodeState) (app (app byteMatches byte) byteBackslash))
+                (app (app (app makeSExpStringDecodeState
+                  (app (app decodeAppendByte value) byteBackslash)) false) true))
+              (app
+                (app
+                  (app (tapp lexicalIf SExpStringDecodeState) (app (app byteMatches byte) byteQuote))
+                  (app (app (app makeSExpStringDecodeState
+                    (app (app decodeAppendByte value) byteQuote)) false) true))
+                (app
+                  (app
+                    (app (tapp lexicalIf SExpStringDecodeState) (app (app byteMatches byte) byteLowerN))
+                    (app (app (app makeSExpStringDecodeState
+                      (app (app decodeAppendByte value) byteTen)) false) true))
+                  (app
+                    (app
+                      (app (tapp lexicalIf SExpStringDecodeState) (app (app byteMatches byte) byteLowerR))
+                      (app (app (app makeSExpStringDecodeState
+                        (app (app decodeAppendByte value) byteThirteen)) false) true))
+                    (app
+                      (app
+                        (app (tapp lexicalIf SExpStringDecodeState) (app (app byteMatches byte) byteLowerT))
+                        (app (app (app makeSExpStringDecodeState
+                          (app (app decodeAppendByte value) byteNine)) false) true))
+                      (app
+                        (app
+                          (app (tapp lexicalIf SExpStringDecodeState) (app (app byteMatches byte) byteFortyEight))
+                          (app (app (app makeSExpStringDecodeState
+                            (app (app decodeAppendByte value) byteZero)) false) true))
+                        (app (app (app makeSExpStringDecodeState value) false) false))))))))))))
+  (def advanceSExpStringDecodeState
+    (-> SExpStringDecodeState (-> Byte SExpStringDecodeState))
+    (lam (state SExpStringDecodeState)
+      (lam (byte Byte)
+        (app (tapp state SExpStringDecodeState)
+          (lam (value String)
+            (lam (escaped Bool)
+              (lam (valid Bool)
+                (app
+                  (app
+                    (app chooseSExpStringDecodeState valid)
+                    (app
+                      (app
+                        (app chooseSExpStringDecodeState escaped)
+                        (app (app (app (app decodeEscapedSExpByte value) byte) escaped) valid))
+                      (app
+                        (app
+                          (app chooseSExpStringDecodeState
+                            (app (app byteMatches byte) byteBackslash))
+                          (app (app (app makeSExpStringDecodeState value) true) true))
+                          (app (app (app makeSExpStringDecodeState
+                            (app (app decodeAppendByte value) byte)) false) true))))
+                  (app (app (app makeSExpStringDecodeState value) false) false)))))))))
+  (def decodeSExpStringContents (-> String SExpStringDecodeState)
+    (lam (contents String)
+      (app
+        (app
+          (app (tapp foldBytesLeft SExpStringDecodeState) contents)
+          advanceSExpStringDecodeState)
+        emptySExpStringDecodeState)))
+  (def decodeSExpStringToken (-> String SExpStringDecodeState)
+    (lam (token String)
+      (app decodeSExpStringContents
+        (app stringReverse
+          (app (app stringDrop byteOne)
+            (app stringReverse (app (app stringDrop byteOne) token)))))))
+  (def successfulSExpStringDecode (-> SExpStringDecodeState Bool)
+    (lam (state SExpStringDecodeState)
+      (app (app decodeAnd (app validSExpString state))
+        (app decodeNot (app escapedSExpString state)))))
+
+  (main emptyString))
