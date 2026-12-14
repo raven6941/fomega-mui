@@ -229,7 +229,14 @@ process ordinary source files comfortably. Issue #159 adds
 from `builtin:bytes/v1`; it scans valid UTF-8 strings in source order with
 bounded per-byte stack depth and also provides native byte equality. This is a
 reusable text-iteration capability, not a parser primitive. Issue #160 uses it
-as the starting point for an object-language source reader.
+as the starting point for an object-language source reader. The reader also
+depends on issue #163's reusable `Index` scalar: a bounded Church-natural API
+with zero, successor, equality, and limit values, backed by compact native
+values so per-byte line and column updates do not expand Church arithmetic.
+Values are limited to 1,048,577; successor at the limit fails. The ABI
+validates the declared `Index` and `Bool` encodings; parser behavior and
+position state remain ordinary object-language code. A one-megabyte scan uses
+an explicit 10,000,000-step runtime fuel budget rather than the lower default.
 
 Issue #151 adds `args-lib.fw` and `builtin:args/v1`. Its deferred
 `getArgs : IO (Result Error Args)` action excludes argv[0] and returns a

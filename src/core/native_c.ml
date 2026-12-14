@@ -51,7 +51,7 @@ extern char **environ;
 static Value *runtime_string_after_type_code(Env *, Value *);
 static Value *result_after_type_code(Env *, Value *);
 static Value *list_after_type_code(Env *, Value *);
-enum { VALUE_CLOSURE, VALUE_MARKER, VALUE_STRING, VALUE_BYTE_NAT,
+enum { VALUE_CLOSURE, VALUE_MARKER, VALUE_STRING, VALUE_BYTE_NAT, VALUE_INDEX,
   VALUE_BYTE_NIL, VALUE_BYTE_NODE, VALUE_RESULT, VALUE_LIST };
 struct Value { Code code; Env *environment; int is_type_lambda; int marker;
   int value_kind; unsigned char *bytes; size_t byte_count; Value *next;
@@ -65,6 +65,7 @@ static int process_argument_list_overflow = 0;
 static int runtime_argc = 0;
 static char **runtime_argv = NULL;
 #define FOMEGA_MAX_CALL_DEPTH 1024
+#define FOMEGA_INDEX_MAX 1048577
 static Value *unit_value;
 
 static void fail(const char *message) {
@@ -141,6 +142,16 @@ static Value *make_church_natural(int count) {
   value->bytes = NULL; value->byte_count = 0; value->next = NULL;
   value->head = NULL; return value;
 }
+static Value *make_index_value(int count) {
+  if (count < 0 || count > FOMEGA_INDEX_MAX)
+    fail("Index value is outside 0..1048577");
+  Value *value = (Value *)malloc(sizeof(Value));
+  if (value == NULL) fail("out of memory");
+  value->code = NULL; value->environment = NULL; value->is_type_lambda = 1;
+  value->marker = count; value->value_kind = VALUE_INDEX;
+  value->bytes = NULL; value->byte_count = 0; value->next = NULL;
+  value->head = NULL; return value;
+}
 static Value *make_result(int is_ok, Value *payload) {
   Value *value = (Value *)malloc(sizeof(Value));
   if (value == NULL) fail("out of memory");
@@ -174,7 +185,8 @@ static Value *string_type_adapter(Env *environment, Value *argument) {
 }
 static Value *natural_step_code(Env *, Value *);
 static Value *apply(Value *function, Value *argument, int type_application) {
-  if (function != NULL && function->value_kind == VALUE_BYTE_NAT && type_application) {
+  if (function != NULL && (function->value_kind == VALUE_BYTE_NAT ||
+      function->value_kind == VALUE_INDEX) && type_application) {
     if (active_calls == FOMEGA_MAX_CALL_DEPTH)
       fail("native call stack limit exhausted");
     ++active_calls;
@@ -302,6 +314,28 @@ static int decode_byte(Value *byte) {
   if (result == NULL || result->value_kind != VALUE_MARKER ||
       result->marker < 0 || result->marker > 255)
     fail("value is not a Church Byte");
+  return result->marker;
+}
+static Value *index_counter_step_code(Env *environment, Value *argument) {
+  (void)environment;
+  if (argument == NULL || argument->value_kind != VALUE_MARKER ||
+      argument->marker < 0 || argument->marker >= FOMEGA_INDEX_MAX)
+    fail("Index value is outside 0..1048577");
+  return make_marker(argument->marker + 1);
+}
+static int decode_index(Value *index) {
+  if (index != NULL && index->value_kind == VALUE_INDEX) {
+    if (index->marker < 0 || index->marker > FOMEGA_INDEX_MAX)
+      fail("Index value is outside 0..1048577");
+    return index->marker;
+  }
+  Value *after_type = apply(index, NULL, 1);
+  Value *after_step = apply(after_type,
+    make_closure(index_counter_step_code, NULL, 0), 0);
+  Value *result = apply(after_step, make_marker(0), 0);
+  if (result == NULL || result->value_kind != VALUE_MARKER ||
+      result->marker < 0 || result->marker > FOMEGA_INDEX_MAX)
+    fail("value is not a Church Index");
   return result->marker;
 }
 static Value *runtime_string_after_type_code(Env *environment, Value *cons) {
@@ -941,6 +975,32 @@ static Value *runtime_byte_equal_first_code(Env *environment, Value *left) {
 static Value *runtime_byte_equal_native(void) {
   return make_closure(runtime_byte_equal_first_code, NULL, 0);
 }
+static Value *runtime_index_zero(void) { return make_index_value(0); }
+static Value *runtime_index_limit(void) { return make_index_value(FOMEGA_INDEX_MAX); }
+static Value *runtime_index_succ_code(Env *environment, Value *index) {
+  (void)environment;
+  int count = decode_index(index);
+  if (count == FOMEGA_INDEX_MAX) fail("Index limit exceeded");
+  tick();
+  return make_index_value(count + 1);
+}
+static Value *runtime_index_succ(void) {
+  return make_closure(runtime_index_succ_code, NULL, 0);
+}
+static Value *runtime_index_equal_second_code(Env *environment, Value *right) {
+  int left_value = decode_index(env_at(environment, 0));
+  int right_value = decode_index(right);
+  tick();
+  return make_boolean(left_value == right_value);
+}
+static Value *runtime_index_equal_first_code(Env *environment, Value *left) {
+  (void)environment;
+  return make_closure(runtime_index_equal_second_code,
+    env_cons(left, NULL), 0);
+}
+static Value *runtime_index_equal(void) {
+  return make_closure(runtime_index_equal_first_code, NULL, 0);
+}
 |} fuel
 
 let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
@@ -982,6 +1042,14 @@ let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
                        Printf.sprintf "  Value *%s = runtime_fold_bytes_left();\n" value
                    | Some "bytes.byte-equal/v1" ->
                        Printf.sprintf "  Value *%s = runtime_byte_equal_native();\n" value
+                   | Some "index.zero/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_index_zero();\n" value
+                   | Some "index.limit/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_index_limit();\n" value
+                   | Some "index.succ/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_index_succ();\n" value
+                   | Some "index.equal/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_index_equal();\n" value
                    | Some symbol -> raise (Unsupported ("unknown runtime symbol " ^ symbol))
                    | None -> raise (Unsupported ("free variable " ^ name))))), value
     | App (function_term, argument_term) ->

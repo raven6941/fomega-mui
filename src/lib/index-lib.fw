@@ -1,0 +1,11 @@
+(module
+  (import "io-lib.fw")
+  (import "string-lib.fw")
+  (import "builtin:runtime/v1")
+
+  (type Index *
+    (forall (N *)
+      (-> (-> N N) (-> N N))))
+  (import "builtin:index/v1")
+
+  (main (app (app indexEqual indexZero indexZero) true)))

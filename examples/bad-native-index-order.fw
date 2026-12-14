@@ -1,0 +1,6 @@
+(module
+  (import "../src/lib/io-lib.fw")
+  (import "../src/lib/string-lib.fw")
+  (type Index * (forall (N *) (-> (-> N N) (-> N N))))
+  (import "builtin:index/v1")
+  (main true))

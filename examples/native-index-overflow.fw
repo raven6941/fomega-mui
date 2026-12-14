@@ -1,0 +1,3 @@
+(module
+  (import "../src/lib/index-lib.fw")
+  (main (app writeBool (app (app indexEqual (app indexSucc indexLimit)) indexZero))))

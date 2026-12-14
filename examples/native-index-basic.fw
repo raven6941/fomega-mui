@@ -1,0 +1,29 @@
+(module
+  (import "../src/lib/index-lib.fw")
+
+  (def indexOne Index (app indexSucc indexZero))
+  (def indexTwo Index (app indexSucc indexOne))
+  (def pureIndexOne Index
+    (tlam (N *)
+      (lam (step (-> N N))
+        (lam (initial N) (app step initial)))))
+  (def indexZeroIsZero Bool (app (app indexEqual indexZero) indexZero))
+  (def indexOneMatchesPure Bool (app (app indexEqual indexOne) pureIndexOne))
+  (def indexTwoIsTwo Bool (app (app indexEqual indexTwo) indexTwo))
+  (def indexTwoIsZero Bool (app (app indexEqual indexTwo) indexZero))
+  (def indexLimitIsLimit Bool (app (app indexEqual indexLimit) indexLimit))
+
+  (main
+    (app (app (tapp (tapp bind Unit) Unit)
+      (app writeBool indexZeroIsZero))
+      (lam (ignoredOne Unit)
+        (app (app (tapp (tapp bind Unit) Unit)
+          (app writeBool indexOneMatchesPure))
+          (lam (ignoredTwo Unit)
+            (app (app (tapp (tapp bind Unit) Unit)
+              (app writeBool indexTwoIsTwo))
+              (lam (ignoredThree Unit)
+                (app (app (tapp (tapp bind Unit) Unit)
+                  (app writeBool indexTwoIsZero))
+                  (lam (ignoredFour Unit)
+                    (app writeBool indexLimitIsLimit)))))))))))
