@@ -164,4 +164,218 @@
             (lam (inString Bool)
               (lam (escaped Bool) count)))))))
 
+  (type SExpSpan *
+    (forall (R *) (-> (-> Index (-> Index R)) R)))
+  (def makeSExpSpan (-> Index (-> Index SExpSpan))
+    (lam (start Index)
+      (lam (stop Index)
+        (tlam (R *)
+          (lam (select (-> Index (-> Index R)))
+            (app (app select start) stop))))))
+  (def caseSExpSpan
+    (forall (R *) (-> SExpSpan (-> (-> Index (-> Index R)) R)))
+    (tlam (R *)
+      (lam (span SExpSpan)
+        (lam (select (-> Index (-> Index R)))
+          (app (tapp span R) select)))))
+
+  (type SExpSpanState *
+    (forall (R *)
+      (-> (-> Index (-> Index (-> Bool (-> Bool (-> Bool
+        (-> (tapp SExpList SExpSpan) R)))))) R)))
+  (def makeSExpSpanState
+    (-> Index (-> Index (-> Bool (-> Bool (-> Bool
+      (-> (tapp SExpList SExpSpan) SExpSpanState))))))
+    (lam (offset Index)
+      (lam (start Index)
+        (lam (inAtom Bool)
+          (lam (inString Bool)
+            (lam (escaped Bool)
+              (lam (spans (tapp SExpList SExpSpan))
+                (tlam (R *)
+                  (lam (select
+                    (-> Index (-> Index (-> Bool (-> Bool (-> Bool
+                      (-> (tapp SExpList SExpSpan) R)))))))
+                    (app (app (app (app (app (app select offset) start)
+                      inAtom) inString) escaped) spans))))))))))
+  (def chooseSExpSpanState
+    (-> Bool (-> SExpSpanState (-> SExpSpanState SExpSpanState)))
+    (lam (condition Bool)
+      (lam (yes SExpSpanState)
+        (lam (no SExpSpanState)
+          (app (app (app (tapp lexicalIf SExpSpanState) condition)
+            yes) no)))))
+  (def initialSExpSpanState SExpSpanState
+    (app (app (app (app (app (app makeSExpSpanState indexZero) indexZero)
+      false) false) false) (tapp sexpNil SExpSpan)))
+  (def addSExpSpan
+    (-> Index (-> Index (-> (tapp SExpList SExpSpan)
+      (tapp SExpList SExpSpan))))
+    (lam (start Index)
+      (lam (stop Index)
+        (lam (spans (tapp SExpList SExpSpan))
+          (app (app (tapp sexpCons SExpSpan)
+            (app (app makeSExpSpan start) stop)) spans)))))
+
+  (def spanEscapedByteState
+    (-> Index (-> Index (-> (tapp SExpList SExpSpan) SExpSpanState)))
+    (lam (offset Index)
+      (lam (start Index)
+        (lam (spans (tapp SExpList SExpSpan))
+          (app (app (app (app (app (app makeSExpSpanState
+            (app indexSucc offset)) start) false) true) false) spans)))))
+  (def spanStartEscapeState
+    (-> Index (-> Index (-> (tapp SExpList SExpSpan) SExpSpanState)))
+    (lam (offset Index)
+      (lam (start Index)
+        (lam (spans (tapp SExpList SExpSpan))
+          (app (app (app (app (app (app makeSExpSpanState
+            (app indexSucc offset)) start) false) true) true) spans)))))
+  (def spanContinueStringState
+    (-> Index (-> Index (-> (tapp SExpList SExpSpan) SExpSpanState)))
+    (lam (offset Index)
+      (lam (start Index)
+        (lam (spans (tapp SExpList SExpSpan))
+          (app (app (app (app (app (app makeSExpSpanState
+            (app indexSucc offset)) start) false) true) false) spans)))))
+  (def spanCloseStringState
+    (-> Index (-> Index (-> (tapp SExpList SExpSpan) SExpSpanState)))
+    (lam (offset Index)
+      (lam (start Index)
+        (lam (spans (tapp SExpList SExpSpan))
+          (app (app (app (app (app (app makeSExpSpanState
+            (app indexSucc offset)) start) false) false) false)
+            (app (app (app addSExpSpan start) (app indexSucc offset)) spans))))))
+  (def advanceInsideSExpSpanString
+    (-> Index (-> Index (-> Bool (-> (tapp SExpList SExpSpan)
+      (-> Byte SExpSpanState)))))
+    (lam (offset Index)
+      (lam (start Index)
+        (lam (escaped Bool)
+          (lam (spans (tapp SExpList SExpSpan))
+            (lam (byte Byte)
+              (app
+                (app (app chooseSExpSpanState escaped)
+                  (app (app (app spanEscapedByteState offset) start) spans))
+                (app
+                  (app (app chooseSExpSpanState (app isLexicalBackslash byte))
+                    (app (app (app spanStartEscapeState offset) start) spans))
+                  (app
+                    (app (app chooseSExpSpanState (app isLexicalQuote byte))
+                      (app (app (app spanCloseStringState offset) start) spans))
+                    (app (app (app spanContinueStringState offset) start) spans))))))))))
+
+  (def finalizeSExpAtomSpan
+    (-> Index (-> Index (-> Bool (-> (tapp SExpList SExpSpan)
+      (tapp SExpList SExpSpan)))))
+    (lam (offset Index)
+      (lam (start Index)
+        (lam (inAtom Bool)
+          (lam (spans (tapp SExpList SExpSpan))
+            (app
+              (app
+                (app (tapp lexicalIf (tapp SExpList SExpSpan)) inAtom)
+                (app (app (app addSExpSpan start) offset) spans))
+              spans))))))
+  (def spanWhitespaceState
+    (-> Index (-> Index (-> Bool (-> (tapp SExpList SExpSpan) SExpSpanState))))
+    (lam (offset Index)
+      (lam (start Index)
+        (lam (inAtom Bool)
+          (lam (spans (tapp SExpList SExpSpan))
+            (app (app (app (app (app (app makeSExpSpanState
+              (app indexSucc offset)) offset) false) false) false)
+              (app (app (app (app finalizeSExpAtomSpan offset) start) inAtom) spans)))))))
+  (def spanParenState
+    (-> Index (-> Index (-> Bool (-> (tapp SExpList SExpSpan) SExpSpanState))))
+    (lam (offset Index)
+      (lam (start Index)
+        (lam (inAtom Bool)
+          (lam (spans (tapp SExpList SExpSpan))
+            (app (app (app (app (app (app makeSExpSpanState
+              (app indexSucc offset)) offset) false) false) false)
+              (app (app (app addSExpSpan offset) (app indexSucc offset))
+                (app (app (app (app finalizeSExpAtomSpan offset) start) inAtom) spans))))))))
+  (def spanQuoteState
+    (-> Index (-> Index (-> Bool (-> (tapp SExpList SExpSpan) SExpSpanState))))
+    (lam (offset Index)
+      (lam (start Index)
+        (lam (inAtom Bool)
+          (lam (spans (tapp SExpList SExpSpan))
+            (app (app (app (app (app (app makeSExpSpanState
+              (app indexSucc offset)) offset) false) true) false)
+              (app (app (app (app finalizeSExpAtomSpan offset) start) inAtom) spans)))))))
+  (def spanContinueAtomState
+    (-> Index (-> Index (-> (tapp SExpList SExpSpan) SExpSpanState)))
+    (lam (offset Index)
+      (lam (start Index)
+        (lam (spans (tapp SExpList SExpSpan))
+          (app (app (app (app (app (app makeSExpSpanState
+            (app indexSucc offset)) start) true) false) false) spans)))))
+  (def spanStartAtomState
+    (-> Index (-> (tapp SExpList SExpSpan) SExpSpanState))
+    (lam (offset Index)
+      (lam (spans (tapp SExpList SExpSpan))
+        (app (app (app (app (app (app makeSExpSpanState
+          (app indexSucc offset)) offset) true) false) false) spans))))
+  (def advanceOutsideSExpSpan
+    (-> Index (-> Index (-> Bool (-> Bool (-> (tapp SExpList SExpSpan)
+      (-> Byte SExpSpanState))))))
+    (lam (offset Index)
+      (lam (start Index)
+        (lam (inAtom Bool)
+          (lam (ignoredString Bool)
+            (lam (spans (tapp SExpList SExpSpan))
+              (lam (byte Byte)
+                (app
+                  (app (app chooseSExpSpanState (app isLexicalWhitespace byte))
+                    (app (app (app (app spanWhitespaceState offset) start) inAtom) spans))
+                  (app
+                    (app (app chooseSExpSpanState (app isLexicalParen byte))
+                      (app (app (app (app spanParenState offset) start) inAtom) spans))
+                    (app
+                      (app (app chooseSExpSpanState (app isLexicalQuote byte))
+                        (app (app (app (app spanQuoteState offset) start) inAtom) spans))
+                      (app
+                        (app (app chooseSExpSpanState inAtom)
+                          (app (app (app spanContinueAtomState offset) start) spans))
+                        (app (app spanStartAtomState offset) spans))))))))))))
+  (def advanceSExpSpanState
+    (-> SExpSpanState (-> Byte SExpSpanState))
+    (lam (state SExpSpanState)
+      (lam (byte Byte)
+        (app (tapp state SExpSpanState)
+          (lam (offset Index)
+            (lam (start Index)
+              (lam (inAtom Bool)
+                (lam (inString Bool)
+                  (lam (escaped Bool)
+                    (lam (spans (tapp SExpList SExpSpan))
+                      (app
+                        (app
+                          (app chooseSExpSpanState inString)
+                          (app (app (app (app (app advanceInsideSExpSpanString
+                            offset) start) escaped) spans) byte))
+                        (app (app (app (app (app (app advanceOutsideSExpSpan
+                          offset) start) inAtom) inString) spans) byte))))))))))))
+  (def finishSExpSpanState (-> SExpSpanState (tapp SExpList SExpSpan))
+    (lam (state SExpSpanState)
+      (app (tapp state (tapp SExpList SExpSpan))
+        (lam (offset Index)
+          (lam (start Index)
+            (lam (inAtom Bool)
+              (lam (inString Bool)
+                (lam (escaped Bool)
+                  (lam (spans (tapp SExpList SExpSpan))
+                    (app (app (app (app finalizeSExpAtomSpan offset) start) inAtom) spans))))))))))
+  (def scanSExpTokenSpansReverse
+    (-> String (tapp SExpList SExpSpan))
+    (lam (source String)
+      (app finishSExpSpanState
+        (app
+          (app
+            (app (tapp foldBytesLeft SExpSpanState) source)
+            advanceSExpSpanState)
+          initialSExpSpanState))))
+
   (main emptyString))

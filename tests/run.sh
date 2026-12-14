@@ -58,6 +58,10 @@ PY
   "$root/examples/sexp-lexical-token-count.fw" \
   >"$tmp/sexp-lexical-token-count-build.out"
 "$tmp/sexp-lexical-token-count"
+"$root/bootstrap" --exe "$tmp/sexp-token-span" \
+  "$root/examples/sexp-token-span.fw" \
+  >"$tmp/sexp-token-span-build.out"
+"$tmp/sexp-token-span"
 
 # Native Boolean entrypoints are emitted as C and linked to machine code.
 "$root/bootstrap" --exe "$tmp/native-true" "$root/examples/if-true.fw" \
