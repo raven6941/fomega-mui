@@ -1,0 +1,11 @@
+(module
+  (type Bool * (forall (C *) (-> C (-> C C))))
+  (def true Bool (tlam (C *) (lam (yes C) (lam (no C) yes))))
+
+  (def diverges Bool
+    (app
+      (fix (-> Bool Bool)
+        (lam (recur (-> Bool Bool))
+          (lam (flag Bool) (app recur flag))))
+      true))
+  (main diverges))

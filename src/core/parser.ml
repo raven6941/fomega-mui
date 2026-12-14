@@ -289,7 +289,88 @@ and fix_term a f =
   in
   let x = fresh 0 in
   let self_call = App (Unfold (rec_op,a,Var x),Var x) in
-  let recursive_body = Lam (x,d,App (f,self_call)) in
+  let rec type_names = function
+    | TVar name -> [name]
+    | Arrow (domain, codomain) -> type_names domain @ type_names codomain
+    | Forall (name, _, body) | TLam (name, _, body) -> name :: type_names body
+    | TApp (fn, argument) -> type_names fn @ type_names argument
+    | TMu (family, index) -> type_names family @ type_names index
+    | Typecase (array, output, inside, recursive_case, value) ->
+        List.concat_map type_names [array; output; inside; recursive_case; value]
+    | TMuOp | TTypecase -> []
+  in
+  let rec term_type_names = function
+    | Var _ -> []
+    | Lam (_, ty, body) -> type_names ty @ term_type_names body
+    | App (fn, argument) -> term_type_names fn @ term_type_names argument
+    | TyLam (name, _, body) -> name :: term_type_names body
+    | TyApp (fn, argument) -> term_type_names fn @ type_names argument
+    | Fold (family, index, body) | Unfold (family, index, body) ->
+        type_names family @ type_names index @ term_type_names body
+  in
+  let used_type_names = ref (type_names a @ type_names rec_op @ term_type_names f) in
+  let fresh_type_name () =
+    let rec choose index =
+      let name = "_fix_type" ^ string_of_int index in
+      if List.mem name !used_type_names then choose (index + 1)
+      else begin
+        used_type_names := name :: !used_type_names;
+        name
+      end
+    in
+    choose 0
+  in
+  let used_term_names = ref (x :: used) in
+  let fresh_term_name () =
+    let rec choose index =
+      let name = "_fix_arg" ^ string_of_int index in
+      if List.mem name !used_term_names then choose (index + 1)
+      else begin
+        used_term_names := name :: !used_term_names;
+        name
+      end
+    in
+    choose 0
+  in
+  let rec substitute_type_variable variable replacement = function
+    | TVar name when name = variable -> replacement
+    | TVar _ as ty -> ty
+    | Arrow (domain, codomain) ->
+        Arrow (substitute_type_variable variable replacement domain,
+          substitute_type_variable variable replacement codomain)
+    | Forall (name, _, _) as ty when name = variable -> ty
+    | Forall (name, kind, body) ->
+        Forall (name, kind, substitute_type_variable variable replacement body)
+    | TLam (name, _, _) as ty when name = variable -> ty
+    | TLam (name, kind, body) ->
+        TLam (name, kind, substitute_type_variable variable replacement body)
+    | TApp (fn, argument) ->
+        TApp (substitute_type_variable variable replacement fn,
+          substitute_type_variable variable replacement argument)
+    | TMu (family, index) ->
+        TMu (substitute_type_variable variable replacement family,
+          substitute_type_variable variable replacement index)
+    | Typecase (array, output, inside, recursive_case, value) ->
+        Typecase (substitute_type_variable variable replacement array,
+          substitute_type_variable variable replacement output,
+          substitute_type_variable variable replacement inside,
+          substitute_type_variable variable replacement recursive_case,
+          substitute_type_variable variable replacement value)
+    | TMuOp | TTypecase as ty -> ty
+  in
+  let rec delay_recursive_value ty value = match ty with
+    | Forall (variable, kind, body) ->
+        let fresh = fresh_type_name () in
+        TyLam (fresh, kind,
+          delay_recursive_value
+            (substitute_type_variable variable (TVar fresh) body)
+            (TyApp (value, TVar fresh)))
+    | Arrow (argument_type, _) ->
+        let argument = fresh_term_name () in
+        Lam (argument, argument_type, App (value, Var argument))
+    | _ -> value
+  in
+  let recursive_body = Lam (x,d,App (f,delay_recursive_value a self_call)) in
   let rolled = Fold (rec_op,a,recursive_body) in
   App (Unfold (rec_op,a,rolled),rolled)
 

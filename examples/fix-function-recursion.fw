@@ -1,0 +1,18 @@
+(module
+  (type Bool * (forall (C *) (-> C (-> C C))))
+  (def true Bool (tlam (C *) (lam (yes C) (lam (no C) yes))))
+  (def false Bool (tlam (C *) (lam (yes C) (lam (no C) no))))
+
+  (def terminatingRecursion Bool
+    (app
+      (fix (-> Bool Bool)
+        (lam (recur (-> Bool Bool))
+          (lam (flag Bool)
+            (app
+              (app
+                (app (tapp flag (-> Bool Bool))
+                  (lam (ignored Bool) true))
+                (lam (ignored Bool) (app recur true)))
+              true))))
+      false))
+  (main terminatingRecursion))

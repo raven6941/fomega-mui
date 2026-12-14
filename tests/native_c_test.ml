@@ -2,6 +2,7 @@ open Syntax
 
 let bool_ty = Forall ("C", Star,
   Arrow (TVar "C", Arrow (TVar "C", TVar "C")))
+let bool_function_ty = Arrow (bool_ty, bool_ty)
 
 let reference_boolean_result term fuel =
   match Runtime_evaluator.eval_with_fuel fuel term with
@@ -53,6 +54,24 @@ let () =
     let expected = if reference_boolean_result captured_boolean 200 then 0 else 1 in
     if actual <> expected then
       failwith "native captured closure differed from the reference evaluator");
+  let recursive_boolean_function = Lam ("recur", bool_function_ty,
+    Lam ("flag", bool_ty,
+      App (
+        App (
+          App (TyApp (Var "flag", bool_function_ty),
+            Lam ("then", bool_ty, church_bool true)),
+          Lam ("else", bool_ty, App (Var "recur", church_bool true))),
+        church_bool true))) in
+  let terminating_recursion = App
+    (Parser.fix_term bool_function_ty recursive_boolean_function,
+      church_bool false) in
+  with_temp_base (fun base ->
+    let actual = compile_and_run ~observe_bool:true ~fuel:500L base
+        terminating_recursion in
+    let expected = if reference_boolean_result terminating_recursion 500
+      then 0 else 1 in
+    if actual <> expected then
+      failwith "native recursive function differed from the reference evaluator");
   let recursive_operator = TLam ("R", KArrow (Star, Star),
     TLam ("A", Star, Arrow (TApp (TVar "R", TVar "A"), TVar "A"))) in
   let recursive_type = TMu (recursive_operator, bool_ty) in
@@ -62,15 +81,15 @@ let () =
   with_temp_base (fun base ->
     if compile_and_run ~fuel:100L base unfold_fold <> 0 then
       failwith "compiled fold/unfold did not exit successfully");
-  let divergent = Parser.parse
+  let divergent_fix = Parser.parse
     "(fix (forall (A *) A) (lam (x (forall (A *) A)) x))"
     |> Parser.term in
+  let divergent = TyApp (divergent_fix, bool_ty) in
   with_temp_base (fun base ->
     if compile_and_run ~fuel:30L base divergent <> 70 then
       failwith "compiled divergent term did not stop at the fuel limit");
-  let bottom_type = Forall ("A", Star, TVar "A") in
   let unused_divergent_argument = App (
-    Lam ("ignored", bottom_type, church_bool true), divergent) in
+    Lam ("ignored", bool_ty, church_bool true), divergent) in
   with_temp_base (fun base ->
     if compile_and_run ~observe_bool:true ~fuel:200L base
       unused_divergent_argument <> 70 then
