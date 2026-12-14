@@ -5,6 +5,7 @@
     (lam (left Bool)
       (lam (right Bool)
         (app (app (tapp left Bool) right) false))))
+  (def sourceOne SourceCount (app sourceSucc sourceZero))
   (def sourceTwo SourceCount (app sourceSucc sourceOne))
   (def sourceSeven SourceCount
     (app sourceSucc
