@@ -131,6 +131,19 @@ printf '%s\n' "$root/src/lib/list-lib.fw" \
   >>"$tmp/path-resolution-expected.out"
 cmp "$tmp/path-resolution-expected.out" "$tmp/path-resolution.out"
 
+# The object-language loader library combines native file IO with its
+# self-hosted S-expression parser and returns import paths as typed data.
+"$root/bootstrap" --check "$root/src/lib/module-loader-lib.fw" \
+  >"$tmp/module-loader-lib-check.out"
+"$root/bootstrap" --fuel 100000000 --exe "$tmp/module-import-file-manifest" \
+  "$root/examples/module-import-file-manifest.fw" \
+  >"$tmp/module-import-file-manifest-build.out"
+(cd "$root" && "$tmp/module-import-file-manifest") \
+  >"$tmp/module-import-file-manifest.out"
+printf 'alpha.fw\n' >"$tmp/module-import-file-manifest-expected.out"
+cmp "$tmp/module-import-file-manifest-expected.out" \
+  "$tmp/module-import-file-manifest.out"
+
 # The object-language module library parses a source module and extracts its
 # import manifest without host-side AST inspection.
 "$root/bootstrap" --check "$root/src/lib/sexp-module-lib.fw" \

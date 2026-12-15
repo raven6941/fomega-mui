@@ -12,6 +12,15 @@
         (lam (no String)
           (app (app (tapp condition String) yes) no)))))
 
+  (def chooseModulePaths
+    (-> StringBool
+      (-> (tapp SExpList String)
+        (-> (tapp SExpList String) (tapp SExpList String))))
+    (lam (condition StringBool)
+      (lam (yes (tapp SExpList String))
+        (lam (no (tapp SExpList String))
+          (app (app (tapp condition (tapp SExpList String)) yes) no)))))
+
   (def sexpBytesToString
     (-> (tapp SExpList Byte) String)
     (lam (bytes (tapp SExpList Byte))
@@ -141,6 +150,43 @@
                     (app recur tail)))))
             emptyString)))))
 
+  (def prependImportPath
+    (-> SExp (-> (tapp SExpList String) (tapp SExpList String)))
+    (lam (form SExp)
+      (lam (tail (tapp SExpList String))
+        (app
+          (app (app chooseModulePaths (app sexpIsImport form))
+            (app (app (tapp sexpCons String)
+              (app secondSExpString (app sexpNodeList form))) tail))
+          tail))))
+
+  (def collectImportPaths
+    (-> (tapp SExpList SExp) (tapp SExpList String))
+    (fix (-> (tapp SExpList SExp) (tapp SExpList String))
+      (lam (recur (-> (tapp SExpList SExp) (tapp SExpList String)))
+        (lam (remaining (tapp SExpList SExp))
+          (app
+            (app
+              (app (tapp (tapp caseSExpList SExp) (tapp SExpList String)) remaining)
+              (lam (form SExp)
+                (lam (tail (tapp SExpList SExp))
+                  (app (app prependImportPath form) (app recur tail)))))
+            (tapp sexpNil String))))))
+
+  (def importPathsToLines
+    (-> (tapp SExpList String) String)
+    (fix (-> (tapp SExpList String) String)
+      (lam (recur (-> (tapp SExpList String) String))
+        (lam (remaining (tapp SExpList String))
+          (app
+            (app
+              (app (tapp (tapp caseSExpList String) String) remaining)
+              (lam (path String)
+                (lam (tail (tapp SExpList String))
+                  (app (app appendString (app (app appendString path) "\n"))
+                    (app recur tail)))))
+            emptyString)))))
+
   (def moduleImportsFromSource (-> String String)
     (lam (source String)
       (app
@@ -153,5 +199,19 @@
                 (app sexpNodeList (app firstSExpNode forms))))))
         (lam (kind ErrorKind)
           (lam (offset Index) emptyString)))))
+
+  (def moduleImportPathsFromSource
+    (-> String (tapp SExpList String))
+    (lam (source String)
+      (app
+        (app
+          (app (tapp caseSExpReaderOutcome (tapp SExpList String))
+            (app readSExpSourceOutcome source))
+          (lam (forms (tapp SExpList SExp))
+            (app collectImportPaths
+              (app dropFirstSExp
+                (app sexpNodeList (app firstSExpNode forms))))))
+        (lam (kind ErrorKind)
+          (lam (offset Index) (tapp sexpNil String))))))
 
   (main emptyString))

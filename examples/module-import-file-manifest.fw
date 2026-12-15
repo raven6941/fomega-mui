@@ -1,0 +1,18 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/module-loader-lib.fw")
+
+  (def reportImportPaths (-> ModuleImportPathsResult (tapp IO Unit))
+    (lam (result ModuleImportPathsResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error) (app writeLine error)))
+        (lam (paths (tapp SExpList String))
+          (app writeString (app importPathsToLines paths))))))
+
+  (main
+    (app
+      (app (tapp (tapp bind ModuleImportPathsResult) Unit)
+        (app readModuleImportPaths "examples/modules/module-manifest-root.fw"))
+      reportImportPaths))
+)
