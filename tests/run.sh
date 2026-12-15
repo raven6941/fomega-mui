@@ -127,6 +127,8 @@ grep -Fxq 'usage: sexp-reader-file-demo SOURCE' "$tmp/sexp-reader-file-usage.out
 "$tmp/path-resolution" >"$tmp/path-resolution.out"
 printf '/project/src/../lib/units.fw\n/vendor/units.fw\n/project/é/\n/\n' \
   >"$tmp/path-resolution-expected.out"
+printf '%s\n' "$root/src/lib/list-lib.fw" \
+  >>"$tmp/path-resolution-expected.out"
 cmp "$tmp/path-resolution-expected.out" "$tmp/path-resolution.out"
 
 # Native Boolean entrypoints are emitted as C and linked to machine code.

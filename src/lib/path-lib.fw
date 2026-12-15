@@ -6,6 +6,8 @@
   (import "text-lib.fw")
   (import "file-lib.fw")
 
+  (type CanonicalPathResult * (tapp (tapp Result Error) String))
+
   (type PathScanState *
     (forall (R *) (-> (-> Index (-> Index R)) R)))
 
@@ -85,5 +87,12 @@
             importedPath)
           (app (app appendString (app pathDirectory parentFile))
             importedPath)))))
+
+  (def canonicalizeImportPath
+    (-> String (-> String (tapp IO CanonicalPathResult)))
+    (lam (parentFile String)
+      (lam (importedPath String)
+        (app canonicalizePath
+          (app (app resolveImportPath parentFile) importedPath)))))
 
   (main emptyString))

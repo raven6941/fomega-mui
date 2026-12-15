@@ -24,4 +24,24 @@
             (app (app appendString multibyteDirectory) "\n"))
           (app (app appendString rootDirectory) "\n")))))
 
-  (main (app writeString pathReports)))
+  (def reportCanonicalPath
+    (-> CanonicalPathResult (tapp IO Unit))
+    (lam (result CanonicalPathResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error)
+            (app writeLine
+              (app (app appendString "canonicalize error: ") error))))
+        writeLine)))
+
+  (main
+    (app
+      (app (tapp (tapp bind Unit) Unit) (app writeString pathReports))
+      (lam (ignored Unit)
+        (app
+          (app (tapp (tapp bind CanonicalPathResult) Unit)
+            (app
+              (app canonicalizeImportPath
+                "examples/modules/canonical-import-main.fw")
+              "../../src/lib/list-lib.fw"))
+          reportCanonicalPath)))))
