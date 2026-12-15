@@ -31,7 +31,8 @@ let find_depth name names =
   loop 0 names
 
 let c_prelude fuel =
-  Printf.sprintf {|#define _POSIX_C_SOURCE 200809L
+  Printf.sprintf {|#define _XOPEN_SOURCE 700
+#define _POSIX_C_SOURCE 200809L
 #include <stddef.h>
 #include <stdint.h>
 #include <errno.h>
@@ -547,24 +548,32 @@ static char *filesystem_path(Value *path_value, const char **error) {
   size_t length = 0;
   int too_large = 0;
   unsigned char *bytes = collect_string_bytes(path_value, &length, &too_large);
-  if (too_large) { *error = "path exceeds 1 MiB limit"; return NULL; }
+  if (too_large) {
+    free(bytes); *error = "path exceeds 1 MiB limit"; return NULL;
+  }
   if (!valid_utf8_bytes(bytes, length)) {
+    free(bytes);
     *error = "path is not valid UTF-8"; return NULL;
   }
   if (memchr(bytes, 0, length) != NULL) {
+    free(bytes);
     *error = "path contains NUL byte"; return NULL;
   }
   char *path = (char *)malloc(length + 1);
-  if (path == NULL) fail("out of memory");
+  if (path == NULL) { free(bytes); fail("out of memory"); }
   if (length != 0) memcpy(path, bytes, length);
-  path[length] = '\0'; return path;
+  path[length] = '\0';
+  free(bytes);
+  return path;
 }
 static Value *read_file_result(Value *path_value) {
   const char *path_error = NULL;
   char *path = filesystem_path(path_value, &path_error);
   if (path == NULL) return filesystem_error("readFile", path_error);
   FILE *file = fopen(path, "rb");
-  if (file == NULL) return filesystem_error("readFile", strerror(errno));
+  int open_errno = errno;
+  free(path);
+  if (file == NULL) return filesystem_error("readFile", strerror(open_errno));
   const size_t limit = 1048576;
   unsigned char *bytes = (unsigned char *)malloc(limit + 1);
   if (bytes == NULL) fail("out of memory");
@@ -583,6 +592,33 @@ static Value *read_file_result(Value *path_value) {
     return filesystem_error("readFile", "file is not valid UTF-8");
   return make_result(1, make_string(bytes, length));
 }
+static Value *canonicalize_path_result(Value *path_value) {
+  const char *path_error = NULL;
+  char *path = filesystem_path(path_value, &path_error);
+  if (path == NULL) return filesystem_error("canonicalizePath", path_error);
+  char *canonical = realpath(path, NULL);
+  if (canonical == NULL) {
+    int saved_errno = errno;
+    free(path);
+    return filesystem_error("canonicalizePath", strerror(saved_errno));
+  }
+  size_t canonical_length = strlen(canonical);
+  if (canonical_length > 1048576) {
+    free(canonical);
+    free(path);
+    return filesystem_error("canonicalizePath", "resolved path exceeds 1 MiB limit");
+  }
+  if (!valid_utf8_bytes((const unsigned char *)canonical, canonical_length)) {
+    free(canonical);
+    free(path);
+    return filesystem_error("canonicalizePath", "resolved path is not valid UTF-8");
+  }
+  Value *result = make_result(1,
+    make_string((const unsigned char *)canonical, canonical_length));
+  free(canonical);
+  free(path);
+  return result;
+}
 static Value *write_file_result(Value *path_value, Value *contents_value) {
   const char *path_error = NULL;
   char *path = filesystem_path(path_value, &path_error);
@@ -595,7 +631,9 @@ static Value *write_file_result(Value *path_value, Value *contents_value) {
   if (!valid_utf8_bytes(bytes, length))
     return filesystem_error("writeFile", "content is not valid UTF-8");
   FILE *file = fopen(path, "wb");
-  if (file == NULL) return filesystem_error("writeFile", strerror(errno));
+  int open_errno = errno;
+  free(path);
+  if (file == NULL) return filesystem_error("writeFile", strerror(open_errno));
   int failed = (length != 0 && fwrite(bytes, 1, length, file) != length);
   if (!failed && fflush(file) == EOF) failed = 1;
   int saved_errno = failed ? errno : 0;
@@ -908,6 +946,24 @@ static Value *runtime_read_file_code(Env *environment, Value *path) {
 static Value *runtime_read_file(void) {
   return make_closure(runtime_read_file_code, NULL, 0);
 }
+static Value *runtime_io_canonicalize_path_action_code(Env *environment,
+    Value *continuation) {
+  Value *result = canonicalize_path_result(env_at(environment, 0));
+  return apply(continuation, result, 0);
+}
+static Value *runtime_io_canonicalize_path_type_code(Env *environment,
+    Value *argument) {
+  (void)argument;
+  return make_closure(runtime_io_canonicalize_path_action_code, environment, 0);
+}
+static Value *runtime_canonicalize_path_code(Env *environment, Value *path) {
+  (void)environment;
+  return make_closure(runtime_io_canonicalize_path_type_code,
+    env_cons(path, NULL), 1);
+}
+static Value *runtime_canonicalize_path(void) {
+  return make_closure(runtime_canonicalize_path_code, NULL, 0);
+}
 static Value *runtime_io_write_file_action_code(Env *environment, Value *continuation) {
   Value *path = env_at(environment, 1);
   Value *contents = env_at(environment, 0);
@@ -1075,6 +1131,8 @@ let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
                        Printf.sprintf "  Value *%s = runtime_write_string();\n" value
                    | Some "filesystem.read-utf8/v1" ->
                        Printf.sprintf "  Value *%s = runtime_read_file();\n" value
+                   | Some "filesystem.canonicalize-path/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_canonicalize_path();\n" value
                    | Some "filesystem.write-utf8/v1" ->
                        Printf.sprintf "  Value *%s = runtime_write_file();\n" value
                    | Some "args.utf8-list/v1" ->

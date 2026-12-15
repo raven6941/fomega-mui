@@ -1,0 +1,3 @@
+(module
+  (import "../src/lib/file-lib.fw")
+  (main (app canonicalizePath true)))

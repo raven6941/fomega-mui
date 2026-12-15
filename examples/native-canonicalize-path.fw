@@ -1,0 +1,38 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/file-lib.fw")
+  (import "../src/lib/args-lib.fw")
+
+  (type PathResult * (tapp (tapp Result Error) String))
+
+  (def reportPathResult (-> PathResult (tapp IO Unit))
+    (lam (result PathResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error)
+            (app writeLine (app (app appendString "path error: ") error))))
+        writeLine)))
+
+  (def canonicalizeFirstArg (-> Args (tapp IO Unit))
+    (lam (arguments Args)
+      (app
+        (app (tapp arguments (tapp IO Unit))
+          (lam (path String)
+            (lam (ignored (tapp IO Unit)) (app
+              (app (tapp (tapp bind PathResult) Unit)
+                (app canonicalizePath path))
+              reportPathResult))))
+        (app writeLine "usage: native-canonicalize-path PATH"))))
+
+  (def reportArgsResult (-> ArgsResult (tapp IO Unit))
+    (lam (result ArgsResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error)
+            (app writeLine (app (app appendString "argument error: ") error))))
+        canonicalizeFirstArg)))
+
+  (main
+    (app
+      (app (tapp (tapp bind ArgsResult) Unit) getArgs)
+      reportArgsResult)))
