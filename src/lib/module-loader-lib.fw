@@ -1,0 +1,29 @@
+(module
+  (import "io-lib.fw")
+  (import "result-lib.fw")
+  (import "file-lib.fw")
+  (import "sexp-module-lib.fw")
+  (import "builtin:runtime/v1")
+  (import "builtin:filesystem/v1")
+
+  (type ModuleImportPathsResult *
+    (tapp (tapp Result Error) (tapp SExpList String)))
+  (type ModuleSourceResult * (tapp (tapp Result Error) String))
+
+  (def readModuleImportPaths (-> String (tapp IO ModuleImportPathsResult))
+    (lam (path String)
+      (app
+        (app (tapp (tapp bind ModuleSourceResult) ModuleImportPathsResult)
+          (app readFile path))
+        (lam (result ModuleSourceResult)
+          (app
+            (tapp return ModuleImportPathsResult)
+            (app
+              (app (tapp result ModuleImportPathsResult)
+                (lam (error Error)
+                  (app (tapp (tapp Err Error) (tapp SExpList String)) error)))
+              (lam (source String)
+                (app (tapp (tapp Ok Error) (tapp SExpList String))
+                  (app moduleImportPathsFromSource source)))))))))
+
+  (main emptyString))
