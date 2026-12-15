@@ -1,0 +1,9 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/sexp-module-lib.fw")
+
+  (def manifestSource String
+    "(module (import \"alpha.fw\"))")
+
+  (main (app writeString (app moduleImportsFromSource manifestSource)))
+)
