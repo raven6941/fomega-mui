@@ -1,0 +1,101 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/file-lib.fw")
+  (import "../src/lib/args-lib.fw")
+  (import "../src/lib/sexp-located-reader-lib.fw")
+
+  (type ReadTextResult * (tapp (tapp Result Error) String))
+
+  (def describeReaderError (-> ErrorKind String)
+    (lam (kind ErrorKind)
+      (app
+        (app
+        (app
+          (app
+            (app
+              (app
+                (app
+                  (app (tapp caseErrorKind String) kind)
+                  "unexpected )")
+                "unclosed list")
+              "unterminated string")
+            "newline in string")
+          "invalid escape")
+        "unexpected end")
+      "trailing input")))
+
+  (def reportSExpNode (-> SExp (tapp IO Unit))
+    (lam (value SExp)
+      (app
+        (app
+          (app
+            (app (tapp caseSExp (tapp IO Unit)) value)
+            (lam (bytes (tapp SExpList Byte))
+              (app writeLine "parsed first form: atom")))
+          (lam (bytes (tapp SExpList Byte))
+            (app writeLine "parsed first form: string")))
+        (lam (forms (tapp SExpList SExp))
+          (app writeLine "parsed first form: list")))))
+
+  (def reportForms (-> (tapp SExpList SExp) (tapp IO Unit))
+    (lam (forms (tapp SExpList SExp))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList SExp) (tapp IO Unit)) forms)
+          (lam (first SExp)
+            (lam (rest (tapp SExpList SExp))
+              (app reportSExpNode first))))
+        (app writeLine "parsed 0 forms"))))
+
+  (def reportParseOutcome (-> SExpLocatedReaderOutcome (tapp IO Unit))
+    (lam (outcome SExpLocatedReaderOutcome)
+      (app
+        (app (app (tapp caseSExpLocatedReaderOutcome (tapp IO Unit)) outcome)
+          reportForms)
+        (lam (kind ErrorKind)
+          (lam (position SourcePos)
+            (app writeLine
+              (app (app appendString "parse error: ")
+                (app describeReaderError kind))))))))
+
+  (def parseFileContents (-> String (tapp IO Unit))
+    (lam (contents String)
+      (app reportParseOutcome
+        (app readSExpSourceLocatedOutcome contents))))
+
+  (def reportReadResult (-> ReadTextResult (tapp IO Unit))
+    (lam (result ReadTextResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error)
+            (app writeLine (app (app appendString "read error: ") error))))
+        parseFileContents)))
+
+  (def readSourceFile (-> String (tapp IO Unit))
+    (lam (path String)
+      (app
+        (app (tapp (tapp bind ReadTextResult) Unit)
+          (app readFile path))
+        reportReadResult)))
+
+  (def handleArgs (-> Args (tapp IO Unit))
+    (lam (arguments Args)
+      (app
+        (app (tapp arguments (tapp IO Unit))
+          (lam (path String)
+            (lam (ignored (tapp IO Unit))
+              (app readSourceFile path))))
+        (app writeLine "usage: sexp-reader-file-demo SOURCE"))))
+
+  (def reportArgsResult (-> ArgsResult (tapp IO Unit))
+    (lam (result ArgsResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error)
+            (app writeLine (app (app appendString "argument error: ") error))))
+        handleArgs)))
+
+  (main
+    (app
+      (app (tapp (tapp bind ArgsResult) Unit) getArgs)
+      reportArgsResult)))
