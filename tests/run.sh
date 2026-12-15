@@ -140,7 +140,8 @@ cmp "$tmp/path-resolution-expected.out" "$tmp/path-resolution.out"
   >"$tmp/module-import-file-manifest-build.out"
 (cd "$root" && "$tmp/module-import-file-manifest") \
   >"$tmp/module-import-file-manifest.out"
-printf 'alpha.fw\n' >"$tmp/module-import-file-manifest-expected.out"
+printf '%s\n' "$root/examples/modules/child.fw" \
+  >"$tmp/module-import-file-manifest-expected.out"
 cmp "$tmp/module-import-file-manifest-expected.out" \
   "$tmp/module-import-file-manifest.out"
 

@@ -2,6 +2,7 @@
   (import "io-lib.fw")
   (import "result-lib.fw")
   (import "file-lib.fw")
+  (import "path-lib.fw")
   (import "sexp-module-lib.fw")
   (import "builtin:runtime/v1")
   (import "builtin:filesystem/v1")
@@ -9,6 +10,71 @@
   (type ModuleImportPathsResult *
     (tapp (tapp Result Error) (tapp SExpList String)))
   (type ModuleSourceResult * (tapp (tapp Result Error) String))
+  (type CanonicalImportPathsResult *
+    (tapp (tapp Result Error) (tapp SExpList String)))
+  (type CanonicalImportPathResult * (tapp (tapp Result Error) String))
+
+  (def returnCanonicalImportError (-> Error (tapp IO CanonicalImportPathsResult))
+    (lam (error Error)
+      (app (tapp return CanonicalImportPathsResult)
+        (app (tapp (tapp Err Error) (tapp SExpList String)) error))))
+
+  (def returnCanonicalImportPaths
+    (-> (tapp SExpList String) (tapp IO CanonicalImportPathsResult))
+    (lam (paths (tapp SExpList String))
+      (app (tapp return CanonicalImportPathsResult)
+        (app (tapp (tapp Ok Error) (tapp SExpList String)) paths))))
+
+  (def canonicalizeModuleImportPath
+    (-> String (-> String (tapp IO CanonicalImportPathResult)))
+    (lam (parentFile String)
+      (lam (importedPath String)
+        (app
+          (app (tapp (tapp bind CanonicalImportPathResult)
+            CanonicalImportPathResult)
+            (app (app canonicalizeImportPath parentFile) importedPath))
+          (lam (result CanonicalImportPathResult)
+            (app (tapp return CanonicalImportPathResult) result))))))
+
+  (def canonicalizeModuleImportPaths
+    (-> String (-> (tapp SExpList String)
+      (tapp IO CanonicalImportPathsResult)))
+    (lam (parentFile String)
+      (fix (-> (tapp SExpList String)
+        (tapp IO CanonicalImportPathsResult))
+        (lam (recur (-> (tapp SExpList String)
+          (tapp IO CanonicalImportPathsResult)))
+          (lam (imports (tapp SExpList String))
+            (app
+              (app
+                (app (tapp (tapp caseSExpList String)
+                  (tapp IO CanonicalImportPathsResult)) imports)
+                (lam (importedPath String)
+                  (lam (tail (tapp SExpList String))
+                    (app
+                      (app (tapp (tapp bind CanonicalImportPathResult)
+                        CanonicalImportPathsResult)
+                        (app (app canonicalizeImportPath parentFile) importedPath))
+                      (lam (pathResult CanonicalImportPathResult)
+                        (app
+                          (app (tapp pathResult
+                            (tapp IO CanonicalImportPathsResult))
+                            returnCanonicalImportError)
+                          (lam (canonicalPath String)
+                            (app
+                              (app (tapp (tapp bind CanonicalImportPathsResult)
+                                CanonicalImportPathsResult)
+                                (app recur tail))
+                              (lam (tailResult CanonicalImportPathsResult)
+                                (app
+                                  (app (tapp tailResult
+                                    (tapp IO CanonicalImportPathsResult))
+                                    returnCanonicalImportError)
+                                  (lam (canonicalTail (tapp SExpList String))
+                                    (app returnCanonicalImportPaths
+                                      (app (app (tapp sexpCons String)
+                                        canonicalPath) canonicalTail)))))))))))))
+              (app returnCanonicalImportPaths (tapp sexpNil String))))))))
 
   (def readModuleImportPaths (-> String (tapp IO ModuleImportPathsResult))
     (lam (path String)
