@@ -95,6 +95,29 @@ PY
   >"$tmp/sexp-source-position-build.out"
 "$tmp/sexp-source-position"
 
+# The native reader loads source through the file library, parses it, and
+# reports success, syntax errors, file errors, and missing arguments.
+"$root/bootstrap" --check "$root/examples/sexp-reader-file-demo.fw" \
+  >"$tmp/sexp-reader-file-demo-check.out"
+"$root/bootstrap" --fuel 100000000 --exe "$tmp/sexp-reader-file-demo" \
+  "$root/examples/sexp-reader-file-demo.fw" \
+  >"$tmp/sexp-reader-file-demo-build.out"
+reader_file_tmp="$tmp/sexp-reader-file-demo-fixtures"
+mkdir -p "$reader_file_tmp"
+printf '(module (main))\n' >"$reader_file_tmp/valid.scm"
+printf '(module\n' >"$reader_file_tmp/malformed.scm"
+(cd "$reader_file_tmp" && "$tmp/sexp-reader-file-demo" valid.scm) \
+  >"$tmp/sexp-reader-file-valid.out"
+grep -Fxq 'parsed first form: list' "$tmp/sexp-reader-file-valid.out"
+(cd "$reader_file_tmp" && "$tmp/sexp-reader-file-demo" malformed.scm) \
+  >"$tmp/sexp-reader-file-malformed.out"
+grep -Fxq 'parse error: unclosed list' "$tmp/sexp-reader-file-malformed.out"
+(cd "$reader_file_tmp" && "$tmp/sexp-reader-file-demo" missing.scm) \
+  >"$tmp/sexp-reader-file-missing.out"
+grep -Fq 'read error: readFile: ' "$tmp/sexp-reader-file-missing.out"
+"$tmp/sexp-reader-file-demo" >"$tmp/sexp-reader-file-usage.out"
+grep -Fxq 'usage: sexp-reader-file-demo SOURCE' "$tmp/sexp-reader-file-usage.out"
+
 # Native Boolean entrypoints are emitted as C and linked to machine code.
 "$root/bootstrap" --exe "$tmp/native-true" "$root/examples/if-true.fw" \
   >"$tmp/native-true-build.out"
