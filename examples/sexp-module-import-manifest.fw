@@ -5,5 +5,5 @@
   (def manifestSource String
     "(module (import \"alpha.fw\"))")
 
-  (main (app writeLine (app moduleImportsFromSource manifestSource)))
+  (main (app writeString (app moduleImportsFromSource manifestSource)))
 )
