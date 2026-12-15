@@ -1,0 +1,98 @@
+(module
+  (import "string-lib.fw")
+  (import "string-ops-lib.fw")
+  (import "index-lib.fw")
+  (import "bytes-lib.fw")
+  (import "text-lib.fw")
+  (import "file-lib.fw")
+
+  (type CanonicalPathResult * (tapp (tapp Result Error) String))
+
+  (type PathScanState *
+    (forall (R *) (-> (-> Index (-> Index R)) R)))
+
+  (def makePathScanState
+    (-> Index (-> Index PathScanState))
+    (lam (offset Index)
+      (lam (lastSlash Index)
+        (tlam (R *)
+          (lam (select (-> Index (-> Index R)))
+            (app (app select offset) lastSlash))))))
+
+  (def pathScanOffset (-> PathScanState Index)
+    (lam (state PathScanState)
+      (app (tapp state Index)
+        (lam (offset Index) (lam (lastSlash Index) offset)))))
+
+  (def pathScanLastSlash (-> PathScanState Index)
+    (lam (state PathScanState)
+      (app (tapp state Index)
+        (lam (offset Index) (lam (lastSlash Index) lastSlash)))))
+
+  (def pathSlashByte Byte
+    (app
+      (app (app (tapp foldBytesLeft Byte) "/")
+        (lam (ignored Byte) (lam (byte Byte) byte)))
+      byteZero))
+
+  (def choosePathIndex (-> Bool (-> Index (-> Index Index)))
+    (lam (condition Bool)
+      (lam (yes Index)
+        (lam (no Index)
+          (app (app (tapp condition Index) yes) no)))))
+
+  (def advancePathScan (-> PathScanState (-> Byte PathScanState))
+    (lam (state PathScanState)
+      (lam (byte Byte)
+        (app
+          (app makePathScanState
+            (app indexSucc (app pathScanOffset state)))
+          (app
+            (app (app choosePathIndex
+              (app (app byteEqualNative byte) pathSlashByte))
+              (app indexSucc (app pathScanOffset state)))
+            (app pathScanLastSlash state))))))
+
+  (def pathLastSlashEnd (-> String Index)
+    (lam (path String)
+      (app pathScanLastSlash
+        (app
+          (app
+            (app (tapp foldBytesLeft PathScanState) path)
+            (lam (state PathScanState)
+              (lam (byte Byte)
+                (app (app advancePathScan state) byte))))
+          (app (app makePathScanState indexZero) indexZero)))))
+
+  (def pathDirectory (-> String String)
+    (lam (path String)
+      (app (app (app sliceString path) indexZero)
+        (app pathLastSlashEnd path))))
+
+  (def pathIsAbsolute (-> String StringBool)
+    (lam (path String)
+      (app (app stringPrefix "/") path)))
+
+  (def choosePathString (-> StringBool (-> String (-> String String)))
+    (lam (condition StringBool)
+      (lam (yes String)
+        (lam (no String)
+          (app (app (tapp condition String) yes) no)))))
+
+  (def resolveImportPath (-> String (-> String String))
+    (lam (parentFile String)
+      (lam (importedPath String)
+        (app
+          (app (app choosePathString (app pathIsAbsolute importedPath))
+            importedPath)
+          (app (app appendString (app pathDirectory parentFile))
+            importedPath)))))
+
+  (def canonicalizeImportPath
+    (-> String (-> String (tapp IO CanonicalPathResult)))
+    (lam (parentFile String)
+      (lam (importedPath String)
+        (app canonicalizePath
+          (app (app resolveImportPath parentFile) importedPath)))))
+
+  (main emptyString))

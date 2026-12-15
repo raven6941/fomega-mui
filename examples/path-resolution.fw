@@ -1,0 +1,47 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/path-lib.fw")
+
+  (def relativeImport String
+    (app (app resolveImportPath "/project/src/main.fw")
+      "../lib/units.fw"))
+  (def absoluteImport String
+    (app (app resolveImportPath "/project/src/main.fw")
+      "/vendor/units.fw"))
+  (def multibyteDirectory String
+    (app pathDirectory "/project/é/main.fw"))
+  (def rootDirectory String (app pathDirectory "/main.fw"))
+
+  (def pathReports String
+    (app
+      (app appendString
+        (app (app appendString relativeImport) "\n"))
+      (app
+        (app appendString
+          (app (app appendString absoluteImport) "\n"))
+        (app
+          (app appendString
+            (app (app appendString multibyteDirectory) "\n"))
+          (app (app appendString rootDirectory) "\n")))))
+
+  (def reportCanonicalPath
+    (-> CanonicalPathResult (tapp IO Unit))
+    (lam (result CanonicalPathResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error)
+            (app writeLine
+              (app (app appendString "canonicalize error: ") error))))
+        writeLine)))
+
+  (main
+    (app
+      (app (tapp (tapp bind Unit) Unit) (app writeString pathReports))
+      (lam (ignored Unit)
+        (app
+          (app (tapp (tapp bind CanonicalPathResult) Unit)
+            (app
+              (app canonicalizeImportPath
+                "examples/modules/canonical-import-main.fw")
+              "../../src/lib/list-lib.fw"))
+          reportCanonicalPath)))))
