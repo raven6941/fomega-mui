@@ -81,12 +81,14 @@ cannot be interpreted by `--run` or serialized as standalone core.
 `builtin:filesystem/v1` requires `Error` to alias `String` and `Result` to use
 the exact Church sum shape provided by `result-lib.fw`. The C runtime
 represents file results with a tagged value whose eliminator invokes the same
-error or success continuation a Church `Err`/`Ok` value would call. `readFile`
-and `writeFile` execute only when their CPS IO actions are run. They use host
-filesystem paths relative to the process working directory, limit UTF-8 text
-files to 1 MiB, and return filesystem failures as `Result` strings. Writes
-truncate the destination and can leave partial output on failure. There is no
-path sandbox, binary file API, or atomic-write guarantee in this slice.
+error or success continuation a Church `Err`/`Ok` value would call. `readFile`,
+`writeFile`, and `canonicalizePath` execute only when their CPS IO actions are
+run. They use host filesystem paths relative to the process working directory,
+limit UTF-8 text files to 1 MiB, and return filesystem failures as `Result`
+strings. `canonicalizePath` resolves an existing path to its absolute form,
+following symlinks. Writes truncate the destination and can leave partial
+output on failure. There is no path sandbox, binary file API, or atomic-write
+guarantee in this slice.
 
 `builtin:args/v1` requires the UTF-8 `String`, `Error = String`, Church
 `Result`, and Church `Args` encodings before it registers

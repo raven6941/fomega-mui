@@ -265,9 +265,11 @@ There is no timeout, sandbox, process-tree control, privilege reduction, or
 output capture. The issue's `native-cc-driver.fw` example exercises the
 object-language argument, process, and result libraries to run `cc` on a C
 source file and produce a runnable executable. This is a toolchain invocation
-demo, not yet the Fωμi compiler driver; line input, binary files, and path
-manipulation remain future library work, and self-hosting remains a later
-gate.
+demo, not yet the Fωμi compiler driver. Issue #188 establishes path handling
+as a requirement for recursive object-language module loading; its first
+generic filesystem capability is `canonicalizePath`, with path joining and
+module-graph logic remaining object-language work. Line input and binary files
+remain future library work, and self-hosting remains a later gate.
 
 **Exit:** a clean checkout builds and runs the examples without OCaml-specific
 library access from object-language code; runtime symbols and types are

@@ -601,9 +601,49 @@ mkdir "$file_tmp"
   "$root/examples/native-file-read-replay.fw" >"$tmp/native-file-read-build.out"
 "$root/bootstrap" --exe "$tmp/native-file-copy" \
   "$root/examples/native-file-copy.fw" >"$tmp/native-file-copy-build.out"
+"$root/bootstrap" --check "$root/examples/native-canonicalize-path.fw" \
+  >"$tmp/native-canonicalize-path-check.out"
+"$root/bootstrap" --exe "$tmp/native-canonicalize-path" \
+  "$root/examples/native-canonicalize-path.fw" \
+  >"$tmp/native-canonicalize-path-build.out"
 test ! -e "$file_tmp/input.txt"
 test ! -e "$file_tmp/copy.txt"
 printf 'file \303\251\000contents\n' >"$file_tmp/input.txt"
+(cd "$file_tmp" && "$tmp/native-canonicalize-path" input.txt) \
+  >"$tmp/native-canonicalize-relative.out"
+printf '%s\n' "$file_tmp/input.txt" >"$tmp/native-canonicalize-expected.out"
+cmp "$tmp/native-canonicalize-expected.out" \
+  "$tmp/native-canonicalize-relative.out"
+mkdir "$file_tmp/subdir"
+(cd "$file_tmp" && "$tmp/native-canonicalize-path" subdir/../input.txt) \
+  >"$tmp/native-canonicalize-dotdot.out"
+cmp "$tmp/native-canonicalize-expected.out" \
+  "$tmp/native-canonicalize-dotdot.out"
+ln -s input.txt "$file_tmp/input-link.txt"
+(cd "$file_tmp" && "$tmp/native-canonicalize-path" input-link.txt) \
+  >"$tmp/native-canonicalize-symlink.out"
+cmp "$tmp/native-canonicalize-expected.out" \
+  "$tmp/native-canonicalize-symlink.out"
+(cd "$file_tmp" && "$tmp/native-canonicalize-path" missing.txt) \
+  >"$tmp/native-canonicalize-missing.out"
+grep -Fq 'path error: canonicalizePath: ' \
+  "$tmp/native-canonicalize-missing.out"
+if "$root/bootstrap" --run "$root/examples/native-canonicalize-path.fw" \
+    >"$tmp/native-canonicalize-run.out" 2>"$tmp/native-canonicalize-run.err"; then
+  echo 'interpreter unexpectedly executed canonicalizePath' >&2
+  exit 1
+fi
+grep -Fq 'runtime primitives require native execution' \
+  "$tmp/native-canonicalize-run.err"
+if "$root/bootstrap" --check \
+    "$root/examples/bad-native-canonicalize-path-type.fw" \
+    >"$tmp/native-canonicalize-type.out" \
+    2>"$tmp/native-canonicalize-type.err"; then
+  echo 'canonicalizePath accepted a non-String path' >&2
+  exit 1
+fi
+grep -Fq 'function argument type mismatch' \
+  "$tmp/native-canonicalize-type.err"
 (cd "$file_tmp" && "$tmp/native-file-read-replay" >read-replay.out)
 cat "$file_tmp/input.txt" "$file_tmp/input.txt" >"$tmp/native-file-read-expected.out"
 cmp "$tmp/native-file-read-expected.out" "$file_tmp/read-replay.out"

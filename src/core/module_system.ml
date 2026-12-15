@@ -1117,6 +1117,15 @@ let rec load_internal stack path source_origins expansion_session =
       runtime_symbol = "filesystem.read-utf8/v1"; runtime_source_path;
       runtime_literal = None;
     };
+    let canonicalize_path_type = Arrow (TVar "String",
+      TApp (TVar "IO",
+        TApp (TApp (TVar "Result", TVar "Error"), TVar "String")))
+      |> expand_type !type_definitions in
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "canonicalizePath"; runtime_type = canonicalize_path_type;
+      runtime_symbol = "filesystem.canonicalize-path/v1"; runtime_source_path;
+      runtime_literal = None;
+    };
     let write_file_type = Arrow (TVar "String",
       Arrow (TVar "String",
         TApp (TVar "IO",
