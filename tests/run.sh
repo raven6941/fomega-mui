@@ -131,6 +131,19 @@ printf '%s\n' "$root/src/lib/list-lib.fw" \
   >>"$tmp/path-resolution-expected.out"
 cmp "$tmp/path-resolution-expected.out" "$tmp/path-resolution.out"
 
+# The object-language module library parses a source module and extracts its
+# import manifest without host-side AST inspection.
+"$root/bootstrap" --check "$root/src/lib/sexp-module-lib.fw" \
+  >"$tmp/sexp-module-lib-check.out"
+"$root/bootstrap" --fuel 100000000 --exe "$tmp/sexp-module-import-manifest" \
+  "$root/examples/sexp-module-import-manifest.fw" \
+  >"$tmp/sexp-module-import-manifest-build.out"
+"$tmp/sexp-module-import-manifest" \
+  >"$tmp/sexp-module-import-manifest.out"
+printf 'alpha.fw\n' >"$tmp/sexp-module-import-manifest-expected.out"
+cmp "$tmp/sexp-module-import-manifest-expected.out" \
+  "$tmp/sexp-module-import-manifest.out"
+
 # Native Boolean entrypoints are emitted as C and linked to machine code.
 "$root/bootstrap" --exe "$tmp/native-true" "$root/examples/if-true.fw" \
   >"$tmp/native-true-build.out"

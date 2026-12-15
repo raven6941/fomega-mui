@@ -1,0 +1,157 @@
+(module
+  (import "string-lib.fw")
+  (import "io-lib.fw")
+  (import "builtin:runtime/v1")
+  (import "string-ops-lib.fw")
+  (import "sexp-span-reader-lib.fw")
+
+  (def chooseModuleString
+    (-> StringBool (-> String (-> String String)))
+    (lam (condition StringBool)
+      (lam (yes String)
+        (lam (no String)
+          (app (app (tapp condition String) yes) no)))))
+
+  (def sexpBytesToString
+    (-> (tapp SExpList Byte) String)
+    (lam (bytes (tapp SExpList Byte))
+      (app
+        (fix (-> (tapp SExpList Byte) String)
+          (lam (recur (-> (tapp SExpList Byte) String))
+            (lam (remaining (tapp SExpList Byte))
+              (app
+                (app
+                  (app (tapp (tapp caseSExpList Byte) String) remaining)
+                  (lam (head Byte)
+                    (lam (tail (tapp SExpList Byte))
+                      (app (app appendString (app singletonString head))
+                        (app recur tail)))))
+                emptyString))))
+        bytes)))
+
+  (def sexpAtomEqualsString (-> SExp (-> String StringBool))
+    (lam (value SExp)
+      (lam (expected String)
+        (app
+          (app
+            (app
+              (app (tapp caseSExp StringBool) value)
+              (lam (bytes (tapp SExpList Byte))
+                (app (app stringEqual (app sexpBytesToString bytes)) expected)))
+            (lam (bytes (tapp SExpList Byte)) stringFalse))
+          (lam (forms (tapp SExpList SExp)) stringFalse)))))
+
+  (def sexpListStartsWithAtom
+    (-> (tapp SExpList SExp) (-> String StringBool))
+    (lam (forms (tapp SExpList SExp))
+      (lam (expected String)
+        (app
+          (app
+            (app (tapp (tapp caseSExpList SExp) StringBool) forms)
+            (lam (head SExp)
+              (lam (tail (tapp SExpList SExp))
+                (app (app sexpAtomEqualsString head) expected))))
+          stringFalse))))
+
+  (def sexpStringValue (-> SExp String)
+    (lam (value SExp)
+      (app
+        (app
+          (app
+            (app (tapp caseSExp String) value)
+            (lam (bytes (tapp SExpList Byte)) emptyString))
+          (lam (bytes (tapp SExpList Byte)) (app sexpBytesToString bytes)))
+        (lam (forms (tapp SExpList SExp)) emptyString))))
+
+  (def secondSExpString (-> (tapp SExpList SExp) String)
+    (lam (forms (tapp SExpList SExp))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList SExp) String) forms)
+          (lam (first SExp)
+            (lam (rest (tapp SExpList SExp))
+              (app
+                (app
+                  (app (tapp (tapp caseSExpList SExp) String) rest)
+                  (lam (second SExp)
+                    (lam (tail (tapp SExpList SExp))
+                      (app sexpStringValue second))))
+                emptyString))))
+        emptyString)))
+
+  (def sexpNodeList (-> SExp (tapp SExpList SExp))
+    (lam (value SExp)
+      (app
+        (app
+          (app
+            (app (tapp caseSExp (tapp SExpList SExp)) value)
+            (lam (bytes (tapp SExpList Byte)) (tapp sexpNil SExp)))
+          (lam (bytes (tapp SExpList Byte)) (tapp sexpNil SExp)))
+        (lam (forms (tapp SExpList SExp)) forms))))
+
+  (def firstSExpNode (-> (tapp SExpList SExp) SExp)
+    (lam (forms (tapp SExpList SExp))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList SExp) SExp) forms)
+          (lam (head SExp) (lam (tail (tapp SExpList SExp)) head)))
+        (app sexpAtom (tapp sexpNil Byte)))))
+
+  (def dropFirstSExp (-> (tapp SExpList SExp) (tapp SExpList SExp))
+    (lam (forms (tapp SExpList SExp))
+      (app
+        (app
+          (app (tapp (tapp caseSExpList SExp) (tapp SExpList SExp)) forms)
+          (lam (head SExp)
+            (lam (tail (tapp SExpList SExp)) tail)))
+        (tapp sexpNil SExp))))
+
+  (def sexpIsImport (-> SExp StringBool)
+    (lam (value SExp)
+      (app
+        (app
+          (app
+            (app (tapp caseSExp StringBool) value)
+            (lam (bytes (tapp SExpList Byte)) stringFalse))
+          (lam (bytes (tapp SExpList Byte)) stringFalse))
+        (lam (forms (tapp SExpList SExp))
+          (app (app sexpListStartsWithAtom forms) "import")))))
+
+  (def importLineFromForm (-> SExp String)
+    (lam (form SExp)
+      (app
+        (app
+          (app chooseModuleString (app sexpIsImport form))
+          (app (app appendString
+            (app secondSExpString (app sexpNodeList form))) "\n"))
+          emptyString)))
+
+  (def collectImportLines
+    (-> (tapp SExpList SExp) String)
+    (fix (-> (tapp SExpList SExp) String)
+      (lam (recur (-> (tapp SExpList SExp) String))
+        (lam (remaining (tapp SExpList SExp))
+          (app
+            (app
+              (app (tapp (tapp caseSExpList SExp) String) remaining)
+              (lam (form SExp)
+                (lam (tail (tapp SExpList SExp))
+                  (app
+                    (app appendString (app importLineFromForm form))
+                    (app recur tail)))))
+            emptyString)))))
+
+  (def moduleImportsFromSource (-> String String)
+    (lam (source String)
+      (app
+        (app
+          (app (tapp caseSExpReaderOutcome String)
+            (app readSExpSourceOutcome source))
+          (lam (forms (tapp SExpList SExp))
+            (app collectImportLines
+              (app dropFirstSExp
+                (app sexpNodeList (app firstSExpNode forms))))))
+        (lam (kind ErrorKind)
+          (lam (offset Index) emptyString)))))
+
+  (main emptyString))
