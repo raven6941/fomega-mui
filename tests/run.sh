@@ -118,6 +118,17 @@ grep -Fq 'read error: readFile: ' "$tmp/sexp-reader-file-missing.out"
 "$tmp/sexp-reader-file-demo" >"$tmp/sexp-reader-file-usage.out"
 grep -Fxq 'usage: sexp-reader-file-demo SOURCE' "$tmp/sexp-reader-file-usage.out"
 
+# Path joining and parent-directory extraction are ordinary library code;
+# filesystem canonicalization remains a generic deferred runtime operation.
+"$root/bootstrap" --check "$root/src/lib/path-lib.fw" \
+  >"$tmp/path-lib-check.out"
+"$root/bootstrap" --fuel 100000000 --exe "$tmp/path-resolution" \
+  "$root/examples/path-resolution.fw" >"$tmp/path-resolution-build.out"
+"$tmp/path-resolution" >"$tmp/path-resolution.out"
+printf '/project/src/../lib/units.fw\n/vendor/units.fw\n/project/é/\n/\n' \
+  >"$tmp/path-resolution-expected.out"
+cmp "$tmp/path-resolution-expected.out" "$tmp/path-resolution.out"
+
 # Native Boolean entrypoints are emitted as C and linked to machine code.
 "$root/bootstrap" --exe "$tmp/native-true" "$root/examples/if-true.fw" \
   >"$tmp/native-true-build.out"
