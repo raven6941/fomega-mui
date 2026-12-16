@@ -172,8 +172,7 @@ echo 'module graph loader: missing child'
 (cd "$module_graph_tmp" && "$tmp/module-graph-loader" r) \
   >"$tmp/module-graph-loader-missing.out"
 grep -Fq 'canonicalizePath:' "$tmp/module-graph-loader-missing.out"
-printf '(module(import "c"))\n' >"$module_graph_tmp/r"
-printf '(module(import "r"))\n' >"$module_graph_tmp/c"
+printf '(module(import "r"))\n' >"$module_graph_tmp/r"
 echo 'module graph loader: cycle'
 (cd "$module_graph_tmp" && "$tmp/module-graph-loader" r) \
   >"$tmp/module-graph-loader-cycle.out"
