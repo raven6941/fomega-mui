@@ -187,6 +187,11 @@ values directly; the pure `byteEqual` remains available for compile-time and
 interpreted object-language use. The fold itself is pure: an IO action stored
 in its state remains deferred until the program runs that action.
 Native runtime primitives are available to `--exe`, not `--run`.
+`file-lib.fw` also exposes `canonicalizePath` and `pathEqualNative` through
+`builtin:filesystem/v1`. Canonicalization resolves existing paths and returns
+an error value on failure. `pathEqualNative` compares path-string bytes exactly,
+charging fuel for each compared byte; canonicalize both operands first when
+checking filesystem path identity.
 [`src/lib/index-lib.fw`](src/lib/index-lib.fw) defines a Church-natural
 `Index` type and imports `builtin:index/v1` for compact native zero,
 successor, equality, and limit operations. Values range from 0 through

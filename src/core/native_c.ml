@@ -1031,6 +1031,30 @@ static Value *runtime_byte_equal_first_code(Env *environment, Value *left) {
 static Value *runtime_byte_equal_native(void) {
   return make_closure(runtime_byte_equal_first_code, NULL, 0);
 }
+static Value *runtime_path_equal_second_code(Env *environment, Value *right) {
+  Value *left = env_at(environment, 0);
+  size_t left_length = 0, right_length = 0;
+  int left_too_large = 0, right_too_large = 0;
+  unsigned char *left_bytes = collect_string_bytes(left, &left_length,
+    &left_too_large);
+  unsigned char *right_bytes = collect_string_bytes(right, &right_length,
+    &right_too_large);
+  if (left_too_large || right_too_large) fail("String value exceeds 1 MiB limit");
+  int equal = left_length == right_length;
+  for (size_t index = 0; equal && index < left_length; ++index) {
+    tick();
+    if (left_bytes[index] != right_bytes[index]) equal = 0;
+  }
+  free(left_bytes); free(right_bytes);
+  return make_boolean(equal);
+}
+static Value *runtime_path_equal_first_code(Env *environment, Value *left) {
+  (void)environment;
+  return make_closure(runtime_path_equal_second_code, env_cons(left, NULL), 0);
+}
+static Value *runtime_path_equal_native(void) {
+  return make_closure(runtime_path_equal_first_code, NULL, 0);
+}
 static Value *runtime_index_zero(void) { return make_index_value(0); }
 static Value *runtime_index_limit(void) { return make_index_value(FOMEGA_INDEX_MAX); }
 static Value *runtime_index_succ_code(Env *environment, Value *index) {
@@ -1133,6 +1157,8 @@ let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
                        Printf.sprintf "  Value *%s = runtime_read_file();\n" value
                    | Some "filesystem.canonicalize-path/v1" ->
                        Printf.sprintf "  Value *%s = runtime_canonicalize_path();\n" value
+                   | Some "filesystem.path-equal/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_path_equal_native();\n" value
                    | Some "filesystem.write-utf8/v1" ->
                        Printf.sprintf "  Value *%s = runtime_write_file();\n" value
                    | Some "args.utf8-list/v1" ->

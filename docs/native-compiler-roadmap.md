@@ -216,8 +216,8 @@ Issue #149's file API slice added `result-lib.fw` and the separately versioned
 bounded UTF-8 text operations with relative paths resolved from the process
 working directory. Writes truncate and may leave partial data on failure. CI
 checks read replay, file copying, read/write errors, invalid UTF-8, and the
-1 MiB limit. Line input, binary files, and path manipulation remain future
-library work.
+1 MiB limit. Path handling was added in later filesystem-library work; line
+input and binary files remain future library work.
 
 Issue #155 adds pure byte and string helpers plus a call-by-value-safe Church
 sequence API. The sequence is separate from iso-recursive `List`: the current
@@ -266,10 +266,10 @@ output capture. The issue's `native-cc-driver.fw` example exercises the
 object-language argument, process, and result libraries to run `cc` on a C
 source file and produce a runnable executable. This is a toolchain invocation
 demo, not yet the Fωμi compiler driver. Issue #188 establishes path handling
-as a requirement for recursive object-language module loading; its first
-generic filesystem capability is `canonicalizePath`, with path joining and
-module-graph logic remaining object-language work. Line input and binary files
-remain future library work, and self-hosting remains a later gate.
+as a requirement for recursive object-language module loading. The generic
+filesystem ABI provides `canonicalizePath` and `pathEqualNative`; path joining
+and module-graph logic remain object-language work. Line input and binary
+files remain future library work, and self-hosting remains a later gate.
 
 **Exit:** a clean checkout builds and runs the examples without OCaml-specific
 library access from object-language code; runtime symbols and types are

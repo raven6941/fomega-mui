@@ -1126,6 +1126,14 @@ let rec load_internal stack path source_origins expansion_session =
       runtime_symbol = "filesystem.canonicalize-path/v1"; runtime_source_path;
       runtime_literal = None;
     };
+    let path_equal_type = Arrow (TVar "String",
+      Arrow (TVar "String", TVar "Bool"))
+      |> expand_type !type_definitions in
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "pathEqualNative"; runtime_type = path_equal_type;
+      runtime_symbol = "filesystem.path-equal/v1"; runtime_source_path;
+      runtime_literal = None;
+    };
     let write_file_type = Arrow (TVar "String",
       Arrow (TVar "String",
         TApp (TVar "IO",
