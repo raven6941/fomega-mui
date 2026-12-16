@@ -202,23 +202,14 @@
             (app chooseCanonicalImportAction
               (app isBuiltinModuleId importedPath))
             (lam (ignored Unit)
-              (app
-                (app
-                  (app chooseCanonicalImportAction
-                    (app isSupportedBuiltinModule importedPath))
-                  (lam (ignored Unit)
-                    (app returnCanonicalImportPath importedPath)))
-                (lam (ignored Unit)
-                  (app returnCanonicalImportPathError
-                    (app (app appendString "unsupported builtin module: ")
-                      importedPath))))))
+              (app returnCanonicalImportPath importedPath)))
           (lam (ignored Unit)
             (app
               (app (tapp (tapp bind CanonicalImportPathResult)
                 CanonicalImportPathResult)
                 (app (app canonicalizeImportPath parentFile) importedPath))
               (lam (result CanonicalImportPathResult)
-                (app (tapp return CanonicalImportPathResult) result))))))))
+                (app (tapp return CanonicalImportPathResult) result)))))))
 
   (def canonicalizeModuleImportPaths
     (-> String (-> (tapp SExpList String)
@@ -380,7 +371,7 @@
                       (lam (ignored Unit)
                         (app returnModuleGraphError
                           (app (app appendString "unsupported builtin module: ")
-                            path))))))
+                            path)))))
               (lam (ignored Unit)
                 (app
                   (app
