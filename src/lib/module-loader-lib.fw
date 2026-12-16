@@ -175,6 +175,12 @@
       (app (tapp return CanonicalImportPathsResult)
         (app (tapp (tapp Err Error) (tapp SExpList String)) error))))
 
+  (def returnCanonicalImportPathError
+    (-> Error (tapp IO CanonicalImportPathResult))
+    (lam (error Error)
+      (app (tapp return CanonicalImportPathResult)
+        (app (tapp (tapp Err Error) String) error))))
+
   (def returnCanonicalImportPaths
     (-> (tapp SExpList String) (tapp IO CanonicalImportPathsResult))
     (lam (paths (tapp SExpList String))
@@ -197,7 +203,7 @@
                   (lam (ignored Unit)
                     (app returnCanonicalImportPath importedPath)))
                 (lam (ignored Unit)
-                  (app returnCanonicalImportError
+                  (app returnCanonicalImportPathError
                     (app (app appendString "unsupported builtin module: ")
                       importedPath))))))
           (lam (ignored Unit)
