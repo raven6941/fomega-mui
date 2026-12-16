@@ -229,16 +229,25 @@
         (app
           (app
             (app chooseCanonicalImportAction
-              (app isBuiltinModuleId importedPath))
+              (app isSupportedBuiltinModule importedPath))
             (lam (ignored Unit)
               (app returnCanonicalImportPath importedPath)))
           (lam (ignored Unit)
             (app
-              (app (tapp (tapp bind CanonicalImportPathResult)
-                CanonicalImportPathResult)
-                (app (app canonicalizeImportPath parentFile) importedPath))
-              (lam (result CanonicalImportPathResult)
-                (app (tapp return CanonicalImportPathResult) result))))))))
+              (app
+                (app chooseCanonicalImportAction
+                  (app isBuiltinModuleId importedPath))
+                (lam (ignored Unit)
+                  (app returnCanonicalImportPathError
+                    (app (app appendString "unsupported builtin module: ")
+                      importedPath)))
+              (lam (ignored Unit)
+                (app
+                  (app (tapp (tapp bind CanonicalImportPathResult)
+                    CanonicalImportPathResult)
+                    (app (app canonicalizeImportPath parentFile) importedPath))
+                  (lam (result CanonicalImportPathResult)
+                    (app (tapp return CanonicalImportPathResult) result)))))))))))
 
   (def canonicalizeModuleImportPaths
     (-> String (-> (tapp SExpList String)
@@ -387,20 +396,11 @@
             (app
               (app
                 (app chooseModuleGraphAction
-                  (app isBuiltinModuleId path))
+                  (app isSupportedBuiltinModule path))
                 (lam (ignored Unit)
-                  (app
-                    (app
-                      (app chooseModuleGraphAction
-                        (app isSupportedBuiltinModule path))
-                      (lam (ignored Unit)
-                        (app returnModuleGraphPaths
-                          (app (app (tapp sexpCons String) path)
-                            (tapp sexpNil String)))))
-                      (lam (ignored Unit)
-                        (app returnModuleGraphError
-                          (app (app appendString "unsupported builtin module: ")
-                            path))))))
+                  (app returnModuleGraphPaths
+                    (app (app (tapp sexpCons String) path)
+                      (tapp sexpNil String))))
               (lam (ignored Unit)
                 (app
                   (app
@@ -410,7 +410,7 @@
                       (app returnModuleGraphError "cyclic module import")))
                     (lam (ignored Unit)
                       (app (app (app loadModulePathBody recur) path)
-                        activePaths))))))))))
+                        activePaths)))))))))))
 
   (def loadModuleGraph (-> String (tapp IO ModuleGraphResult))
     (lam (rootPath String)
