@@ -45,56 +45,56 @@
     (tlam (SExpRec (* -> *))
       (tlam (SExpIndex *)
         (forall (SExpResult *)
-          (-> (-> (tapp SExpList Byte) SExpResult)
-            (-> (-> (tapp SExpList Byte) SExpResult)
+              (-> (-> String SExpResult)
+            (-> (-> String SExpResult)
               (-> (-> (tapp SExpList (tapp SExpRec SExpIndex)) SExpResult)
                 SExpResult)))))))
 
-  (type SExp * (mu SExpF Byte))
+  (type SExp * (mu SExpF String))
 
-  (def sexpAtom (-> (tapp SExpList Byte) SExp)
-    (lam (bytes (tapp SExpList Byte))
-      (fold SExpF Byte
+  (def sexpAtom (-> String SExp)
+    (lam (text String)
+      (fold SExpF String
         (tlam (SExpResult *)
-          (lam (onAtom (-> (tapp SExpList Byte) SExpResult))
-            (lam (onString (-> (tapp SExpList Byte) SExpResult))
+          (lam (onAtom (-> String SExpResult))
+            (lam (onString (-> String SExpResult))
               (lam (onList (-> (tapp SExpList SExp) SExpResult))
-                (app onAtom bytes))))))))
+                (app onAtom text))))))))
 
-  (def sexpString (-> (tapp SExpList Byte) SExp)
-    (lam (bytes (tapp SExpList Byte))
-      (fold SExpF Byte
+  (def sexpString (-> String SExp)
+    (lam (text String)
+      (fold SExpF String
         (tlam (SExpResult *)
-          (lam (onAtom (-> (tapp SExpList Byte) SExpResult))
-            (lam (onString (-> (tapp SExpList Byte) SExpResult))
+          (lam (onAtom (-> String SExpResult))
+            (lam (onString (-> String SExpResult))
               (lam (onList (-> (tapp SExpList SExp) SExpResult))
-                (app onString bytes))))))))
+                (app onString text))))))))
 
   (def sexpList (-> (tapp SExpList SExp) SExp)
     (lam (forms (tapp SExpList SExp))
-      (fold SExpF Byte
+      (fold SExpF String
         (tlam (SExpResult *)
-          (lam (onAtom (-> (tapp SExpList Byte) SExpResult))
-            (lam (onString (-> (tapp SExpList Byte) SExpResult))
+          (lam (onAtom (-> String SExpResult))
+            (lam (onString (-> String SExpResult))
               (lam (onList (-> (tapp SExpList SExp) SExpResult))
                 (app onList forms))))))))
 
   (def caseSExp
     (forall (SExpResult *)
       (-> SExp
-        (-> (-> (tapp SExpList Byte) SExpResult)
-          (-> (-> (tapp SExpList Byte) SExpResult)
+        (-> (-> String SExpResult)
+          (-> (-> String SExpResult)
             (-> (-> (tapp SExpList SExp) SExpResult) SExpResult)))))
     (tlam (SExpResult *)
       (lam (value SExp)
-        (lam (onAtom (-> (tapp SExpList Byte) SExpResult))
-          (lam (onString (-> (tapp SExpList Byte) SExpResult))
+        (lam (onAtom (-> String SExpResult))
+        (lam (onString (-> String SExpResult))
             (lam (onList (-> (tapp SExpList SExp) SExpResult))
               (app
                 (app
-                  (app (tapp (unfold SExpF Byte value) SExpResult)
+                  (app (tapp (unfold SExpF String value) SExpResult)
                     onAtom)
                   onString)
                 onList)))))))
 
-  (main (tapp sexpNil Byte)))
+  (main (tapp sexpNil String)))

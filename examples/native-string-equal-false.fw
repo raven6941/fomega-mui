@@ -1,0 +1,8 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/bytes-lib.fw")
+
+  (main
+    (app writeBool
+      (app (app stringEqualNative "same") "different")))
+)

@@ -14,6 +14,51 @@
               (app (app (app select value) escaped) valid)))))))
   (def emptySExpStringDecodeState SExpStringDecodeState
     (app (app (app makeSExpStringDecodeState emptyString) false) true))
+  (type SExpStringIndexPair *
+    (forall (R *) (-> (-> Index (-> Index R)) R)))
+  (def makeSExpStringIndexPair
+    (-> Index (-> Index SExpStringIndexPair))
+    (lam (first Index)
+      (lam (second Index)
+        (tlam (R *)
+          (lam (select (-> Index (-> Index R)))
+            (app (app select first) second))))))
+  (def stepSExpStringIndexPair (-> SExpStringIndexPair SExpStringIndexPair)
+    (lam (pair SExpStringIndexPair)
+      (app (tapp pair SExpStringIndexPair)
+        (lam (first Index)
+          (lam (second Index)
+            (app (app makeSExpStringIndexPair second)
+              (app indexSucc second)))))))
+  (def firstSExpStringIndexPair (-> SExpStringIndexPair Index)
+    (lam (pair SExpStringIndexPair)
+      (app (tapp pair Index)
+        (lam (first Index) (lam (second Index) first)))))
+  (def zeroSExpStringIndexPair SExpStringIndexPair
+    (app (app makeSExpStringIndexPair indexZero) indexZero))
+  (def indexPredSExpString (-> Index Index)
+    (lam (value Index)
+      (app firstSExpStringIndexPair
+        (app (app (tapp value SExpStringIndexPair)
+          stepSExpStringIndexPair) zeroSExpStringIndexPair))))
+  (def sexpStringTokenContents (-> String String)
+    (lam (token String)
+      (app
+        (app stringTake
+          (app bytePred (app bytePred (app stringLength token))))
+        (app (app stringDrop byteOne) token))))
+  (def decodeLazyIf
+    (forall (A *) (-> Bool (-> A (-> A A))))
+    (tlam (A *)
+      (lam (condition Bool)
+        (lam (whenTrue A)
+          (lam (whenFalse A)
+            (app
+              (app
+                (app (tapp condition (-> Bool A))
+                  (lam (ignored Bool) whenTrue))
+                (lam (ignored Bool) whenFalse))
+              true))))))
   (def decodedSExpString (-> SExpStringDecodeState String)
     (lam (state SExpStringDecodeState)
       (app (tapp state String)
@@ -130,6 +175,21 @@
           (app (tapp foldBytesLeft SExpStringDecodeState) contents)
           advanceSExpStringDecodeState)
         emptySExpStringDecodeState)))
+  (def sexpStringContainsBackslash (-> String Bool)
+    (lam (contents String)
+      (app (app stringContainsByteNative contents) byteBackslash)))
+  (def decodeSExpStringContentsOrRaw (-> String SExpStringDecodeState)
+    (lam (contents String)
+      (app
+        (app
+          (app
+            (tapp (app sexpStringContainsBackslash contents)
+              (-> Bool SExpStringDecodeState))
+            (lam (ignored Bool)
+              (app decodeSExpStringContents contents)))
+          (lam (ignored Bool)
+            (app (app (app makeSExpStringDecodeState contents) false) true)))
+        true)))
   (def decodeSExpStringToken (-> String SExpStringDecodeState)
     (lam (token String)
       (app decodeSExpStringContents

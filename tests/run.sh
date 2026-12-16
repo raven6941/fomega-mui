@@ -48,10 +48,10 @@ expected = "(Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))"
 if result != expected:
     raise SystemExit(f"S-expression diagnostic checks returned {result!r}")
 PY
-"$root/bootstrap" --exe "$tmp/sexp-string-to-byte-list" \
-  "$root/examples/sexp-string-to-byte-list.fw" \
-  >"$tmp/sexp-string-to-byte-list-build.out"
-"$tmp/sexp-string-to-byte-list"
+"$root/bootstrap" --exe "$tmp/sexp-atom-strings" \
+  "$root/examples/sexp-atom-strings.fw" \
+  >"$tmp/sexp-atom-strings-build.out"
+"$tmp/sexp-atom-strings"
 "$root/bootstrap" --exe "$tmp/sexp-span-to-byte-list" \
   "$root/examples/sexp-span-to-byte-list.fw" \
   >"$tmp/sexp-span-to-byte-list-build.out"
@@ -167,6 +167,30 @@ printf '%s\n' "$module_graph_root/c" "$module_graph_root/r" \
   >"$tmp/module-graph-loader-expected.out"
 cmp "$tmp/module-graph-loader-expected.out" \
   "$tmp/module-graph-loader.out"
+printf '(module(import "builtin:typed-exp")(import "builtin:runtime/v1"))\n' \
+  >"$module_graph_tmp/r"
+printf '(module(import "builtin:runtime/v1"))\n' \
+  >"$module_graph_tmp/single-builtin"
+echo 'module graph loader: single supported builtin'
+(cd "$module_graph_tmp" && "$tmp/module-graph-loader" single-builtin) \
+  >"$tmp/module-graph-loader-single-builtin.out"
+printf '%s\n' 'builtin:runtime/v1' "$module_graph_root/single-builtin" \
+  >"$tmp/module-graph-loader-single-builtin-expected.out"
+cmp "$tmp/module-graph-loader-single-builtin-expected.out" \
+  "$tmp/module-graph-loader-single-builtin.out"
+echo 'module graph loader: supported builtins'
+(cd "$module_graph_tmp" && "$tmp/module-graph-loader" r) \
+  >"$tmp/module-graph-loader-builtins.out"
+printf '%s\n' 'builtin:typed-exp' 'builtin:runtime/v1' \
+  "$module_graph_root/r" >"$tmp/module-graph-loader-builtins-expected.out"
+cmp "$tmp/module-graph-loader-builtins-expected.out" \
+  "$tmp/module-graph-loader-builtins.out"
+printf '(module(import "builtin:unknown/v1"))\n' >"$module_graph_tmp/r"
+echo 'module graph loader: unsupported builtin'
+(cd "$module_graph_tmp" && "$tmp/module-graph-loader" r) \
+  >"$tmp/module-graph-loader-builtin-error.out"
+grep -Fxq 'unsupported builtin module: builtin:unknown/v1' \
+  "$tmp/module-graph-loader-builtin-error.out"
 printf '(module(import "missing"))\n' >"$module_graph_tmp/r"
 echo 'module graph loader: missing child'
 (cd "$module_graph_tmp" && "$tmp/module-graph-loader" r) \
@@ -381,6 +405,38 @@ grep -Fxq true "$tmp/native-byte-equal-constructed.out"
   >"$tmp/native-byte-equal-false-build.out"
 "$tmp/native-byte-equal-false" >"$tmp/native-byte-equal-false.out"
 grep -Fxq false "$tmp/native-byte-equal-false.out"
+"$root/bootstrap" --exe "$tmp/native-string-contains-byte" \
+  "$root/examples/native-string-contains-byte.fw" \
+  >"$tmp/native-string-contains-byte-build.out"
+"$tmp/native-string-contains-byte" >"$tmp/native-string-contains-byte.out"
+grep -Fxq true "$tmp/native-string-contains-byte.out"
+"$root/bootstrap" --exe "$tmp/native-string-contains-byte-false" \
+  "$root/examples/native-string-contains-byte-false.fw" \
+  >"$tmp/native-string-contains-byte-false-build.out"
+"$tmp/native-string-contains-byte-false" \
+  >"$tmp/native-string-contains-byte-false.out"
+grep -Fxq false "$tmp/native-string-contains-byte-false.out"
+"$root/bootstrap" --exe "$tmp/native-string-equal" \
+  "$root/examples/native-string-equal.fw" \
+  >"$tmp/native-string-equal-build.out"
+"$tmp/native-string-equal" >"$tmp/native-string-equal.out"
+grep -Fxq true "$tmp/native-string-equal.out"
+"$root/bootstrap" --exe "$tmp/native-string-equal-false" \
+  "$root/examples/native-string-equal-false.fw" \
+  >"$tmp/native-string-equal-false-build.out"
+"$tmp/native-string-equal-false" >"$tmp/native-string-equal-false.out"
+grep -Fxq false "$tmp/native-string-equal-false.out"
+"$root/bootstrap" --exe "$tmp/native-string-starts-with" \
+  "$root/examples/native-string-starts-with.fw" \
+  >"$tmp/native-string-starts-with-build.out"
+"$tmp/native-string-starts-with" >"$tmp/native-string-starts-with.out"
+grep -Fxq true "$tmp/native-string-starts-with.out"
+"$root/bootstrap" --exe "$tmp/native-string-starts-with-false" \
+  "$root/examples/native-string-starts-with-false.fw" \
+  >"$tmp/native-string-starts-with-false-build.out"
+"$tmp/native-string-starts-with-false" \
+  >"$tmp/native-string-starts-with-false.out"
+grep -Fxq false "$tmp/native-string-starts-with-false.out"
 "$root/bootstrap" --fuel 20 --exe "$tmp/native-string-fold-left-fuel" \
   "$root/examples/native-string-fold-left-last-byte.fw" \
   >"$tmp/native-string-fold-left-fuel-build.out"

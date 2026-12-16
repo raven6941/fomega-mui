@@ -16,6 +16,11 @@
   (type ModuleGraphResult *
     (tapp (tapp Result Error) (tapp SExpList String)))
 
+  (def moduleStringOr (-> StringBool (-> StringBool StringBool))
+    (lam (left StringBool)
+      (lam (right StringBool)
+        (app (app (tapp left StringBool) stringTrue) right))))
+
   (def canonicalPathEqual (-> String (-> String StringBool))
     (lam (left String)
       (lam (right String)
@@ -39,6 +44,67 @@
                 onTrue)
               onFalse)
             unit)))))
+
+  (def isBuiltinModuleId (-> String StringBool)
+    (lam (moduleId String)
+      (app (app stringStartsWithNative "builtin:") moduleId)))
+
+  (def isSupportedBuiltinModule (-> String StringBool)
+    (lam (moduleId String)
+      (app
+        (app
+          (app chooseStringBoolLazy
+            (app (app canonicalPathEqual moduleId) "builtin:typed-exp"))
+          (lam (ignored Unit) stringTrue))
+        (lam (ignored Unit)
+          (app
+            (app
+              (app chooseStringBoolLazy
+                (app (app canonicalPathEqual moduleId) "builtin:typed-exp/v1"))
+              (lam (ignored Unit) stringTrue))
+            (lam (ignored Unit)
+              (app
+                (app
+                  (app chooseStringBoolLazy
+                    (app (app canonicalPathEqual moduleId) "builtin:runtime/v1"))
+                  (lam (ignored Unit) stringTrue))
+                (lam (ignored Unit)
+                  (app
+                    (app
+                      (app chooseStringBoolLazy
+                        (app (app canonicalPathEqual moduleId) "builtin:filesystem/v1"))
+                      (lam (ignored Unit) stringTrue))
+                    (lam (ignored Unit)
+                      (app
+                        (app
+                          (app chooseStringBoolLazy
+                            (app (app canonicalPathEqual moduleId) "builtin:args/v1"))
+                          (lam (ignored Unit) stringTrue))
+                        (lam (ignored Unit)
+                          (app
+                            (app
+                              (app chooseStringBoolLazy
+                                (app (app canonicalPathEqual moduleId) "builtin:process/v1"))
+                              (lam (ignored Unit) stringTrue))
+                            (lam (ignored Unit)
+                              (app
+                                (app
+                                  (app chooseStringBoolLazy
+                                    (app (app canonicalPathEqual moduleId) "builtin:bytes/v1"))
+                                  (lam (ignored Unit) stringTrue))
+                                (lam (ignored Unit)
+                                  (app
+                                    (app
+                                      (app chooseStringBoolLazy
+                                        (app (app canonicalPathEqual moduleId) "builtin:index/v1"))
+                                      (lam (ignored Unit) stringTrue))
+                                    (lam (ignored Unit)
+                                      (app
+                                        (app
+                                          (app chooseStringBoolLazy
+                                            (app (app canonicalPathEqual moduleId) "builtin:text/v1"))
+                                          (lam (ignored Unit) stringTrue))
+                                        (lam (ignored Unit) stringFalse))))))))))))))))))))
 
   (def stringListContains
     (-> String (-> (tapp SExpList String) StringBool))
@@ -111,10 +177,38 @@
               onFalse)
             unit)))))
 
+  (def returnCanonicalImportPath
+    (-> String (tapp IO CanonicalImportPathResult))
+    (lam (path String)
+      (app (tapp return CanonicalImportPathResult)
+        (app (tapp (tapp Ok Error) String) path))))
+
+  (def chooseCanonicalImportAction
+    (-> StringBool
+      (-> (-> Unit (tapp IO CanonicalImportPathResult))
+        (-> (-> Unit (tapp IO CanonicalImportPathResult))
+          (tapp IO CanonicalImportPathResult))))
+    (lam (condition StringBool)
+      (lam (onTrue (-> Unit (tapp IO CanonicalImportPathResult)))
+        (lam (onFalse (-> Unit (tapp IO CanonicalImportPathResult)))
+          (app
+            (app
+              (app
+                (tapp condition (-> Unit (tapp IO CanonicalImportPathResult)))
+                onTrue)
+              onFalse)
+            unit)))))
+
   (def returnCanonicalImportError (-> Error (tapp IO CanonicalImportPathsResult))
     (lam (error Error)
       (app (tapp return CanonicalImportPathsResult)
         (app (tapp (tapp Err Error) (tapp SExpList String)) error))))
+
+  (def returnCanonicalImportPathError
+    (-> Error (tapp IO CanonicalImportPathResult))
+    (lam (error Error)
+      (app (tapp return CanonicalImportPathResult)
+        (app (tapp (tapp Err Error) String) error))))
 
   (def returnCanonicalImportPaths
     (-> (tapp SExpList String) (tapp IO CanonicalImportPathsResult))
@@ -127,11 +221,27 @@
     (lam (parentFile String)
       (lam (importedPath String)
         (app
-          (app (tapp (tapp bind CanonicalImportPathResult)
-            CanonicalImportPathResult)
-            (app (app canonicalizeImportPath parentFile) importedPath))
-          (lam (result CanonicalImportPathResult)
-            (app (tapp return CanonicalImportPathResult) result))))))
+          (app
+            (app chooseCanonicalImportAction
+              (app isSupportedBuiltinModule importedPath))
+            (lam (ignored Unit)
+              (app returnCanonicalImportPath importedPath)))
+          (lam (ignored Unit)
+            (app
+              (app
+                (app chooseCanonicalImportAction
+                  (app isBuiltinModuleId importedPath))
+                (lam (ignored Unit)
+                  (app returnCanonicalImportPathError
+                    (app (app appendString "unsupported builtin module: ")
+                      importedPath))))
+              (lam (ignored Unit)
+                (app
+                  (app (tapp (tapp bind CanonicalImportPathResult)
+                    CanonicalImportPathResult)
+                    (app (app canonicalizeImportPath parentFile) importedPath))
+                  (lam (result CanonicalImportPathResult)
+                    (app (tapp return CanonicalImportPathResult) result))))))))))
 
   (def canonicalizeModuleImportPaths
     (-> String (-> (tapp SExpList String)
@@ -151,7 +261,7 @@
                     (app
                       (app (tapp (tapp bind CanonicalImportPathResult)
                         CanonicalImportPathsResult)
-                        (app (app canonicalizeImportPath parentFile) importedPath))
+                        (app (app canonicalizeModuleImportPath parentFile) importedPath))
                       (lam (pathResult CanonicalImportPathResult)
                         (app
                           (app (tapp pathResult
@@ -280,12 +390,21 @@
             (app
               (app
                 (app chooseModuleGraphAction
-                  (app (app stringListContains path) activePaths))
+                  (app isSupportedBuiltinModule path))
                 (lam (ignored Unit)
-                  (app returnModuleGraphError "cyclic module import")))
+                  (app returnModuleGraphPaths
+                    (app (app (tapp sexpCons String) path)
+                      (tapp sexpNil String)))))
               (lam (ignored Unit)
-                (app (app (app loadModulePathBody recur) path)
-                  activePaths))))))))
+                (app
+                  (app
+                    (app chooseModuleGraphAction
+                      (app (app stringListContains path) activePaths))
+                    (lam (ignored Unit)
+                      (app returnModuleGraphError "cyclic module import")))
+                    (lam (ignored Unit)
+                      (app (app (app loadModulePathBody recur) path)
+                        activePaths))))))))))
 
   (def loadModuleGraph (-> String (tapp IO ModuleGraphResult))
     (lam (rootPath String)

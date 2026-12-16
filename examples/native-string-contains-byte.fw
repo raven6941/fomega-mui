@@ -1,0 +1,9 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/bytes-lib.fw")
+  (import "../src/lib/sexp-lexer-lib.fw")
+
+  (main
+    (app writeBool
+      (app (app stringContainsByteNative "module import") byteSpace)))
+)

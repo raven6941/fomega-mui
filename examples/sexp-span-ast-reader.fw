@@ -139,8 +139,8 @@
       (lam (value SExp)
         (app
           (app (app (app (tapp caseSExp Bool) value)
-            (lam (bytes (tapp SExpList Byte)) false))
-            (lam (bytes (tapp SExpList Byte)) false))
+            (lam (text String) false))
+            (lam (text String) false))
           (lam (values (tapp SExpList SExp))
             (app (app readerListOneMatching values) predicate))))))
   (def readerSExpAtomTag (-> SExp Bool)
@@ -149,8 +149,8 @@
         (app
           (app
             (app (tapp caseSExp Bool) value)
-            (lam (bytes (tapp SExpList Byte)) true))
-          (lam (bytes (tapp SExpList Byte)) false))
+            (lam (text String) true))
+          (lam (text String) false))
         (lam (values (tapp SExpList SExp)) false))))
   (def readerSExpStringTag (-> SExp Bool)
     (lam (value SExp)
@@ -158,8 +158,8 @@
         (app
           (app
             (app (tapp caseSExp Bool) value)
-            (lam (bytes (tapp SExpList Byte)) false))
-          (lam (bytes (tapp SExpList Byte)) true))
+            (lam (text String) false))
+          (lam (text String) true))
         (lam (values (tapp SExpList SExp)) false))))
   (def readerNestedItemMatches (-> SExp Bool)
     (app readerSExpListMatching

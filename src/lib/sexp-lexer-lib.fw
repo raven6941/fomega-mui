@@ -205,6 +205,17 @@
         (lam (no SExpSpanState)
           (app (app (app (tapp lexicalIf SExpSpanState) condition)
             yes) no)))))
+  (def chooseSExpSpanStateLazy
+    (-> Bool (-> (-> Bool SExpSpanState)
+      (-> (-> Bool SExpSpanState) SExpSpanState)))
+    (lam (condition Bool)
+      (lam (whenTrue (-> Bool SExpSpanState))
+        (lam (whenFalse (-> Bool SExpSpanState))
+          (app
+            (app
+              (app (tapp condition (-> Bool SExpSpanState)) whenTrue)
+              whenFalse)
+            true)))))
   (def initialSExpSpanState SExpSpanState
     (app (app (app (app (app (app makeSExpSpanState indexZero) indexZero)
       false) false) false) (tapp sexpNil SExpSpan)))
@@ -328,18 +339,37 @@
             (lam (spans (tapp SExpList SExpSpan))
               (lam (byte Byte)
                 (app
-                  (app (app chooseSExpSpanState (app isLexicalWhitespace byte))
-                    (app (app (app (app spanWhitespaceState offset) start) inAtom) spans))
                   (app
-                    (app (app chooseSExpSpanState (app isLexicalParen byte))
-                      (app (app (app (app spanParenState offset) start) inAtom) spans))
+                    (app chooseSExpSpanStateLazy
+                      (app isLexicalWhitespace byte))
+                    (lam (ignored Bool)
+                      (app (app (app (app spanWhitespaceState offset) start)
+                        inAtom) spans)))
+                  (lam (ignored Bool)
                     (app
-                      (app (app chooseSExpSpanState (app isLexicalQuote byte))
-                        (app (app (app (app spanQuoteState offset) start) inAtom) spans))
                       (app
-                        (app (app chooseSExpSpanState inAtom)
-                          (app (app (app spanContinueAtomState offset) start) spans))
-                        (app (app spanStartAtomState offset) spans))))))))))))
+                        (app chooseSExpSpanStateLazy
+                          (app isLexicalParen byte))
+                        (lam (ignored Bool)
+                          (app (app (app (app spanParenState offset) start)
+                            inAtom) spans)))
+                      (lam (ignored Bool)
+                        (app
+                          (app
+                            (app chooseSExpSpanStateLazy
+                              (app isLexicalQuote byte))
+                            (lam (ignored Bool)
+                              (app (app (app (app spanQuoteState offset) start)
+                                inAtom) spans)))
+                          (lam (ignored Bool)
+                            (app
+                              (app
+                                (app chooseSExpSpanStateLazy inAtom)
+                                (lam (ignored Bool)
+                                  (app (app (app spanContinueAtomState offset)
+                                    start) spans)))
+                              (lam (ignored Bool)
+                                (app (app spanStartAtomState offset) spans))))))))))))))))
   (def advanceSExpSpanState
     (-> SExpSpanState (-> Byte SExpSpanState))
     (lam (state SExpSpanState)

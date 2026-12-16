@@ -1244,6 +1244,28 @@ let rec load_internal stack path source_origins expansion_session =
       runtime_name = "byteEqualNative"; runtime_type = byte_equal_type;
       runtime_symbol = "bytes.byte-equal/v1"; runtime_source_path;
       runtime_literal = None;
+    };
+    let string_equal_type = Arrow (TVar "String",
+      Arrow (TVar "String", TVar "Bool")) |> expand_type !type_definitions in
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "stringEqualNative"; runtime_type = string_equal_type;
+      runtime_symbol = "bytes.string-equal/v1"; runtime_source_path;
+      runtime_literal = None;
+    };
+    let string_starts_with_type = Arrow (TVar "String",
+      Arrow (TVar "String", TVar "Bool")) |> expand_type !type_definitions in
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "stringStartsWithNative";
+      runtime_type = string_starts_with_type;
+      runtime_symbol = "bytes.string-starts-with/v1"; runtime_source_path;
+      runtime_literal = None;
+    };
+    let contains_byte_type = Arrow (TVar "String",
+      Arrow (TVar "Byte", TVar "Bool")) |> expand_type !type_definitions in
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "stringContainsByteNative"; runtime_type = contains_byte_type;
+      runtime_symbol = "bytes.string-contains-byte/v1"; runtime_source_path;
+      runtime_literal = None;
     }
   in
   let import_index_v1 () =

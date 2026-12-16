@@ -21,23 +21,6 @@
         (lam (no (tapp SExpList String))
           (app (app (tapp condition (tapp SExpList String)) yes) no)))))
 
-  (def sexpBytesToString
-    (-> (tapp SExpList Byte) String)
-    (lam (bytes (tapp SExpList Byte))
-      (app
-        (fix (-> (tapp SExpList Byte) String)
-          (lam (recur (-> (tapp SExpList Byte) String))
-            (lam (remaining (tapp SExpList Byte))
-              (app
-                (app
-                  (app (tapp (tapp caseSExpList Byte) String) remaining)
-                  (lam (head Byte)
-                    (lam (tail (tapp SExpList Byte))
-                      (app (app appendString (app singletonString head))
-                        (app recur tail)))))
-                emptyString))))
-        bytes)))
-
   (def sexpAtomEqualsString (-> SExp (-> String StringBool))
     (lam (value SExp)
       (lam (expected String)
@@ -45,9 +28,9 @@
           (app
             (app
               (app (tapp caseSExp StringBool) value)
-              (lam (bytes (tapp SExpList Byte))
-                (app (app stringEqual (app sexpBytesToString bytes)) expected)))
-            (lam (bytes (tapp SExpList Byte)) stringFalse))
+              (lam (text String)
+                (app (app stringEqualNative text) expected)))
+            (lam (text String) stringFalse))
           (lam (forms (tapp SExpList SExp)) stringFalse)))))
 
   (def sexpListStartsWithAtom
@@ -68,8 +51,8 @@
         (app
           (app
             (app (tapp caseSExp String) value)
-            (lam (bytes (tapp SExpList Byte)) emptyString))
-          (lam (bytes (tapp SExpList Byte)) (app sexpBytesToString bytes)))
+            (lam (text String) emptyString))
+          (lam (text String) text))
         (lam (forms (tapp SExpList SExp)) emptyString))))
 
   (def secondSExpString (-> (tapp SExpList SExp) String)
@@ -94,8 +77,8 @@
         (app
           (app
             (app (tapp caseSExp (tapp SExpList SExp)) value)
-            (lam (bytes (tapp SExpList Byte)) (tapp sexpNil SExp)))
-          (lam (bytes (tapp SExpList Byte)) (tapp sexpNil SExp)))
+            (lam (text String) (tapp sexpNil SExp)))
+          (lam (text String) (tapp sexpNil SExp)))
         (lam (forms (tapp SExpList SExp)) forms))))
 
   (def firstSExpNode (-> (tapp SExpList SExp) SExp)
@@ -104,7 +87,7 @@
         (app
           (app (tapp (tapp caseSExpList SExp) SExp) forms)
           (lam (head SExp) (lam (tail (tapp SExpList SExp)) head)))
-        (app sexpAtom (tapp sexpNil Byte)))))
+        (app sexpAtom emptyString))))
 
   (def dropFirstSExp (-> (tapp SExpList SExp) (tapp SExpList SExp))
     (lam (forms (tapp SExpList SExp))
@@ -121,8 +104,8 @@
         (app
           (app
             (app (tapp caseSExp StringBool) value)
-            (lam (bytes (tapp SExpList Byte)) stringFalse))
-          (lam (bytes (tapp SExpList Byte)) stringFalse))
+            (lam (text String) stringFalse))
+          (lam (text String) stringFalse))
         (lam (forms (tapp SExpList SExp))
           (app (app sexpListStartsWithAtom forms) "import")))))
 

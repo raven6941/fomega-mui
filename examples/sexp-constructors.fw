@@ -1,7 +1,8 @@
 (module
   (import "../src/lib/sexp-reader-lib.fw")
-  (def atom SExp (app sexpAtom (app (app (tapp sexpCons Byte) byteZero) (tapp sexpNil Byte))))
-  (def string-value SExp (app sexpString (app (app (tapp sexpCons Byte) byteZero) (tapp sexpNil Byte))))
+  (import "../src/lib/string-lib.fw")
+  (def atom SExp (app sexpAtom emptyString))
+  (def string-value SExp (app sexpString (app singletonString byteZero)))
   (def list-value SExp (app sexpList (app (app (tapp sexpCons SExp) atom) (tapp sexpNil SExp))))
   (type ProbeBool * (forall (C *) (-> C (-> C C))))
   (def probe-true ProbeBool (tlam (C *) (lam (yes C) (lam (no C) yes))))
@@ -12,8 +13,8 @@
         (app
           (app
             (app (tapp caseSExp ProbeBool) value)
-            (lam (bytes (tapp SExpList Byte)) probe-true))
-          (lam (bytes (tapp SExpList Byte)) probe-false))
+            (lam (text String) probe-true))
+          (lam (text String) probe-false))
         (lam (forms (tapp SExpList SExp)) probe-false))))
   (def probe-is-string (-> SExp ProbeBool)
     (lam (value SExp)
@@ -21,8 +22,8 @@
         (app
           (app
             (app (tapp caseSExp ProbeBool) value)
-            (lam (bytes (tapp SExpList Byte)) probe-false))
-          (lam (bytes (tapp SExpList Byte)) probe-true))
+            (lam (text String) probe-false))
+          (lam (text String) probe-true))
         (lam (forms (tapp SExpList SExp)) probe-false))))
   (def probe-is-list (-> SExp ProbeBool)
     (lam (value SExp)
@@ -30,8 +31,8 @@
         (app
           (app
             (app (tapp caseSExp ProbeBool) value)
-            (lam (bytes (tapp SExpList Byte)) probe-false))
-          (lam (bytes (tapp SExpList Byte)) probe-false))
+            (lam (text String) probe-false))
+          (lam (text String) probe-false))
         (lam (forms (tapp SExpList SExp)) probe-true))))
   (def bool-and (-> ProbeBool (-> ProbeBool ProbeBool))
     (lam (left ProbeBool)
