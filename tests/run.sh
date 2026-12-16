@@ -5,8 +5,10 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 tmp=$(mktemp -d)
 generated_index_source=$(mktemp "$root/examples/.native-index-limit-ci.XXXXXX.fw")
 generated_text_source=$(mktemp "$root/examples/.native-text-slice-ci.XXXXXX.fw")
+module_graph_tmp=
 cleanup() {
   rm -rf "$tmp"
+  if [ -n "$module_graph_tmp" ]; then rm -rf "$module_graph_tmp"; fi
   rm -f "$generated_index_source"
   rm -f "$generated_text_source"
 }
@@ -144,6 +146,40 @@ printf '%s\n' "$root/examples/modules/child.fw" \
   >"$tmp/module-import-file-manifest-expected.out"
 cmp "$tmp/module-import-file-manifest-expected.out" \
   "$tmp/module-import-file-manifest.out"
+
+# The object-language graph loader follows a relative child, returns postorder
+# canonical paths, and bounds missing-file and cycle failures at the default
+# native evaluator budget.
+echo 'module graph loader: build'
+"$root/bootstrap" --check "$root/examples/module-graph-loader.fw" \
+  >"$tmp/module-graph-loader-check.out"
+"$root/bootstrap" --fuel 100000000 --exe "$tmp/module-graph-loader" \
+  "$root/examples/module-graph-loader.fw" \
+  >"$tmp/module-graph-loader-build.out"
+module_graph_tmp=$(mktemp -d /tmp/gXXXX)
+printf '(module(import "c"))\n' >"$module_graph_tmp/r"
+printf '(module)\n' >"$module_graph_tmp/c"
+module_graph_root=$(CDPATH= cd -- "$module_graph_tmp" && pwd -P)
+echo 'module graph loader: relative child'
+(cd "$module_graph_tmp" && "$tmp/module-graph-loader" r) \
+  >"$tmp/module-graph-loader.out"
+printf '%s\n' "$module_graph_root/c" "$module_graph_root/r" \
+  >"$tmp/module-graph-loader-expected.out"
+cmp "$tmp/module-graph-loader-expected.out" \
+  "$tmp/module-graph-loader.out"
+printf '(module(import "missing"))\n' >"$module_graph_tmp/r"
+echo 'module graph loader: missing child'
+(cd "$module_graph_tmp" && "$tmp/module-graph-loader" r) \
+  >"$tmp/module-graph-loader-missing.out"
+grep -Fq 'canonicalizePath:' "$tmp/module-graph-loader-missing.out"
+printf '(module(import "c"))\n' >"$module_graph_tmp/r"
+printf '(module(import "r"))\n' >"$module_graph_tmp/c"
+echo 'module graph loader: cycle'
+(cd "$module_graph_tmp" && "$tmp/module-graph-loader" r) \
+  >"$tmp/module-graph-loader-cycle.out"
+grep -Fxq 'cyclic module import' "$tmp/module-graph-loader-cycle.out"
+rm -rf "$module_graph_tmp"
+module_graph_tmp=
 
 # The object-language module library parses a source module and extracts its
 # import manifest without host-side AST inspection.

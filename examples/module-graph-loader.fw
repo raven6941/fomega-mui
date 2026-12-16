@@ -1,0 +1,36 @@
+(module
+  (import "../src/lib/console-lib.fw")
+  (import "../src/lib/args-lib.fw")
+  (import "../src/lib/module-loader-lib.fw")
+
+  (def reportModuleGraph (-> ModuleGraphResult (tapp IO Unit))
+    (lam (result ModuleGraphResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error) (app writeLine error)))
+        (lam (paths (tapp SExpList String))
+          (app writeString (app importPathsToLines paths))))))
+
+  (def loadFirstArgument (-> Args (tapp IO Unit))
+    (lam (arguments Args)
+      (app
+        (app (tapp arguments (tapp IO Unit))
+          (lam (rootPath String)
+            (lam (ignored (tapp IO Unit))
+              (app
+                (app (tapp (tapp bind ModuleGraphResult) Unit)
+                  (app loadModuleGraph rootPath))
+                reportModuleGraph))))
+        (app writeLine "usage: module-graph-loader SOURCE"))))
+
+  (def reportArgsResult (-> ArgsResult (tapp IO Unit))
+    (lam (result ArgsResult)
+      (app
+        (app (tapp result (tapp IO Unit))
+          (lam (error Error) (app writeLine error)))
+        loadFirstArgument)))
+
+  (main
+    (app
+      (app (tapp (tapp bind ArgsResult) Unit) getArgs)
+      reportArgsResult)))

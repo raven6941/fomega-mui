@@ -13,6 +13,71 @@
   (type CanonicalImportPathsResult *
     (tapp (tapp Result Error) (tapp SExpList String)))
   (type CanonicalImportPathResult * (tapp (tapp Result Error) String))
+  (type ModuleGraphResult *
+    (tapp (tapp Result Error) (tapp SExpList String)))
+
+  (def canonicalPathEqual (-> String (-> String StringBool))
+    (lam (left String)
+      (lam (right String)
+        (app
+          (app
+            (tapp (app (app pathEqualNative left) right) StringBool)
+            stringTrue)
+          stringFalse))))
+
+  (def stringListContains
+    (-> String (-> (tapp SExpList String) StringBool))
+    (lam (needle String)
+      (fix (-> (tapp SExpList String) StringBool)
+        (lam (recur (-> (tapp SExpList String) StringBool))
+          (lam (remaining (tapp SExpList String))
+            (app
+              (app
+                (app (tapp (tapp caseSExpList String) StringBool) remaining)
+                (lam (head String)
+                  (lam (tail (tapp SExpList String))
+                    (app
+                      (app
+                        (tapp (app (app canonicalPathEqual needle) head) StringBool)
+                        stringTrue)
+                      (app recur tail)))))
+              stringFalse))))))
+
+  (def appendModulePaths
+    (-> (tapp SExpList String)
+      (-> (tapp SExpList String) (tapp SExpList String)))
+    (lam (left (tapp SExpList String))
+      (lam (right (tapp SExpList String))
+        (app
+          (app
+            (fix (-> (tapp SExpList String)
+              (-> (tapp SExpList String) (tapp SExpList String)))
+              (lam (recur (-> (tapp SExpList String)
+                (-> (tapp SExpList String) (tapp SExpList String))))
+                (lam (remaining (tapp SExpList String))
+                  (lam (suffix (tapp SExpList String))
+                    (app
+                      (app
+                        (app (tapp (tapp caseSExpList String)
+                          (tapp SExpList String)) remaining)
+                        (lam (head String)
+                          (lam (tail (tapp SExpList String))
+                            (app (app (tapp sexpCons String) head)
+                              (app (app recur tail) suffix)))))
+                      suffix)))))
+            left)
+          right))))
+
+  (def returnModuleGraphError (-> Error (tapp IO ModuleGraphResult))
+    (lam (error Error)
+      (app (tapp return ModuleGraphResult)
+        (app (tapp (tapp Err Error) (tapp SExpList String)) error))))
+
+  (def returnModuleGraphPaths
+    (-> (tapp SExpList String) (tapp IO ModuleGraphResult))
+    (lam (paths (tapp SExpList String))
+      (app (tapp return ModuleGraphResult)
+        (app (tapp (tapp Ok Error) (tapp SExpList String)) paths))))
 
   (def returnCanonicalImportError (-> Error (tapp IO CanonicalImportPathsResult))
     (lam (error Error)
@@ -76,6 +141,51 @@
                                         canonicalPath) canonicalTail)))))))))))))
               (app returnCanonicalImportPaths (tapp sexpNil String))))))))
 
+  (def loadModuleChildren
+    (-> (-> String (-> (tapp SExpList String)
+          (tapp IO ModuleGraphResult)))
+      (-> String
+        (-> (tapp SExpList String)
+          (-> (tapp SExpList String) (tapp IO ModuleGraphResult)))))
+    (lam (loadPath (-> String (-> (tapp SExpList String)
+      (tapp IO ModuleGraphResult))))
+      (lam (parentPath String)
+        (lam (activePaths (tapp SExpList String))
+          (fix (-> (tapp SExpList String) (tapp IO ModuleGraphResult))
+            (lam (recur (-> (tapp SExpList String) (tapp IO ModuleGraphResult)))
+              (lam (remaining (tapp SExpList String))
+                (app
+                  (app
+                    (app (tapp (tapp caseSExpList String)
+                      (tapp IO ModuleGraphResult)) remaining)
+                    (lam (childPath String)
+                      (lam (tail (tapp SExpList String))
+                        (app
+                          (app (tapp (tapp bind ModuleGraphResult) ModuleGraphResult)
+                            (app (app loadPath childPath)
+                              (app (app (tapp sexpCons String) parentPath)
+                                activePaths)))
+                          (lam (childResult ModuleGraphResult)
+                            (app
+                              (app (tapp childResult
+                                (tapp IO ModuleGraphResult))
+                                returnModuleGraphError)
+                              (lam (childPaths (tapp SExpList String))
+                                (app
+                                  (app (tapp (tapp bind ModuleGraphResult)
+                                    ModuleGraphResult)
+                                    (app recur tail))
+                                  (lam (tailResult ModuleGraphResult)
+                                    (app
+                                      (app (tapp tailResult
+                                        (tapp IO ModuleGraphResult))
+                                        returnModuleGraphError)
+                                      (lam (tailPaths (tapp SExpList String))
+                                        (app returnModuleGraphPaths
+                                          (app (app appendModulePaths childPaths)
+                                            tailPaths)))))))))))))
+                  (app returnModuleGraphPaths (tapp sexpNil String))))))))))
+
   (def readModuleImportPaths (-> String (tapp IO ModuleImportPathsResult))
     (lam (path String)
       (app
@@ -91,5 +201,68 @@
               (lam (source String)
                 (app (tapp (tapp Ok Error) (tapp SExpList String))
                   (app moduleImportPathsFromSource source)))))))))
+
+  (def loadModulePathBody
+    (-> (-> String (-> (tapp SExpList String) (tapp IO ModuleGraphResult)))
+      (-> String (-> (tapp SExpList String) (tapp IO ModuleGraphResult))))
+    (lam (loadPath (-> String (-> (tapp SExpList String) (tapp IO ModuleGraphResult))))
+      (lam (path String)
+        (lam (activePaths (tapp SExpList String))
+          (app
+            (tapp (app readModuleImportPaths path) (tapp IO ModuleGraphResult))
+            (lam (readResult ModuleImportPathsResult)
+              (app
+                (app (tapp readResult (tapp IO ModuleGraphResult))
+                  returnModuleGraphError)
+                (lam (imports (tapp SExpList String))
+                  (app
+                    (tapp (app (app canonicalizeModuleImportPaths path) imports)
+                      (tapp IO ModuleGraphResult))
+                    (lam (canonicalResult CanonicalImportPathsResult)
+                      (app
+                        (app (tapp canonicalResult (tapp IO ModuleGraphResult))
+                          returnModuleGraphError)
+                        (lam (children (tapp SExpList String))
+                          (app
+                            (tapp (app (app (app (app loadModuleChildren loadPath) path)
+                              (app (app (tapp sexpCons String) path) activePaths)) children)
+                              (tapp IO ModuleGraphResult))
+                            (lam (childResult ModuleGraphResult)
+                              (app
+                                (app (tapp childResult (tapp IO ModuleGraphResult))
+                                  returnModuleGraphError)
+                                (lam (childPaths (tapp SExpList String))
+                                  (app returnModuleGraphPaths
+                                    (app (app appendModulePaths childPaths)
+                                      (app (app (tapp sexpCons String) path)
+                                        (tapp sexpNil String))))))))))))))))))))
+
+  (def loadModulePath
+    (-> String (-> (tapp SExpList String) (tapp IO ModuleGraphResult)))
+    (fix (-> String
+      (-> (tapp SExpList String) (tapp IO ModuleGraphResult)))
+      (lam (recur (-> String
+        (-> (tapp SExpList String) (tapp IO ModuleGraphResult))))
+        (lam (path String)
+          (lam (activePaths (tapp SExpList String))
+            (app
+              (app
+                (tapp (app (app stringListContains path) activePaths)
+                  (tapp IO ModuleGraphResult))
+                (app returnModuleGraphError "cyclic module import"))
+              (app (app (app loadModulePathBody recur) path)
+                activePaths)))))))
+
+  (def loadModuleGraph (-> String (tapp IO ModuleGraphResult))
+    (lam (rootPath String)
+      (app
+        (tapp (app canonicalizePath rootPath) (tapp IO ModuleGraphResult))
+        (lam (canonicalResult CanonicalPathResult)
+          (app
+            (app (tapp canonicalResult (tapp IO ModuleGraphResult))
+              returnModuleGraphError)
+            (lam (canonicalRoot String)
+              (app (app loadModulePath canonicalRoot)
+                (tapp sexpNil String))))))))
 
   (main emptyString))
