@@ -81,9 +81,9 @@
 
   (def chooseModuleGraphAction
     (-> StringBool
-      (-> Unit (tapp IO ModuleGraphResult))
-      (-> Unit (tapp IO ModuleGraphResult))
-      (tapp IO ModuleGraphResult))
+      (-> (-> Unit (tapp IO ModuleGraphResult))
+        (-> (-> Unit (tapp IO ModuleGraphResult))
+          (tapp IO ModuleGraphResult))))
     (lam (condition StringBool)
       (lam (onTrue (-> Unit (tapp IO ModuleGraphResult)))
         (lam (onFalse (-> Unit (tapp IO ModuleGraphResult)))
