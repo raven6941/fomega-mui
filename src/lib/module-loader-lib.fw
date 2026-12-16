@@ -384,7 +384,7 @@
                       (app returnModuleGraphError "cyclic module import"))
                     (lam (ignored Unit)
                       (app (app (app loadModulePathBody recur) path)
-                        activePaths)))))))))))
+                        activePaths))))))))))))
 
   (def loadModuleGraph (-> String (tapp IO ModuleGraphResult))
     (lam (rootPath String)
@@ -399,4 +399,3 @@
                 (tapp sexpNil String))))))))
 
   (main emptyString))
-)
