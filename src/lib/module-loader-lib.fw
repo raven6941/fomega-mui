@@ -53,11 +53,10 @@
                   (lam (tail (tapp SExpList String))
                     (app
                       (app
-                        (app
-                          (app chooseStringBoolLazy
-                            (app (app canonicalPathEqual needle) head))
-                          (lam (ignored Unit) stringTrue))
-                        (lam (ignored Unit) (app recur tail)))))))
+                        (app chooseStringBoolLazy
+                          (app (app canonicalPathEqual needle) head))
+                        (lam (ignored Unit) stringTrue))
+                      (lam (ignored Unit) (app recur tail))))))
               stringFalse))))))
 
   (def appendModulePaths
