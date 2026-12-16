@@ -370,11 +370,11 @@
                       (lam (ignored Unit)
                         (app returnModuleGraphPaths
                           (app (app (tapp sexpCons String) path)
-                            (tapp sexpNil String))))
+                            (tapp sexpNil String)))))
                       (lam (ignored Unit)
                         (app returnModuleGraphError
                           (app (app appendString "unsupported builtin module: ")
-                            path)))))))
+                            path))))))
               (lam (ignored Unit)
                 (app
                   (app
