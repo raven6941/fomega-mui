@@ -79,6 +79,24 @@
       (app (tapp return ModuleGraphResult)
         (app (tapp (tapp Ok Error) (tapp SExpList String)) paths))))
 
+  ;; Native evaluation is call-by-value, so both arms of a Church Bool choice
+  ;; must be delayed when either arm can perform recursive IO work.
+  (def chooseModuleGraphAction
+    (-> StringBool
+      (-> Unit (tapp IO ModuleGraphResult))
+      (-> Unit (tapp IO ModuleGraphResult))
+      (tapp IO ModuleGraphResult))
+    (lam (condition StringBool)
+      (lam (onTrue (-> Unit (tapp IO ModuleGraphResult)))
+        (lam (onFalse (-> Unit (tapp IO ModuleGraphResult)))
+          (app
+            (app
+              (app
+                (tapp condition (-> Unit (tapp IO ModuleGraphResult)))
+                onTrue)
+              onFalse)
+            unit))))
+
   (def returnCanonicalImportError (-> Error (tapp IO CanonicalImportPathsResult))
     (lam (error Error)
       (app (tapp return CanonicalImportPathsResult)
@@ -247,11 +265,13 @@
           (lam (activePaths (tapp SExpList String))
             (app
               (app
-                (tapp (app (app stringListContains path) activePaths)
-                  (tapp IO ModuleGraphResult))
-                (app returnModuleGraphError "cyclic module import"))
-              (app (app (app loadModulePathBody recur) path)
-                activePaths)))))))
+                (app chooseModuleGraphAction
+                  (app (app stringListContains path) activePaths))
+                (lam (ignored Unit)
+                  (app returnModuleGraphError "cyclic module import")))
+              (lam (ignored Unit)
+                (app (app (app loadModulePathBody recur) path)
+                  activePaths))))))))
 
   (def loadModuleGraph (-> String (tapp IO ModuleGraphResult))
     (lam (rootPath String)
