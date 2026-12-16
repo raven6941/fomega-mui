@@ -267,7 +267,7 @@
                     (app
                       (app (tapp (tapp bind CanonicalImportPathResult)
                         CanonicalImportPathsResult)
-                        (app (app canonicalizeImportPath parentFile) importedPath))
+                        (app (app canonicalizeModuleImportPath parentFile) importedPath))
                       (lam (pathResult CanonicalImportPathResult)
                         (app
                           (app (tapp pathResult

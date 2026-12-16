@@ -169,6 +169,15 @@ cmp "$tmp/module-graph-loader-expected.out" \
   "$tmp/module-graph-loader.out"
 printf '(module(import "builtin:typed-exp")(import "builtin:runtime/v1"))\n' \
   >"$module_graph_tmp/r"
+printf '(module(import "builtin:runtime/v1"))\n' \
+  >"$module_graph_tmp/single-builtin"
+echo 'module graph loader: single supported builtin'
+(cd "$module_graph_tmp" && "$tmp/module-graph-loader" single-builtin) \
+  >"$tmp/module-graph-loader-single-builtin.out"
+printf '%s\n' 'builtin:runtime/v1' "$module_graph_root/single-builtin" \
+  >"$tmp/module-graph-loader-single-builtin-expected.out"
+cmp "$tmp/module-graph-loader-single-builtin-expected.out" \
+  "$tmp/module-graph-loader-single-builtin.out"
 echo 'module graph loader: supported builtins'
 (cd "$module_graph_tmp" && "$tmp/module-graph-loader" r) \
   >"$tmp/module-graph-loader-builtins.out"
