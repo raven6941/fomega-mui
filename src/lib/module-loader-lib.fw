@@ -25,6 +25,21 @@
             stringTrue)
           stringFalse))))
 
+  (def chooseStringBoolLazy
+    (-> StringBool
+      (-> (-> Unit StringBool)
+        (-> (-> Unit StringBool) StringBool)))
+    (lam (condition StringBool)
+      (lam (onTrue (-> Unit StringBool))
+        (lam (onFalse (-> Unit StringBool))
+          (app
+            (app
+              (app
+                (tapp condition (-> Unit StringBool))
+                onTrue)
+              onFalse)
+            unit)))))
+
   (def stringListContains
     (-> String (-> (tapp SExpList String) StringBool))
     (lam (needle String)
@@ -38,9 +53,11 @@
                   (lam (tail (tapp SExpList String))
                     (app
                       (app
-                        (tapp (app (app canonicalPathEqual needle) head) StringBool)
-                        stringTrue)
-                      (app recur tail)))))
+                        (app
+                          (app chooseStringBoolLazy
+                            (app (app canonicalPathEqual needle) head))
+                          (lam (ignored Unit) stringTrue))
+                        (lam (ignored Unit) (app recur tail)))))))
               stringFalse))))))
 
   (def appendModulePaths
