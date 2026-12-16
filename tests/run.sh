@@ -48,10 +48,10 @@ expected = "(Λ(C : *). (lambda (yes : C) (lambda (no : C) yes)))"
 if result != expected:
     raise SystemExit(f"S-expression diagnostic checks returned {result!r}")
 PY
-"$root/bootstrap" --exe "$tmp/sexp-string-to-byte-list" \
-  "$root/examples/sexp-string-to-byte-list.fw" \
-  >"$tmp/sexp-string-to-byte-list-build.out"
-"$tmp/sexp-string-to-byte-list"
+"$root/bootstrap" --exe "$tmp/sexp-atom-strings" \
+  "$root/examples/sexp-atom-strings.fw" \
+  >"$tmp/sexp-atom-strings-build.out"
+"$tmp/sexp-atom-strings"
 "$root/bootstrap" --exe "$tmp/sexp-span-to-byte-list" \
   "$root/examples/sexp-span-to-byte-list.fw" \
   >"$tmp/sexp-span-to-byte-list-build.out"
@@ -396,6 +396,17 @@ grep -Fxq true "$tmp/native-byte-equal-constructed.out"
   >"$tmp/native-byte-equal-false-build.out"
 "$tmp/native-byte-equal-false" >"$tmp/native-byte-equal-false.out"
 grep -Fxq false "$tmp/native-byte-equal-false.out"
+"$root/bootstrap" --exe "$tmp/native-string-contains-byte" \
+  "$root/examples/native-string-contains-byte.fw" \
+  >"$tmp/native-string-contains-byte-build.out"
+"$tmp/native-string-contains-byte" >"$tmp/native-string-contains-byte.out"
+grep -Fxq true "$tmp/native-string-contains-byte.out"
+"$root/bootstrap" --exe "$tmp/native-string-contains-byte-false" \
+  "$root/examples/native-string-contains-byte-false.fw" \
+  >"$tmp/native-string-contains-byte-false-build.out"
+"$tmp/native-string-contains-byte-false" \
+  >"$tmp/native-string-contains-byte-false.out"
+grep -Fxq false "$tmp/native-string-contains-byte-false.out"
 "$root/bootstrap" --fuel 20 --exe "$tmp/native-string-fold-left-fuel" \
   "$root/examples/native-string-fold-left-last-byte.fw" \
   >"$tmp/native-string-fold-left-fuel-build.out"

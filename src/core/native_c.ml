@@ -1031,6 +1031,29 @@ static Value *runtime_byte_equal_first_code(Env *environment, Value *left) {
 static Value *runtime_byte_equal_native(void) {
   return make_closure(runtime_byte_equal_first_code, NULL, 0);
 }
+static Value *runtime_string_contains_byte_second_code(Env *environment, Value *byte) {
+  Value *string = env_at(environment, 0);
+  int expected = decode_byte(byte);
+  size_t byte_count = 0;
+  int too_large = 0;
+  unsigned char *bytes = collect_string_bytes(string, &byte_count, &too_large);
+  if (too_large) fail("String value exceeds 1 MiB limit");
+  int found = 0;
+  for (size_t index = 0; index < byte_count && !found; ++index) {
+    tick();
+    found = bytes[index] == expected;
+  }
+  free(bytes);
+  return make_boolean(found);
+}
+static Value *runtime_string_contains_byte_first_code(Env *environment, Value *string) {
+  (void)environment;
+  return make_closure(runtime_string_contains_byte_second_code,
+    env_cons(string, NULL), 0);
+}
+static Value *runtime_string_contains_byte_native(void) {
+  return make_closure(runtime_string_contains_byte_first_code, NULL, 0);
+}
 static Value *runtime_path_equal_second_code(Env *environment, Value *right) {
   Value *left = env_at(environment, 0);
   size_t left_length = 0, right_length = 0;
@@ -1169,6 +1192,8 @@ let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
                        Printf.sprintf "  Value *%s = runtime_fold_bytes_left();\n" value
                    | Some "bytes.byte-equal/v1" ->
                        Printf.sprintf "  Value *%s = runtime_byte_equal_native();\n" value
+                   | Some "bytes.string-contains-byte/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_string_contains_byte_native();\n" value
                    | Some "index.zero/v1" ->
                        Printf.sprintf "  Value *%s = runtime_index_zero();\n" value
                    | Some "index.limit/v1" ->

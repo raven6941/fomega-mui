@@ -34,8 +34,8 @@
         (app
           (app
             (app (tapp caseSExp Bool) value)
-            (lam (bytes (tapp SExpList Byte)) true))
-          (lam (bytes (tapp SExpList Byte)) false))
+            (lam (text String) true))
+          (lam (text String) false))
         (lam (children (tapp SExpList SExp)) false))))
   (def builderIsSingleAtomList (-> (tapp SExpList SExp) Bool)
     (lam (values (tapp SExpList SExp))
@@ -59,8 +59,8 @@
                   (app
                     (app
                       (app (tapp caseSExp Bool) head)
-                      (lam (bytes (tapp SExpList Byte)) false))
-                    (lam (bytes (tapp SExpList Byte)) false))
+                      (lam (text String) false))
+                    (lam (text String) false))
                   (lam (children (tapp SExpList SExp))
                     (app builderIsSingleAtomList children)))))))
         false)))
@@ -70,7 +70,7 @@
       (app
         (app addSExpBuildNode
           (app beginSExpBuildList emptySExpBuildState))
-        (app sexpAtom (app sexpBytesOfString "item")))))
+        (app sexpAtom "item"))))
   (def mainResult Bool
     (app
       (app builderAnd (app builderHasSingleNestedAtom

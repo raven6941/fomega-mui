@@ -30,9 +30,9 @@
         (app
           (app
             (app (tapp caseSExp (tapp IO Unit)) value)
-            (lam (bytes (tapp SExpList Byte))
+            (lam (text String)
               (app writeLine "parsed first form: atom")))
-          (lam (bytes (tapp SExpList Byte))
+          (lam (text String)
             (app writeLine "parsed first form: string")))
         (lam (forms (tapp SExpList SExp))
           (app writeLine "parsed first form: list")))))

@@ -12,6 +12,22 @@
       (lam (actual String)
         (app spanReaderBoolFromStringBool
           (app (app stringEqual actual) expected)))))
+  (def spanReaderIndexOne Index (app indexSucc indexZero))
+  (def spanReaderFirstByte (-> String String)
+    (lam (text String)
+      (app (app (app sliceString text) indexZero) spanReaderIndexOne)))
+  (def spanReaderIfLazy
+    (forall (A *)
+      (-> Bool (-> (-> Bool A) (-> (-> Bool A) A))))
+    (tlam (A *)
+      (lam (condition Bool)
+        (lam (whenTrue (-> Bool A))
+          (lam (whenFalse (-> Bool A))
+            (app
+              (app
+                (app (tapp condition (-> Bool A)) whenTrue)
+                whenFalse)
+              true))))))
 
   (type SExpReaderState *
     (forall (R *)
@@ -156,8 +172,8 @@
             (app (app typedReaderIfState
               (app successfulSExpStringDecode decoded))
               (app (app addTypedSExpBuildNode state)
-                (app sexpString
-                  (app sexpBytesOfString (app decodedSExpString decoded)))))
+                (app sexpString (app decodedSExpString decoded)))
+            )
             (app (app (app recordSExpReaderError state) invalidEscapeKind) offset))))))
   (def typedReaderNewlineStep (-> Bool (-> Byte Bool))
     (lam (found Bool)
@@ -174,18 +190,24 @@
           typedReaderNewlineStep)
         false)))
   (def addTypedSExpStringToken
-    (-> SExpReaderState (-> Index (-> String SExpReaderState)))
+    (-> SExpReaderState
+      (-> Index (-> String (-> (-> Bool String) SExpReaderState))))
     (lam (state SExpReaderState)
       (lam (offset Index)
         (lam (text String)
-          (app
+          (lam (stringContents (-> Bool String))
             (app
-              (app (tapp lexicalIf SExpReaderState)
-                (app typedReaderStringHasNewline text))
-              (app (app (app recordSExpReaderError state) newlineInStringKind)
-                offset))
-            (app (app (app addTypedDecodedSExpString state)
-              (app decodeSExpStringToken text)) offset))))))
+              (app
+                (app (tapp spanReaderIfLazy SExpReaderState)
+                  (app typedReaderStringHasNewline
+                    (app stringContents true)))
+                (lam (ignored Bool)
+                  (app (app (app recordSExpReaderError state)
+                    newlineInStringKind) offset)))
+              (lam (ignored Bool)
+                (app (app (app addTypedDecodedSExpString state)
+                  (app decodeSExpStringContentsOrRaw
+                    (app stringContents true))) offset))))))))
 
   (def failSExpBuildState (-> SExpBuildState SExpBuildState)
     (lam (state SExpBuildState)
@@ -203,33 +225,50 @@
           (app (app (tapp lexicalIf SExpBuildState)
             (app successfulSExpStringDecode decoded))
             (app (app addSExpBuildNode state)
-              (app sexpString
-                (app sexpBytesOfString (app decodedSExpString decoded)))))
+              (app sexpString (app decodedSExpString decoded)))
+          )
           (app failSExpBuildState state)))))
 
   (def classifySExpTokenText
-    (-> SExpBuildState (-> String SExpBuildState))
+    (-> SExpBuildState (-> String (-> (-> Bool String) SExpBuildState)))
     (lam (state SExpBuildState)
       (lam (text String)
-        (app
-          (app
-            (app (tapp lexicalIf SExpBuildState)
-              (app (app spanReaderStringEquals "(") text))
-            (app beginSExpBuildList state))
+        (lam (stringContents (-> Bool String))
           (app
             (app
-              (app (tapp lexicalIf SExpBuildState)
-                (app (app spanReaderStringEquals ")") text))
-              (app finishSExpBuildList state))
-            (app
+              (app (tapp spanReaderIfLazy SExpBuildState)
+                (app (app spanReaderStringEquals "(")
+                  (app spanReaderFirstByte text)))
+              (lam (ignored Bool) (app beginSExpBuildList state)))
+            (lam (ignored Bool)
               (app
-                (app (tapp lexicalIf SExpBuildState)
-                  (app (app spanReaderStringEquals "\"")
-                    (app (app stringTake byteOne) text)))
-                (app (app addDecodedSExpString state)
-                  (app decodeSExpStringToken text)))
-              (app (app addSExpBuildNode state)
-                (app sexpAtom (app sexpBytesOfString text)))))))))
+                (app
+                  (app (tapp spanReaderIfLazy SExpBuildState)
+                    (app (app spanReaderStringEquals ")")
+                      (app spanReaderFirstByte text)))
+                  (lam (ignored Bool) (app finishSExpBuildList state)))
+                (lam (ignored Bool)
+                  (app
+                    (app
+                      (app (tapp spanReaderIfLazy SExpBuildState)
+                        (app (app spanReaderStringEquals "\"")
+                        (app spanReaderFirstByte text)))
+                      (lam (ignored Bool)
+                        (app (app addDecodedSExpString state)
+                          (app decodeSExpStringContentsOrRaw
+                            (app stringContents true)))))
+                    (lam (ignored Bool)
+                      (app (app addSExpBuildNode state)
+                        (app sexpAtom text))))))))))))
+
+  (def sexpSpanStringContents
+    (-> String (-> Index (-> Index String)))
+    (lam (source String)
+      (lam (start Index)
+        (lam (stop Index)
+          (app
+            (app (app sliceString source) (app indexSucc start))
+            (app indexPredSExpString stop))))))
 
   (def classifySExpSpan
     (-> String (-> SExpBuildState (-> SExpSpan SExpBuildState)))
@@ -239,8 +278,12 @@
           (app (tapp span SExpBuildState)
             (lam (start Index)
               (lam (stop Index)
-                (app (app classifySExpTokenText state)
-                  (app (app (app sliceString source) start) stop)))))))))
+                (app
+                  (app (app classifySExpTokenText state)
+                    (app (app (app sliceString source) start) stop))
+                  (lam (ignored Bool)
+                    (app (app (app sexpSpanStringContents source) start)
+                      stop))))))))))
 
   (def consumeSExpTokenSpans
     (-> String (-> (tapp SExpList SExpSpan)
@@ -283,28 +326,39 @@
         emptySExpBuildState)))
 
   (def classifyTypedSExpTokenText
-    (-> SExpReaderState (-> Index (-> String SExpReaderState)))
+    (-> SExpReaderState
+      (-> Index (-> String (-> (-> Bool String) SExpReaderState))))
     (lam (state SExpReaderState)
       (lam (offset Index)
         (lam (text String)
-          (app
-            (app
-              (app (tapp lexicalIf SExpReaderState)
-                (app (app spanReaderStringEquals "(") text))
-              (app (app beginTypedSExpBuildList state) offset))
+          (lam (stringContents (-> Bool String))
             (app
               (app
-                (app (tapp lexicalIf SExpReaderState)
-                  (app (app spanReaderStringEquals ")") text))
-                (app (app finishTypedSExpBuildList state) offset))
-              (app
+                (app (tapp spanReaderIfLazy SExpReaderState)
+                  (app (app spanReaderStringEquals "(")
+                    (app spanReaderFirstByte text)))
+                (lam (ignored Bool)
+                  (app (app beginTypedSExpBuildList state) offset)))
+              (lam (ignored Bool)
                 (app
-                  (app (tapp lexicalIf SExpReaderState)
-                    (app (app spanReaderStringEquals "\"")
-                      (app (app stringTake byteOne) text)))
-                  (app (app (app addTypedSExpStringToken state) offset) text))
-                (app (app addTypedSExpBuildNode state)
-                  (app sexpAtom (app sexpBytesOfString text))))))))))
+                  (app
+                    (app (tapp spanReaderIfLazy SExpReaderState)
+                      (app (app spanReaderStringEquals ")")
+                        (app spanReaderFirstByte text)))
+                    (lam (ignored Bool)
+                      (app (app finishTypedSExpBuildList state) offset)))
+                  (lam (ignored Bool)
+                    (app
+                      (app
+                        (app (tapp spanReaderIfLazy SExpReaderState)
+                          (app (app spanReaderStringEquals "\"")
+                            (app spanReaderFirstByte text)))
+                        (lam (ignored Bool)
+                          (app (app (app (app addTypedSExpStringToken state)
+                            offset) text) stringContents)))
+                      (lam (ignored Bool)
+                        (app (app addTypedSExpBuildNode state)
+                          (app sexpAtom text)))))))))))))
   (def classifyTypedSExpSpan
     (-> String (-> SExpReaderState (-> SExpSpan SExpReaderState)))
     (lam (source String)
@@ -313,8 +367,13 @@
           (app (tapp span SExpReaderState)
             (lam (start Index)
               (lam (stop Index)
-                (app (app (app classifyTypedSExpTokenText state) start)
-                  (app (app (app sliceString source) start) stop)))))))))
+                (app
+                  (app
+                    (app (app classifyTypedSExpTokenText state) start)
+                    (app (app (app sliceString source) start) stop))
+                  (lam (ignored Bool)
+                    (app (app (app sexpSpanStringContents source) start)
+                      stop))))))))))
   (def consumeTypedSExpTokenSpans
     (-> String (-> (tapp SExpList SExpSpan)
       (-> SExpReaderState SExpReaderState)))
