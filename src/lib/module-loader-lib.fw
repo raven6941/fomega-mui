@@ -79,8 +79,6 @@
       (app (tapp return ModuleGraphResult)
         (app (tapp (tapp Ok Error) (tapp SExpList String)) paths))))
 
-  ;; Native evaluation is call-by-value, so both arms of a Church Bool choice
-  ;; must be delayed when either arm can perform recursive IO work.
   (def chooseModuleGraphAction
     (-> StringBool
       (-> Unit (tapp IO ModuleGraphResult))
