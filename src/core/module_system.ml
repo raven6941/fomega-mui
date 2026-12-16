@@ -1245,6 +1245,21 @@ let rec load_internal stack path source_origins expansion_session =
       runtime_symbol = "bytes.byte-equal/v1"; runtime_source_path;
       runtime_literal = None;
     };
+    let string_equal_type = Arrow (TVar "String",
+      Arrow (TVar "String", TVar "Bool")) |> expand_type !type_definitions in
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "stringEqualNative"; runtime_type = string_equal_type;
+      runtime_symbol = "bytes.string-equal/v1"; runtime_source_path;
+      runtime_literal = None;
+    };
+    let string_starts_with_type = Arrow (TVar "String",
+      Arrow (TVar "String", TVar "Bool")) |> expand_type !type_definitions in
+    add_runtime_symbol ~deduplicate_import:true {
+      runtime_name = "stringStartsWithNative";
+      runtime_type = string_starts_with_type;
+      runtime_symbol = "bytes.string-starts-with/v1"; runtime_source_path;
+      runtime_literal = None;
+    };
     let contains_byte_type = Arrow (TVar "String",
       Arrow (TVar "Byte", TVar "Bool")) |> expand_type !type_definitions in
     add_runtime_symbol ~deduplicate_import:true {

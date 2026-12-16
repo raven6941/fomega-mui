@@ -1078,6 +1078,32 @@ static Value *runtime_path_equal_first_code(Env *environment, Value *left) {
 static Value *runtime_path_equal_native(void) {
   return make_closure(runtime_path_equal_first_code, NULL, 0);
 }
+static Value *runtime_string_starts_with_second_code(Env *environment, Value *text) {
+  Value *prefix = env_at(environment, 0);
+  size_t prefix_length = 0, text_length = 0;
+  int prefix_too_large = 0, text_too_large = 0;
+  unsigned char *prefix_bytes = collect_string_bytes(prefix, &prefix_length,
+    &prefix_too_large);
+  unsigned char *text_bytes = collect_string_bytes(text, &text_length,
+    &text_too_large);
+  if (prefix_too_large || text_too_large)
+    fail("String value exceeds 1 MiB limit");
+  int matches = prefix_length <= text_length;
+  for (size_t index = 0; matches && index < prefix_length; ++index) {
+    tick();
+    matches = prefix_bytes[index] == text_bytes[index];
+  }
+  free(prefix_bytes); free(text_bytes);
+  return make_boolean(matches);
+}
+static Value *runtime_string_starts_with_first_code(Env *environment, Value *prefix) {
+  (void)environment;
+  return make_closure(runtime_string_starts_with_second_code,
+    env_cons(prefix, NULL), 0);
+}
+static Value *runtime_string_starts_with_native(void) {
+  return make_closure(runtime_string_starts_with_first_code, NULL, 0);
+}
 static Value *runtime_index_zero(void) { return make_index_value(0); }
 static Value *runtime_index_limit(void) { return make_index_value(FOMEGA_INDEX_MAX); }
 static Value *runtime_index_succ_code(Env *environment, Value *index) {
@@ -1192,6 +1218,10 @@ let emit_c ?(fuel = 1_000_000L) ?(observe_bool = false)
                        Printf.sprintf "  Value *%s = runtime_fold_bytes_left();\n" value
                    | Some "bytes.byte-equal/v1" ->
                        Printf.sprintf "  Value *%s = runtime_byte_equal_native();\n" value
+                   | Some "bytes.string-equal/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_path_equal_native();\n" value
+                   | Some "bytes.string-starts-with/v1" ->
+                       Printf.sprintf "  Value *%s = runtime_string_starts_with_native();\n" value
                    | Some "bytes.string-contains-byte/v1" ->
                        Printf.sprintf "  Value *%s = runtime_string_contains_byte_native();\n" value
                    | Some "index.zero/v1" ->

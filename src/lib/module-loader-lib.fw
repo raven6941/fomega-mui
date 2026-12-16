@@ -47,13 +47,7 @@
 
   (def isBuiltinModuleId (-> String StringBool)
     (lam (moduleId String)
-      (app
-        (app
-          (app chooseStringBoolLazy
-            (app (app stringPrefix "b") moduleId))
-          (lam (ignored Unit)
-            (app (app stringPrefix "builtin:") moduleId)))
-        (lam (ignored Unit) stringFalse))))
+      (app (app stringStartsWithNative "builtin:") moduleId)))
 
   (def isSupportedBuiltinModule (-> String StringBool)
     (lam (moduleId String)

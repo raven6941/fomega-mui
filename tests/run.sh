@@ -416,6 +416,27 @@ grep -Fxq true "$tmp/native-string-contains-byte.out"
 "$tmp/native-string-contains-byte-false" \
   >"$tmp/native-string-contains-byte-false.out"
 grep -Fxq false "$tmp/native-string-contains-byte-false.out"
+"$root/bootstrap" --exe "$tmp/native-string-equal" \
+  "$root/examples/native-string-equal.fw" \
+  >"$tmp/native-string-equal-build.out"
+"$tmp/native-string-equal" >"$tmp/native-string-equal.out"
+grep -Fxq true "$tmp/native-string-equal.out"
+"$root/bootstrap" --exe "$tmp/native-string-equal-false" \
+  "$root/examples/native-string-equal-false.fw" \
+  >"$tmp/native-string-equal-false-build.out"
+"$tmp/native-string-equal-false" >"$tmp/native-string-equal-false.out"
+grep -Fxq false "$tmp/native-string-equal-false.out"
+"$root/bootstrap" --exe "$tmp/native-string-starts-with" \
+  "$root/examples/native-string-starts-with.fw" \
+  >"$tmp/native-string-starts-with-build.out"
+"$tmp/native-string-starts-with" >"$tmp/native-string-starts-with.out"
+grep -Fxq true "$tmp/native-string-starts-with.out"
+"$root/bootstrap" --exe "$tmp/native-string-starts-with-false" \
+  "$root/examples/native-string-starts-with-false.fw" \
+  >"$tmp/native-string-starts-with-false-build.out"
+"$tmp/native-string-starts-with-false" \
+  >"$tmp/native-string-starts-with-false.out"
+grep -Fxq false "$tmp/native-string-starts-with-false.out"
 "$root/bootstrap" --fuel 20 --exe "$tmp/native-string-fold-left-fuel" \
   "$root/examples/native-string-fold-left-last-byte.fw" \
   >"$tmp/native-string-fold-left-fuel-build.out"

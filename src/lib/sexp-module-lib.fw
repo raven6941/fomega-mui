@@ -29,7 +29,7 @@
             (app
               (app (tapp caseSExp StringBool) value)
               (lam (text String)
-                (app (app stringEqual text) expected)))
+                (app (app stringEqualNative text) expected)))
             (lam (text String) stringFalse))
           (lam (forms (tapp SExpList SExp)) stringFalse)))))
 
