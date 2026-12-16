@@ -209,7 +209,7 @@
                 CanonicalImportPathResult)
                 (app (app canonicalizeImportPath parentFile) importedPath))
               (lam (result CanonicalImportPathResult)
-                (app (tapp return CanonicalImportPathResult) result)))))))
+                (app (tapp return CanonicalImportPathResult) result))))))))
 
   (def canonicalizeModuleImportPaths
     (-> String (-> (tapp SExpList String)
