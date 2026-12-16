@@ -167,6 +167,21 @@ printf '%s\n' "$module_graph_root/c" "$module_graph_root/r" \
   >"$tmp/module-graph-loader-expected.out"
 cmp "$tmp/module-graph-loader-expected.out" \
   "$tmp/module-graph-loader.out"
+printf '(module(import "builtin:typed-exp")(import "builtin:runtime/v1"))\n' \
+  >"$module_graph_tmp/r"
+echo 'module graph loader: supported builtins'
+(cd "$module_graph_tmp" && "$tmp/module-graph-loader" r) \
+  >"$tmp/module-graph-loader-builtins.out"
+printf '%s\n' 'builtin:typed-exp' 'builtin:runtime/v1' \
+  "$module_graph_root/r" >"$tmp/module-graph-loader-builtins-expected.out"
+cmp "$tmp/module-graph-loader-builtins-expected.out" \
+  "$tmp/module-graph-loader-builtins.out"
+printf '(module(import "builtin:unknown/v1"))\n' >"$module_graph_tmp/r"
+echo 'module graph loader: unsupported builtin'
+(cd "$module_graph_tmp" && "$tmp/module-graph-loader" r) \
+  >"$tmp/module-graph-loader-builtin-error.out"
+grep -Fxq 'unsupported builtin module: builtin:unknown/v1' \
+  "$tmp/module-graph-loader-builtin-error.out"
 printf '(module(import "missing"))\n' >"$module_graph_tmp/r"
 echo 'module graph loader: missing child'
 (cd "$module_graph_tmp" && "$tmp/module-graph-loader" r) \

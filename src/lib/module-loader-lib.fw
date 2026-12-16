@@ -16,6 +16,43 @@
   (type ModuleGraphResult *
     (tapp (tapp Result Error) (tapp SExpList String)))
 
+  (def moduleStringOr (-> StringBool (-> StringBool StringBool))
+    (lam (left StringBool)
+      (lam (right StringBool)
+        (app (app (tapp left StringBool) stringTrue) right))))
+
+  (def isBuiltinModuleId (-> String StringBool)
+    (lam (moduleId String)
+      (app (app stringPrefix "builtin:") moduleId)))
+
+  (def isSupportedBuiltinModule (-> String StringBool)
+    (lam (moduleId String)
+      (app
+        (app moduleStringOr
+          (app (app stringEqual moduleId) "builtin:typed-exp"))
+        (app
+          (app moduleStringOr
+            (app (app stringEqual moduleId) "builtin:typed-exp/v1"))
+          (app
+            (app moduleStringOr
+              (app (app stringEqual moduleId) "builtin:runtime/v1"))
+            (app
+              (app moduleStringOr
+                (app (app stringEqual moduleId) "builtin:filesystem/v1"))
+              (app
+                (app moduleStringOr
+                  (app (app stringEqual moduleId) "builtin:args/v1"))
+                (app
+                  (app moduleStringOr
+                    (app (app stringEqual moduleId) "builtin:process/v1"))
+                  (app
+                    (app moduleStringOr
+                      (app (app stringEqual moduleId) "builtin:bytes/v1"))
+                    (app
+                      (app moduleStringOr
+                        (app (app stringEqual moduleId) "builtin:index/v1"))
+                      (app (app stringEqual moduleId) "builtin:text/v1")))))))))))
+
   (def canonicalPathEqual (-> String (-> String StringBool))
     (lam (left String)
       (lam (right String)
@@ -111,6 +148,28 @@
               onFalse)
             unit)))))
 
+  (def returnCanonicalImportPath
+    (-> String (tapp IO CanonicalImportPathResult))
+    (lam (path String)
+      (app (tapp return CanonicalImportPathResult)
+        (app (tapp (tapp Ok Error) String) path))))
+
+  (def chooseCanonicalImportAction
+    (-> StringBool
+      (-> (-> Unit (tapp IO CanonicalImportPathResult))
+        (-> (-> Unit (tapp IO CanonicalImportPathResult))
+          (tapp IO CanonicalImportPathResult))))
+    (lam (condition StringBool)
+      (lam (onTrue (-> Unit (tapp IO CanonicalImportPathResult)))
+        (lam (onFalse (-> Unit (tapp IO CanonicalImportPathResult)))
+          (app
+            (app
+              (app
+                (tapp condition (-> Unit (tapp IO CanonicalImportPathResult)))
+                onTrue)
+              onFalse)
+            unit)))))
+
   (def returnCanonicalImportError (-> Error (tapp IO CanonicalImportPathsResult))
     (lam (error Error)
       (app (tapp return CanonicalImportPathsResult)
@@ -127,11 +186,27 @@
     (lam (parentFile String)
       (lam (importedPath String)
         (app
-          (app (tapp (tapp bind CanonicalImportPathResult)
-            CanonicalImportPathResult)
-            (app (app canonicalizeImportPath parentFile) importedPath))
-          (lam (result CanonicalImportPathResult)
-            (app (tapp return CanonicalImportPathResult) result))))))
+          (app
+            (app chooseCanonicalImportAction
+              (app isBuiltinModuleId importedPath))
+            (lam (ignored Unit)
+              (app
+                (app
+                  (app chooseCanonicalImportAction
+                    (app isSupportedBuiltinModule importedPath))
+                  (lam (ignored Unit)
+                    (app returnCanonicalImportPath importedPath)))
+                (lam (ignored Unit)
+                  (app returnCanonicalImportError
+                    (app (app appendString "unsupported builtin module: ")
+                      importedPath))))))
+          (lam (ignored Unit)
+            (app
+              (app (tapp (tapp bind CanonicalImportPathResult)
+                CanonicalImportPathResult)
+                (app (app canonicalizeImportPath parentFile) importedPath))
+              (lam (result CanonicalImportPathResult)
+                (app (tapp return CanonicalImportPathResult) result))))))))
 
   (def canonicalizeModuleImportPaths
     (-> String (-> (tapp SExpList String)
@@ -280,12 +355,30 @@
             (app
               (app
                 (app chooseModuleGraphAction
-                  (app (app stringListContains path) activePaths))
+                  (app isBuiltinModuleId path))
                 (lam (ignored Unit)
-                  (app returnModuleGraphError "cyclic module import")))
+                  (app
+                    (app
+                      (app chooseModuleGraphAction
+                        (app isSupportedBuiltinModule path))
+                      (lam (ignored Unit)
+                        (app returnModuleGraphPaths
+                          (app (app (tapp sexpCons String) path)
+                            (tapp sexpNil String))))
+                    (lam (ignored Unit)
+                      (app returnModuleGraphError
+                        (app (app appendString "unsupported builtin module: ")
+                          path))))))
               (lam (ignored Unit)
-                (app (app (app loadModulePathBody recur) path)
-                  activePaths))))))))
+                (app
+                  (app
+                    (app chooseModuleGraphAction
+                      (app (app stringListContains path) activePaths))
+                    (lam (ignored Unit)
+                      (app returnModuleGraphError "cyclic module import")))
+                  (lam (ignored Unit)
+                    (app (app (app loadModulePathBody recur) path)
+                      activePaths)))))))))))
 
   (def loadModuleGraph (-> String (tapp IO ModuleGraphResult))
     (lam (rootPath String)
