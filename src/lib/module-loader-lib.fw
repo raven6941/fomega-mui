@@ -60,55 +60,55 @@
       (app
         (app
           (app chooseStringBoolLazy
-            (app (app stringEqual moduleId) "builtin:typed-exp"))
+            (app (app canonicalPathEqual moduleId) "builtin:typed-exp"))
           (lam (ignored Unit) stringTrue))
         (lam (ignored Unit)
           (app
             (app
               (app chooseStringBoolLazy
-                (app (app stringEqual moduleId) "builtin:typed-exp/v1"))
+                (app (app canonicalPathEqual moduleId) "builtin:typed-exp/v1"))
               (lam (ignored Unit) stringTrue))
             (lam (ignored Unit)
               (app
                 (app
                   (app chooseStringBoolLazy
-                    (app (app stringEqual moduleId) "builtin:runtime/v1"))
+                    (app (app canonicalPathEqual moduleId) "builtin:runtime/v1"))
                   (lam (ignored Unit) stringTrue))
                 (lam (ignored Unit)
                   (app
                     (app
                       (app chooseStringBoolLazy
-                        (app (app stringEqual moduleId) "builtin:filesystem/v1"))
+                        (app (app canonicalPathEqual moduleId) "builtin:filesystem/v1"))
                       (lam (ignored Unit) stringTrue))
                     (lam (ignored Unit)
                       (app
                         (app
                           (app chooseStringBoolLazy
-                            (app (app stringEqual moduleId) "builtin:args/v1"))
+                            (app (app canonicalPathEqual moduleId) "builtin:args/v1"))
                           (lam (ignored Unit) stringTrue))
                         (lam (ignored Unit)
                           (app
                             (app
                               (app chooseStringBoolLazy
-                                (app (app stringEqual moduleId) "builtin:process/v1"))
+                                (app (app canonicalPathEqual moduleId) "builtin:process/v1"))
                               (lam (ignored Unit) stringTrue))
                             (lam (ignored Unit)
                               (app
                                 (app
                                   (app chooseStringBoolLazy
-                                    (app (app stringEqual moduleId) "builtin:bytes/v1"))
+                                    (app (app canonicalPathEqual moduleId) "builtin:bytes/v1"))
                                   (lam (ignored Unit) stringTrue))
                                 (lam (ignored Unit)
                                   (app
                                     (app
                                       (app chooseStringBoolLazy
-                                        (app (app stringEqual moduleId) "builtin:index/v1"))
+                                        (app (app canonicalPathEqual moduleId) "builtin:index/v1"))
                                       (lam (ignored Unit) stringTrue))
                                     (lam (ignored Unit)
                                       (app
                                         (app
                                           (app chooseStringBoolLazy
-                                            (app (app stringEqual moduleId) "builtin:text/v1"))
+                                            (app (app canonicalPathEqual moduleId) "builtin:text/v1"))
                                           (lam (ignored Unit) stringTrue))
                                         (lam (ignored Unit) stringFalse))))))))))))))))))))
 
