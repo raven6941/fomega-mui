@@ -21,34 +21,6 @@
       (lam (right StringBool)
         (app (app (tapp left StringBool) stringTrue) right))))
 
-  (def isSupportedBuiltinModule (-> String StringBool)
-    (lam (moduleId String)
-      (app
-        (app moduleStringOr
-          (app (app stringEqual moduleId) "builtin:typed-exp"))
-        (app
-          (app moduleStringOr
-            (app (app stringEqual moduleId) "builtin:typed-exp/v1"))
-          (app
-            (app moduleStringOr
-              (app (app stringEqual moduleId) "builtin:runtime/v1"))
-            (app
-              (app moduleStringOr
-                (app (app stringEqual moduleId) "builtin:filesystem/v1"))
-              (app
-                (app moduleStringOr
-                  (app (app stringEqual moduleId) "builtin:args/v1"))
-                (app
-                  (app moduleStringOr
-                    (app (app stringEqual moduleId) "builtin:process/v1"))
-                  (app
-                    (app moduleStringOr
-                      (app (app stringEqual moduleId) "builtin:bytes/v1"))
-                    (app
-                      (app moduleStringOr
-                        (app (app stringEqual moduleId) "builtin:index/v1"))
-                      (app (app stringEqual moduleId) "builtin:text/v1")))))))))))
-
   (def canonicalPathEqual (-> String (-> String StringBool))
     (lam (left String)
       (lam (right String)
@@ -82,6 +54,63 @@
           (lam (ignored Unit)
             (app (app stringPrefix "builtin:") moduleId)))
         (lam (ignored Unit) stringFalse))))
+
+  (def isSupportedBuiltinModule (-> String StringBool)
+    (lam (moduleId String)
+      (app
+        (app
+          (app chooseStringBoolLazy
+            (app (app stringEqual moduleId) "builtin:typed-exp"))
+          (lam (ignored Unit) stringTrue))
+        (lam (ignored Unit)
+          (app
+            (app
+              (app chooseStringBoolLazy
+                (app (app stringEqual moduleId) "builtin:typed-exp/v1"))
+              (lam (ignored Unit) stringTrue))
+            (lam (ignored Unit)
+              (app
+                (app
+                  (app chooseStringBoolLazy
+                    (app (app stringEqual moduleId) "builtin:runtime/v1"))
+                  (lam (ignored Unit) stringTrue))
+                (lam (ignored Unit)
+                  (app
+                    (app
+                      (app chooseStringBoolLazy
+                        (app (app stringEqual moduleId) "builtin:filesystem/v1"))
+                      (lam (ignored Unit) stringTrue))
+                    (lam (ignored Unit)
+                      (app
+                        (app
+                          (app chooseStringBoolLazy
+                            (app (app stringEqual moduleId) "builtin:args/v1"))
+                          (lam (ignored Unit) stringTrue))
+                        (lam (ignored Unit)
+                          (app
+                            (app
+                              (app chooseStringBoolLazy
+                                (app (app stringEqual moduleId) "builtin:process/v1"))
+                              (lam (ignored Unit) stringTrue))
+                            (lam (ignored Unit)
+                              (app
+                                (app
+                                  (app chooseStringBoolLazy
+                                    (app (app stringEqual moduleId) "builtin:bytes/v1"))
+                                  (lam (ignored Unit) stringTrue))
+                                (lam (ignored Unit)
+                                  (app
+                                    (app
+                                      (app chooseStringBoolLazy
+                                        (app (app stringEqual moduleId) "builtin:index/v1"))
+                                      (lam (ignored Unit) stringTrue))
+                                    (lam (ignored Unit)
+                                      (app
+                                        (app
+                                          (app chooseStringBoolLazy
+                                            (app (app stringEqual moduleId) "builtin:text/v1"))
+                                          (lam (ignored Unit) stringTrue))
+                                        (lam (ignored Unit) stringFalse))))))))))))))))))))
 
   (def stringListContains
     (-> String (-> (tapp SExpList String) StringBool))
