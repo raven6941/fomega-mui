@@ -21,10 +21,6 @@
       (lam (right StringBool)
         (app (app (tapp left StringBool) stringTrue) right))))
 
-  (def isBuiltinModuleId (-> String StringBool)
-    (lam (moduleId String)
-      (app (app stringPrefix "builtin:") moduleId)))
-
   (def isSupportedBuiltinModule (-> String StringBool)
     (lam (moduleId String)
       (app
@@ -76,6 +72,16 @@
                 onTrue)
               onFalse)
             unit)))))
+
+  (def isBuiltinModuleId (-> String StringBool)
+    (lam (moduleId String)
+      (app
+        (app
+          (app chooseStringBoolLazy
+            (app (app stringPrefix "b") moduleId))
+          (lam (ignored Unit)
+            (app (app stringPrefix "builtin:") moduleId)))
+        (lam (ignored Unit) stringFalse))))
 
   (def stringListContains
     (-> String (-> (tapp SExpList String) StringBool))
