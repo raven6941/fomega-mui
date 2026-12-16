@@ -240,14 +240,14 @@
                 (lam (ignored Unit)
                   (app returnCanonicalImportPathError
                     (app (app appendString "unsupported builtin module: ")
-                      importedPath)))
+                      importedPath))))
               (lam (ignored Unit)
                 (app
                   (app (tapp (tapp bind CanonicalImportPathResult)
                     CanonicalImportPathResult)
                     (app (app canonicalizeImportPath parentFile) importedPath))
                   (lam (result CanonicalImportPathResult)
-                    (app (tapp return CanonicalImportPathResult) result)))))))))))
+                    (app (tapp return CanonicalImportPathResult) result))))))))))
 
   (def canonicalizeModuleImportPaths
     (-> String (-> (tapp SExpList String)
