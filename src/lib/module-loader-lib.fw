@@ -45,6 +45,21 @@
               onFalse)
             unit)))))
 
+  (def chooseModulePathsLazy
+    (-> StringBool
+      (-> (-> Unit (tapp SExpList String))
+        (-> (-> Unit (tapp SExpList String)) (tapp SExpList String))))
+    (lam (condition StringBool)
+      (lam (onTrue (-> Unit (tapp SExpList String)))
+        (lam (onFalse (-> Unit (tapp SExpList String)))
+          (app
+            (app
+              (app
+                (tapp condition (-> Unit (tapp SExpList String)))
+                onTrue)
+              onFalse)
+            unit)))))
+
   (def isBuiltinModuleId (-> String StringBool)
     (lam (moduleId String)
       (app (app stringStartsWithNative "builtin:") moduleId)))
@@ -125,7 +140,7 @@
                       (lam (ignored Unit) (app recur tail))))))
               stringFalse))))))
 
-  (def appendModulePaths
+  (def appendAllModulePaths
     (-> (tapp SExpList String)
       (-> (tapp SExpList String) (tapp SExpList String)))
     (lam (left (tapp SExpList String))
@@ -149,6 +164,40 @@
                       suffix)))))
             left)
           right))))
+
+  (def uniqueModulePathSuffix
+    (-> (tapp SExpList String)
+      (-> (tapp SExpList String) (tapp SExpList String)))
+    (fix (-> (tapp SExpList String)
+      (-> (tapp SExpList String) (tapp SExpList String)))
+      (lam (recur (-> (tapp SExpList String)
+        (-> (tapp SExpList String) (tapp SExpList String))))
+        (lam (remaining (tapp SExpList String))
+          (lam (seen (tapp SExpList String))
+            (app
+              (app
+                (app (tapp (tapp caseSExpList String)
+                  (tapp SExpList String)) remaining)
+                (lam (head String)
+                  (lam (tail (tapp SExpList String))
+                    (app
+                      (app
+                        (app chooseModulePathsLazy
+                          (app (app stringListContains head) seen))
+                        (lam (ignored Unit) (app (app recur tail) seen)))
+                      (lam (ignored Unit)
+                        (app (app (tapp sexpCons String) head)
+                          (app (app recur tail)
+                            (app (app (tapp sexpCons String) head) seen))))))))
+              (tapp sexpNil String)))))))
+
+  (def appendModulePaths
+    (-> (tapp SExpList String)
+      (-> (tapp SExpList String) (tapp SExpList String)))
+    (lam (left (tapp SExpList String))
+      (lam (right (tapp SExpList String))
+        (app (app appendAllModulePaths left)
+          (app (app uniqueModulePathSuffix right) left)))))
 
   (def returnModuleGraphError (-> Error (tapp IO ModuleGraphResult))
     (lam (error Error)
