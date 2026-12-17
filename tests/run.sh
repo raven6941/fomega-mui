@@ -167,6 +167,34 @@ printf '%s\n' "$module_graph_root/c" "$module_graph_root/r" \
   >"$tmp/module-graph-loader-expected.out"
 cmp "$tmp/module-graph-loader-expected.out" \
   "$tmp/module-graph-loader.out"
+printf '(module(import "c")(import "./c"))\n' >"$module_graph_tmp/r"
+printf '(module)\n' >"$module_graph_tmp/c"
+echo 'module graph loader: repeated canonical import'
+(cd "$module_graph_tmp" && "$tmp/module-graph-loader" r) \
+  >"$tmp/module-graph-loader-repeated.out"
+printf '%s\n' "$module_graph_root/c" "$module_graph_root/r" \
+  >"$tmp/module-graph-loader-repeated-expected.out"
+cmp "$tmp/module-graph-loader-repeated-expected.out" \
+  "$tmp/module-graph-loader-repeated.out"
+printf '(module(import "c")(import "./c")(import "%s/src/lib/console-lib.fw")(main (app writeLine "ok")))\n' \
+  "$root" >"$module_graph_tmp/r"
+printf '(module(type Shared * (forall (A *) A)))\n' \
+  >"$module_graph_tmp/c"
+echo 'bootstrap reference: repeated canonical import deduplicates declarations'
+"$root/bootstrap" --check "$module_graph_tmp/r" \
+  >"$tmp/module-graph-loader-repeated-bootstrap.out"
+printf '(module(import "a")(import "b"))\n' >"$module_graph_tmp/r"
+printf '(module(import "c"))\n' >"$module_graph_tmp/a"
+printf '(module(import "c"))\n' >"$module_graph_tmp/b"
+printf '(module)\n' >"$module_graph_tmp/c"
+echo 'module graph loader: diamond imports preserve first postorder'
+(cd "$module_graph_tmp" && "$tmp/module-graph-loader" r) \
+  >"$tmp/module-graph-loader-diamond.out"
+printf '%s\n' "$module_graph_root/c" "$module_graph_root/a" \
+  "$module_graph_root/b" "$module_graph_root/r" \
+  >"$tmp/module-graph-loader-diamond-expected.out"
+cmp "$tmp/module-graph-loader-diamond-expected.out" \
+  "$tmp/module-graph-loader-diamond.out"
 printf '(module(import "builtin:typed-exp")(import "builtin:runtime/v1"))\n' \
   >"$module_graph_tmp/r"
 printf '(module(import "builtin:runtime/v1"))\n' \
